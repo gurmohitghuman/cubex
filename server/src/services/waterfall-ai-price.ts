@@ -2,12 +2,16 @@
 // a row (services/run-estimate.ts): its messages' tokens on sample rows, the
 // output size from your past runs on the model (or the default range), the
 // model's prices, and with web search the engine the column would plan
-// (services/run-estimate-web.ts) and its fees. The cap is one call's ceiling,
-// counted as an AI column's spend limit counts one (lib/ai-spend-limit.ts): the
-// longest sample row's messages at one token a byte, the max_tokens the step
-// sends at the dearer of the output and reasoning prices, the model's fee per
-// request, the most searches (a row longer than every sample row can cost more;
-// the run counts what each call really cost the moment it comes back).
+// (services/run-estimate-web.ts) and its fees. The cap is one call's ceiling:
+// the longest sample row's messages at one token a byte, the max_tokens the step
+// sends at the dearer of the output and reasoning prices, and the model's fee per
+// request, as an AI column's spend limit counts them (lib/ai-spend-limit.ts).
+// Its web part is the estimate's high end (the most searches your past runs with
+// these settings made, else the usual count), not the most a row may run that a
+// column's hold takes (webPart), and it leaves out the web tools' definitions
+// (AI_HOLD_WEB_TOOLS_TOKENS): small next to the output. A row longer than every
+// sample row can cost more; the run counts what each call really cost the moment
+// it comes back.
 import { aiMaxTokens, AI_HOLD_MESSAGE_TOKENS } from '../lib/constants';
 import { fetchModels } from '../lib/openrouter';
 import { average, estimateTokens, rowCostUsd } from '../lib/ai-cost';
