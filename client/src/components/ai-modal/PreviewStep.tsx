@@ -6,6 +6,10 @@ import { estimateRunCost, formatTokens, formatCost, rowSearchLine } from './form
 import { plural } from '@/lib/utils'
 import type { SearchPlanSummary } from '@/utils/api'
 
+// Page reading on, and none of the preview's rows has a site in the columns the prompt names (the stream's last line).
+const NO_SITE = 'None of these rows has a website or link in the columns your prompt names, so no page was opened. '
+  + 'Name the column that holds one, such as /Website.'
+
 interface Props {
   previewResults: AIPreview[]
   setPreviewResults: React.Dispatch<React.SetStateAction<AIPreview[]>>
@@ -30,6 +34,7 @@ interface Props {
   usesWebTools: boolean
   // With web search: the engine the searches ran on, priced (what the run will use).
   webSearchPlan?: SearchPlanSummary | null
+  fetchNoSite?: boolean
   nameError: string
   // Output columns: each row shows its typed fields, and only a run fills them (no edit, no Add Column).
   structured: boolean
@@ -42,7 +47,7 @@ interface Props {
 
 export const PreviewStep: React.FC<Props> = ({
   previewResults, setPreviewResults, isCommittingPreview, isGeneratingPreview, expectedRows,
-  runTargetRows, modelPricing, usesWebTools, webSearchPlan, nameError, structured, editSetup,
+  runTargetRows, modelPricing, usesWebTools, webSearchPlan, fetchNoSite, nameError, structured, editSetup,
   onBack, onCommit, onStartRun,
 }) => {
   const [editing, setEditing] = useState<{ rowIndex: number; value: string } | null>(null)
@@ -141,6 +146,8 @@ export const PreviewStep: React.FC<Props> = ({
           </div>
         ))}
       </div>
+
+      {fetchNoSite && <p className="text-xs text-amber-700" data-testid="preview-fetch-no-site">{NO_SITE}</p>}
 
       {/* Estimated cost/tokens for running ALL rows — shown before the user commits to
           the full run so an expensive model/row count is visible up front. Rough by

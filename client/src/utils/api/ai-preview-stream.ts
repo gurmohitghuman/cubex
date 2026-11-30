@@ -48,7 +48,7 @@ export const previewStream = async (
   params: PreviewStreamParams,
   onRow: (row: AIPreview) => void,
   signal?: AbortSignal,
-): Promise<{ totalRows: number; runTargetRows: number; webSearch: SearchPlanSummary | null }> => {
+): Promise<{ totalRows: number; runTargetRows: number; webSearch: SearchPlanSummary | null; fetchNoSite: boolean }> => {
   // Internal controller aborts on EITHER the caller's signal (modal close / supersede)
   // OR a stall. fetch + the reader both observe it, so a hung stream can't strand the
   // caller's isGeneratingPreview forever.
@@ -111,11 +111,14 @@ export const previewStream = async (
   let runTargetRows = 0
   // With web search: the engine the run's searches go to, priced.
   let webSearch: SearchPlanSummary | null = null
+  // With page reading: none of the rows has a site in the columns the prompt names, so no page was opened.
+  let fetchNoSite = false
   // Parse one NDJSON line. Bad JSON (a proxy-truncated chunk, a corrupt line)
   // throws a clean error instead of a raw SyntaxError.
   const handleLine = (line: string) => {
     let msg: { type: 'row' } & AIPreview
-      | { type: 'done'; totalRows: number; runTargetRows?: number; webSearch?: SearchPlanSummary | null }
+      | { type: 'done'; totalRows: number; runTargetRows?: number; webSearch?: SearchPlanSummary | null
+          fetchNoSite?: boolean }
       | { type: 'error'; error: string }
     try {
       msg = JSON.parse(line)
@@ -129,6 +132,7 @@ export const previewStream = async (
       totalRows = msg.totalRows
       runTargetRows = msg.runTargetRows ?? 0
       webSearch = msg.webSearch ?? null
+      fetchNoSite = msg.fetchNoSite === true
     } else if (msg.type === 'error') {
       throw new Error(msg.error)
     }
@@ -171,5 +175,5 @@ export const previewStream = async (
   // The stream ended cleanly but never sent {type:'done'} → it was truncated. Fail
   // rather than silently returning a partial set the caller might commit.
   if (totalRows === null) throw new Error('Preview stream ended before completion')
-  return { totalRows, runTargetRows, webSearch }
+  return { totalRows, runTargetRows, webSearch, fetchNoSite }
 }

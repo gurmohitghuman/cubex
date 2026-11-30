@@ -42,6 +42,11 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.50',
     changes: [
       {
+        change: 'server',
+        summary: 'run_ai_column\'s estimate notes when web_fetch is on but the columns its prompt names hold no '
+          + 'website or link on the rows checked: it would open no page. Name that column, such as /Website.',
+      },
+      {
         change: 'changed',
         tools: ['hiring_signals'],
         summary: 'hiring_signals find_buyers takes catch_all_emails: true to also keep catch-all addresses (more '
