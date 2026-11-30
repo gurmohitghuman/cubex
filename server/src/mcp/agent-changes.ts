@@ -42,6 +42,15 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.50',
     changes: [
       {
+        change: 'changed',
+        tools: ['hiring_signals'],
+        summary: 'hiring_signals find_buyers takes catch_all_emails: true to also keep catch-all addresses (more '
+          + 'buyers found, some emails may bounce); get answers buyer.catch_all_emails.',
+        details: 'Off at first and kept as chosen; a new choice saves the email setup again (the write scope). '
+          + 'With it on, a find also takes companies whose only email was a catch-all one, searched and paid for '
+          + 'again (searched_again).',
+      },
+      {
         change: 'server',
         summary: 'An AI or HTTP API run pauses after one row on a rejected key, no credits or a gone model; after 5 '
           + 'provider failures in a row it first waits and goes on, up to 3 times, before it pauses.',

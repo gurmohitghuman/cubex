@@ -1,6 +1,7 @@
 // "Find buyers" on a hiring table (plans/find-jobs-buyer.md): the person each company in Companies would buy through,
 // found by job title, with a verified work email (the columns' setups: lib/hiring/buyer.ts). It takes the companies
-// whose Buyer is empty (services/hiring-buyer-price.ts). The estimate is a pure read: before the columns exist it
+// whose Buyer is empty, and with catch-all emails on, those whose only email was a catch-all one too
+// (services/hiring-buyer-price.ts). The estimate is a pure read: before the columns exist it
 // prices their setups as they would be saved. The run saves them first, as the enrichment drawer's Save does
 // (startEnrichmentRun with saveOnly: every check a start makes, the treg key included), and new titles save the people
 // search's setup again, its cells kept; then both run as one column run (services/column-run.ts), the email after the
@@ -22,8 +23,9 @@ import type { HiringRecord } from './hiring-store';
 import type { RunFail } from './run-shared';
 
 // added: the people search's column is on Companies; titles: the titles it searches (none until added);
-// starting: the titles "Find buyers" starts with for this table's roles (lib/hiring/buyer.ts).
-export interface BuyerView { added: boolean; titles: string[]; starting: string[] }
+// starting: the titles "Find buyers" starts with for this table's roles (lib/hiring/buyer.ts); catchAll: the email
+// column keeps catch-all addresses too (its check's balanced; off until chosen).
+export interface BuyerView { added: boolean; titles: string[]; starting: string[]; catchAll: boolean }
 
 const rolesOf = (rec: HiringRecord): string[] => {
   try {
@@ -40,23 +42,27 @@ function savedRun(userId: string, sheet: string, column: string) {
 
 export function buyerOf(userId: string, rec: HiringRecord): BuyerView {
   const run = savedRun(userId, rec.companies_sheet_id, BUYER_COLUMNS.search);
+  const email = savedRun(userId, rec.companies_sheet_id, BUYER_COLUMNS.emailSearch);
   return {
     added: !!run, titles: run ? titlesOfInput(inputTemplates(run.config)) ?? [] : [],
-    starting: buyerTitlesFor(rolesOf(rec)),
+    starting: buyerTitlesFor(rolesOf(rec)), catchAll: email?.config.enrichment.email?.strategy === 'balanced',
   };
 }
 
 // canSave: the caller may save column setups (an access token with the write scope); without it, a run that would
-// save one is refused before anything changes.
+// save one is refused before anything changes. catchAll: keep catch-all emails too; null or left out: as saved (off
+// the first time). A new choice saves the email column's setup again, as new titles save the search's.
 export interface FindBuyersOpts {
   titles: string[] | null; estimateOnly: boolean; maxCostUsd: number | null; canSave?: boolean;
+  catchAll?: boolean | null;
 }
 type ColumnRunOk = Extract<ColumnRunOutcome, { ok: unknown }>['ok'];
 type ColumnRunFail = Exclude<ColumnRunOutcome, { ok: unknown }>;
 // saved: the columns whose setup this call saved (their main columns); added: the columns it added to Companies;
-// titles: the titles the search uses.
+// titles: the titles the search uses; again: the companies with a Buyer whose only email was a catch-all one, taken
+// with catch-all emails on (searched, and paid for, again: services/hiring-buyer-price.ts buyerPick).
 export type FindBuyersOutcome =
-  | { ok: ColumnRunOk & { saved: string[]; added: string[]; titles: string[] } } | ColumnRunFail;
+  | { ok: ColumnRunOk & { saved: string[]; added: string[]; titles: string[]; again: number } } | ColumnRunFail;
 
 const bad = (message: string): RunFail => ({ fail: 'bad_request', message });
 const same = (a: readonly string[], b: readonly string[]) =>
@@ -97,26 +103,30 @@ export async function findBuyers(userId: string, rec: HiringRecord, opts: FindBu
   ]);
   if (clash) return bad(clash);
   const saveSearch = !search || !same(titles, view.titles);
+  const catchAll = opts.catchAll ?? view.catchAll;
+  const saveEmail = !emailThere || catchAll !== view.catchAll;
   const one = saveSearch || !emailThere ? await onePersonUsd() : null;
   const columns = [BUYER_COLUMNS.search, BUYER_COLUMNS.emailSearch];
 
   if (opts.estimateOnly) {
-    const pick = await buyerPick(userId, sheet, names.name);
+    const pick = await buyerPick(userId, sheet, names.name, catchAll);
     if ('fail' in pick) return pick;
+    const again = pick.ok.again;
     if (!search || !emailThere) {
       const est = await priceUnsaved(userId, [buyerSearchInput(titles, !!search, one, names),
-        buyerEmailInput(names)], pick.ok.rows);
-      return 'fail' in est ? est : { ok: { estimate: est.ok, saved: [], added: [], titles } };
+        buyerEmailInput(names, { catchAll })], pick.ok.rows);
+      return 'fail' in est ? est : { ok: { estimate: est.ok, saved: [], added: [], titles, again } };
     }
     const run = await runColumns(userId, sheet, {
       columns, mode: pick.ok.mode, rowIds: pick.ok.rowIds, where: null, estimateOnly: true, maxCostUsd: null,
       allowUnpriced: false, webhookId: null,
     }, { hasSecretsScope: false });
-    return 'fail' in run ? run : { ok: { ...run.ok, saved: [], added: [], titles } };
+    return 'fail' in run ? run : { ok: { ...run.ok, saved: [], added: [], titles, again } };
   }
 
-  if ((saveSearch || !emailThere) && opts.canSave === false) {
-    return { fail: 'forbidden', message: 'Finding buyers the first time, or with new titles, saves the buyer columns: '
+  if ((saveSearch || saveEmail) && opts.canSave === false) {
+    return { fail: 'forbidden', message: 'Finding buyers the first time, with new titles or a new catch-all choice, '
+      + 'saves the buyer columns: '
       + 'that needs the write scope. Ask for a token with it, or find them in the app (Find buyers on the hiring '
       + 'table).' };
   }
@@ -127,19 +137,19 @@ export async function findBuyers(userId: string, rec: HiringRecord, opts: FindBu
     if ('fail' in out) return out;
     saved.push(BUYER_COLUMNS.search);
   }
-  if (!emailThere) {
-    const out = await startEnrichmentRun(userId, sheet, buyerEmailInput(names));
+  if (saveEmail) {
+    const out = await startEnrichmentRun(userId, sheet, buyerEmailInput(names, { catchAll, again: emailThere }));
     if ('fail' in out) return out;
     saved.push(BUYER_COLUMNS.emailSearch);
   }
   const added = getSheetColumns(sheet, userId, false).filter(c => !before.has(c));
   // Picked once Buyer is there, so the first run takes the same companies its estimate priced.
-  const pick = await buyerPick(userId, sheet, names.name);
+  const pick = await buyerPick(userId, sheet, names.name, catchAll);
   if ('fail' in pick) return pick;
   const run = await runColumns(userId, sheet, {
     columns, mode: pick.ok.mode, rowIds: pick.ok.rowIds, where: null, estimateOnly: false,
     maxCostUsd: opts.maxCostUsd, allowUnpriced: false, webhookId: null,
   }, { hasSecretsScope: false });
   if ('fail' in run) return run;
-  return { ok: { ...run.ok, saved, added, titles } };
+  return { ok: { ...run.ok, saved, added, titles, again: pick.ok.again } };
 }
