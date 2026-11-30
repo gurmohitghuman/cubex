@@ -43,6 +43,14 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     changes: [
       {
         change: 'changed',
+        tools: ['read_rows', 'file_link'],
+        summary: 'read_rows (format csv) and file_link (download, csv) take raw: true, every cell exactly as it is, '
+          + 'with no \' added before = + - @, for a file going into a CRM or sending tool.',
+        details: 'Without raw the guard stays, for a file opened in Excel or Sheets. raw: true with json or jsonl '
+          + 'is refused. A raw download is named "<sheet> (for import).csv".',
+      },
+      {
+        change: 'changed',
         tools: ['waterfall_column'],
         summary: 'waterfall_column\'s ai steps take web_fetch: the model may read up to 3 pages a row, only on the '
           + 'sites in the inputs its prompt names (a /domain or URL input). get_sheet and describe show it.',
