@@ -43,6 +43,13 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     changes: [
       {
         change: 'server',
+        summary: 'run_ai_column with one output column keeps its system_prompt when web search or web fetch is on: '
+          + 'the system prompt goes first, then a short note on using what the web tools bring back.',
+        details: 'Before, a web run sent a fixed web message in its place, so rules or format written there were '
+          + 'ignored. Runs with output_columns always kept it. Estimates and spend limits count the new message.',
+      },
+      {
+        change: 'server',
         summary: 'run_ai_column with max_chars on a model that doesn\'t think first sends max_tokens max_chars x 2 + '
           + '256, not 8,000, so spend_limit_usd holds and row_most_usd shrink.',
         details: 'Without max_chars, models that think, routers, aliases and output_columns runs keep 8,000. With '
