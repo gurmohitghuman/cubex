@@ -49,6 +49,47 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
           + 'refused redirect fails the row and says why.',
       },
       {
+        change: 'changed',
+        tools: ['read_rows', 'file_link'],
+        summary: 'read_rows (format csv) and file_link (download, csv) take raw: true, every cell exactly as it is, '
+          + 'with no \' added before = + - @, for a file going into a CRM or sending tool.',
+        details: 'Without raw the guard stays, for a file opened in Excel or Sheets. raw: true with json or jsonl '
+          + 'is refused. A raw download is named "<sheet> (for import).csv".',
+      },
+      {
+        change: 'changed',
+        tools: ['waterfall_column'],
+        summary: 'waterfall_column\'s ai steps take web_fetch: the model may read up to 3 pages a row, only on the '
+          + 'sites in the inputs its prompt names (a /domain or URL input). get_sheet and describe show it.',
+        details: 'The step\'s price and its most per row count those pages, their text and their fees.',
+      },
+      {
+        change: 'server',
+        summary: 'A waterfall_column AI step sends 8,000 output tokens at most, as an AI column does (it was 1,000, '
+          + 'too few for a model that thinks before it answers), so its most per row and estimate_only\'s ceiling are '
+          + 'higher.',
+        details: 'A spend_limit_usd under one row\'s most is refused as before; raise it, or pick a cheaper model.',
+      },
+      {
+        change: 'server',
+        summary: 'run_ai_column with one output column keeps its system_prompt when web search or web fetch is on: '
+          + 'the system prompt goes first, then a short note on using what the web tools bring back.',
+        details: 'Before, a web run sent a fixed web message in its place, so rules or format written there were '
+          + 'ignored. Runs with output_columns always kept it. Estimates and spend limits count the new message.',
+      },
+      {
+        change: 'server',
+        summary: 'run_ai_column with max_chars on a model that doesn\'t think first sends max_tokens max_chars x 2 + '
+          + '256, not 8,000, so spend_limit_usd holds and row_most_usd shrink.',
+        details: 'Without max_chars, models that think, routers, aliases and output_columns runs keep 8,000. With '
+          + 'max_chars: 20 a row holds 296 output tokens, so a small limit runs rows.',
+      },
+      {
+        change: 'server',
+        summary: 'append_rows and change_rows (update) take a whole row\'s cells in one call: up to the sheet\'s '
+          + 'column limit (200 by default) instead of 80.',
+      },
+      {
         change: 'server',
         summary: 'A tool billed per result whose catalog names its count input is priced at the results a call '
           + 'asks for (that input, else its default) instead of 20: run_enrichment\'s and apply_setup\'s estimates '
