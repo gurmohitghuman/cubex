@@ -25,6 +25,7 @@ import { prepareWaterfallStart, type PreparedWaterfall } from './waterfall-run-p
 import { keysProblem } from './waterfall-run-start';
 import { LOOKUP_MOVED, lookupStepsMoved } from './waterfall-build-lookup';
 import { actorTokenId } from '../lib/actor';
+import { updateUnderway, UPDATING_MESSAGE } from '../lib/self-update-lock';
 
 export interface DryRunStarted { runId: string; rowIndexes: number[]; notes?: string[] }
 
@@ -97,6 +98,8 @@ export async function startWaterfallDryRun(
   userId: string, sheetId: string, input: WaterfallRunInput, opts: { hasSecretsScope: boolean },
 ): Promise<{ ok: DryRunStarted } | RunFail> {
   if (!input.dry) return bad('Not a dry run.');
+  // Its calls are paid ones too: none starts while an update from Settings is about to stop Cubex (run-seed.ts).
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   const busy = sheetBusyWith(sheetId);
   if (busy) return { fail: 'conflict', message: busyMessage(busy) };
   if (!verifySheetOwnership(sheetId, userId)) return { fail: 'not_found', message: 'Sheet not found' };

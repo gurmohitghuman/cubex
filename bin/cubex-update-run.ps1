@@ -31,7 +31,8 @@ if ($Start) {
   exit 0
 }
 Set-Location $CubexHome
-Set-Content -Path (Join-Path $CubexHome 'update.lock') -Value $PID -Encoding ascii
+$lock = Join-Path $CubexHome 'update.lock'
+Set-Content -Path $lock -Value $PID -Encoding ascii
 $log = Join-Path $CubexHome 'update.log'
 $code = 1
 $tail = ''
@@ -49,6 +50,12 @@ try {
   $psi.UseShellExecute = $false
   $psi.WorkingDirectory = $CubexHome
   $p = [Diagnostics.Process]::Start($psi)
+  # The lock touched every CUBEX_UPDATE_BEAT_S seconds (20) while the update runs: one left untouched for two minutes
+  # is an updater gone (server/src/lib/self-update-lock.ts), whatever program its pid belongs to by then.
+  $beat = if ($env:CUBEX_UPDATE_BEAT_S) { [int]$env:CUBEX_UPDATE_BEAT_S } else { 20 }
+  while (-not $p.WaitForExit($beat * 1000)) {
+    try { (Get-Item -LiteralPath $lock).LastWriteTime = Get-Date } catch { }
+  }
   $p.WaitForExit()
   $code = $p.ExitCode
   # Its last lines as the update ended: Cubex, started by it, may go on writing to update.log.
@@ -61,7 +68,7 @@ try {
   # the server skips).
   $status | ConvertTo-Json -Compress | Set-Content -Path $next -Encoding UTF8
   Move-Item -Force $next (Join-Path $CubexHome 'update-status.json')
-  Remove-Item (Join-Path $CubexHome 'update.lock') -ErrorAction SilentlyContinue
+  Remove-Item $lock -ErrorAction SilentlyContinue
   # Last, with nothing left to do: the one-time task this update ran as.
   if ($Task) { Unregister-ScheduledTask -TaskName $Task -TaskPath '\' -Confirm:$false -ErrorAction SilentlyContinue }
 }

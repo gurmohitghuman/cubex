@@ -4,33 +4,33 @@
 // services/run-lifecycle.ts): the update stops Cubex a minute or two after it starts, and a run cut short then pays
 // for its calls in flight again when it resumes.
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { installFolder } from './cubex-version';
-import { UPDATE_BOOT_SLACK_MS, UPDATE_LOCK_MAX_MS, UPDATE_STARTING_MS } from './constants';
+import { UPDATE_LOCK_STALE_MS, UPDATE_STARTING_MS } from './constants';
 
 export interface LockRead { text: string | null; writtenAt: number | null }
-// now and when the computer last started (ms); isAlive answers for a pid (tests pass their own).
-export interface LockClock { now: number; bootAt: number; isAlive?: (pid: number) => boolean }
+// now (ms); isAlive answers for a pid (tests pass their own).
+export interface LockClock { now: number; isAlive?: (pid: number) => boolean }
 
 export const UPDATING_MESSAGE = 'Cubex is updating: it stops in a moment and is back in a minute or two. Start or '
   + 'resume the run then.';
+// A refusal that passes once the update ends (a setup run's step waits for it: services/setup-runner.ts).
+export const isUpdatingMessage = (message: string): boolean => message === UPDATING_MESSAGE;
 
 const alive = (pid: number): boolean => {
   try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
 };
 
 // Pure: whether a lock still holds. "starting <time>": for UPDATE_STARTING_MS around that time (a clock set back
-// doesn't stretch it). A pid: while it lives, unless the lock was written before the computer last started or more
-// than UPDATE_LOCK_MAX_MS ago, when the updater is gone and its pid may be another program's.
+// doesn't stretch it). A pid: while it lives and the lock was touched within UPDATE_LOCK_STALE_MS (the updater touches
+// it as it runs); untouched, the updater is gone, and its pid may be another program's. Empty: the updater writing its
+// pid at this instant, held as a start.
 export function lockHeld(lock: LockRead, clock: LockClock): boolean {
   if (lock.text === null) return false;
   const t = lock.text.trim();
-  if (/^\d+$/.test(t)) {
-    const at = lock.writtenAt;
-    if (at !== null && (at < clock.bootAt || clock.now - at > UPDATE_LOCK_MAX_MS)) return false;
-    return (clock.isAlive ?? alive)(Number(t));
-  }
+  const touched = (ms: number) => lock.writtenAt !== null && Math.abs(clock.now - lock.writtenAt) < ms;
+  if (t === '') return touched(UPDATE_STARTING_MS);
+  if (/^\d+$/.test(t)) return touched(UPDATE_LOCK_STALE_MS) && (clock.isAlive ?? alive)(Number(t));
   const m = /^starting (\S+)$/.exec(t);
   return !!m && Math.abs(clock.now - Date.parse(m[1])) < UPDATE_STARTING_MS;
 }
@@ -49,7 +49,7 @@ export function readLock(home: string): LockRead {
 }
 
 export function clockAt(now = Date.now()): LockClock {
-  return { now, bootAt: now - os.uptime() * 1000 - UPDATE_BOOT_SLACK_MS };
+  return { now };
 }
 
 // Whether an update started from Settings holds this install now (never off an install the installer made).

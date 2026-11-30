@@ -13,7 +13,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync, type SpawnSyncReturns } from 'node:child_process';
-import { DB_CHECKED_ENV, UPDATE_SYSTEMD_RUN_MS, UPDATE_WINDOWS_START_MS, WAL_WATCHED_ENV } from './constants';
+import {
+  DB_CHECKED_ENV, UPDATE_ERROR_CHARS, UPDATE_SYSTEMD_RUN_MS, UPDATE_WINDOWS_START_MS, WAL_WATCHED_ENV,
+} from './constants';
 
 export type Starter = 'systemd' | 'detached' | 'windows';
 
@@ -62,7 +64,7 @@ export function systemdRunArgs(unit: string, home: string, script: string, from:
 const powershell = () =>
   path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const why = (out: SpawnSyncReturns<string>) =>
-  (out.stderr || out.error?.message || `exit code ${out.status}`).trim().slice(0, 300);
+  (out.stderr || out.error?.message || `exit code ${out.status}`).trim().slice(0, UPDATE_ERROR_CHARS);
 
 // Starts the updater (bin/cubex-update-run.sh or .ps1, copied to `home`), or throws UpdateStartError. `gone`: the
 // detached updater couldn't start after all, which spawn reports a moment later.

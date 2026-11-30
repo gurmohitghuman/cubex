@@ -26,15 +26,15 @@ export const RELEASE_CHECK_MAX_BYTES = 512 * 1024;
 // Settings' "Update now" (lib/self-update.ts). A start's lock ("starting <time>") is given up after this long without
 // the updater's pid in it: the updater never started.
 export const UPDATE_STARTING_MS = 2 * 60 * 1000;
-// A lock with a pid holds while that pid lives, unless it was written before the computer last started, or longer ago
-// than this: the updater is gone then, and its pid may be another program's. A day, the most CUBEX_START_TIMEOUT
-// lets a start wait.
-export const UPDATE_LOCK_MAX_MS = 24 * 60 * 60 * 1000;
-// os.uptime() is whole seconds on some systems: a lock written this close before the start still counts as after it.
-export const UPDATE_BOOT_SLACK_MS = 5_000;
+// The updater touches its lock every 20 seconds while the update runs (bin/cubex-update-run.sh, .ps1;
+// CUBEX_UPDATE_BEAT_S): a lock with a pid holds while that pid lives and the lock was touched within this long. Left
+// untouched, its updater is gone (a restart or a kill midway) and its pid may be another program's by then.
+export const UPDATE_LOCK_STALE_MS = 2 * 60 * 1000;
 // Settings shows the update's last lines, at most this many characters of them.
 export const UPDATE_LOG_LINES = 15;
 export const UPDATE_LOG_CHARS = 2_000;
 // Starting the updater gives up after this long: systemd-run on Linux, the scheduled task on Windows.
 export const UPDATE_SYSTEMD_RUN_MS = 30_000;
 export const UPDATE_WINDOWS_START_MS = 60_000;
+// Why the updater couldn't start, as Settings shows it: at most this many characters.
+export const UPDATE_ERROR_CHARS = 300;

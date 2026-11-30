@@ -1,7 +1,7 @@
 // Over 200 lines: one install folder walked through every refusal and read-back in turn, each step on the last.
 // Settings' "Update now" (lib/self-update*.ts, routes/settings-version.ts), on a folder laid out like an install
 // (self-update-kit.ts): where the updater starts on each platform and with what environment, the lock a start takes
-// (a pid from before a restart doesn't hold it), how this install updates, each refusal (no newer release, an update
+// (a pid lock left untouched doesn't hold), how this install updates, each refusal (no newer release, an update
 // or an install already running, runs going; a paused run doesn't count), a start recorded, a start that couldn't
 // start, how a run reads back, and the route's answers. Real runs and the hold on runs: self-update-run.test.ts.
 import assert from 'node:assert/strict'
@@ -61,18 +61,21 @@ await ok("the updater's environment: none of the server's own markers, the rest 
   assert.ok(args.includes('--setenv=CUBEX_HOME=/srv/$HOME/c'), 'a value, not a command word: as it is')
 })
 
-await ok('a lock holds while its updater lives, or two minutes after a start; not a pid from before a restart', () => {
+await ok('a lock holds while its updater lives and touches it, or two minutes after a start', () => {
   const now = Date.parse('2026-11-26T12:00:00Z')
-  const clock = { now, bootAt: now - 3_600_000 }
-  const lock = (text: string | null, writtenAt: number | null = now - 60_000) => ({ text, writtenAt })
+  const clock = { now }
+  const lock = (text: string | null, writtenAt: number | null = now - 30_000) => ({ text, writtenAt })
   assert.equal(lk.lockHeld(lock(null), clock), false)
   assert.equal(lk.lockHeld(lock(`${process.pid}\n`), clock), true)
   assert.equal(lk.lockHeld(lock('123\n'), { ...clock, isAlive: () => false }), false)
-  // Written before the computer last started, or more than a day ago: that pid may be another program's by now.
+  // Untouched for over two minutes: the updater is gone, whatever program has its pid now (a restart midway).
   const living = { ...clock, isAlive: () => true }
-  assert.equal(lk.lockHeld(lock('123\n', clock.bootAt - 1_000), living), false)
-  assert.equal(lk.lockHeld(lock('123\n', now - 25 * 3_600_000), { ...living, bootAt: 0 }), false)
-  assert.equal(lk.lockHeld(lock('123\n', now - 23 * 3_600_000), { ...living, bootAt: 0 }), true)
+  assert.equal(lk.lockHeld(lock('123\n', now - 110_000), living), true)
+  assert.equal(lk.lockHeld(lock('123\n', now - 130_000), living), false)
+  assert.equal(lk.lockHeld(lock('123\n', null), living), false)
+  // Empty: the updater writing its pid this instant, held as a start.
+  assert.equal(lk.lockHeld(lock(''), clock), true)
+  assert.equal(lk.lockHeld(lock('', now - 130_000), clock), false)
   assert.equal(lk.lockHeld(lock('starting 2026-11-26T11:59:00.000Z\n'), clock), true)
   assert.equal(lk.lockHeld(lock('starting 2026-11-26T11:57:00.000Z\n'), clock), false)
   // A clock set back an hour doesn't stretch a start's two minutes.
@@ -152,6 +155,16 @@ await ok("a start that couldn't start: nothing kept and no failed update to show
     + 'on.')
   assert.ok(!has('update.lock') && !has('update-status.json'))
   assert.equal(su.updateRun(), null)
+  su.setUpdateStartForTests(null)
+})
+
+await ok("a detached updater that couldn't start after all: said at once in its log, the lock let go", () => {
+  fresh()
+  su.setUpdateStartForTests((_starter, _home, _script, _from, _to, gone) => { gone('spawn /bin/sh EAGAIN') })
+  assert.ok('ok' in su.startUpdate('v0.8.47', uid))
+  const r = su.updateRun()!
+  assert.deepEqual([r.state, r.code, r.log], ['failed', null, "The update couldn't start: spawn /bin/sh EAGAIN"])
+  assert.ok(!has('update.lock'))
   su.setUpdateStartForTests(null)
 })
 

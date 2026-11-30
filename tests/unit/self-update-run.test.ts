@@ -2,22 +2,27 @@
 // On Linux and macOS: bin/cubex-update-run.sh runs a stand-in `cubex update` outside the server, which fails, then
 // succeeds, without the server's own markers in its environment (a Cubex the update starts would otherwise skip its
 // database check); and a systemd-run that fails starts nothing, since an updater left in Cubex's own service would end
-// with it midway. Everywhere: while an update holds its lock, no run starts or resumes, and once it ends they do.
+// with it midway. The updater touches its lock as the update runs, and stops when it is killed outright, so a lock
+// left behind goes stale whatever program gets its pid. Everywhere: while an update holds its lock, no run starts or
+// resumes (a waterfall's test run neither, a setup run's step waits), and once it ends they do.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
 import { v4 as uuid } from 'uuid'
 import { finish, fresh, has, home, ok, put, script, standInCli, status, until } from './self-update-kit'
 
 const { db } = await import('../../server/src/lib/db')
 const { runMigrations } = await import('../../server/src/db/migrate')
-const { DB_CHECKED_ENV } = await import('../../server/src/lib/constants')
+const { DB_CHECKED_ENV, UPDATE_LOCK_STALE_MS } = await import('../../server/src/lib/constants')
 const su = await import('../../server/src/lib/self-update')
 const lk = await import('../../server/src/lib/self-update-lock')
 const st = await import('../../server/src/lib/self-update-start')
 const { asRunStart } = await import('../../server/src/services/run-seed')
 const { resumeRun } = await import('../../server/src/services/run-lifecycle')
+const { startWaits } = await import('../../server/src/services/setup-runner')
+const { startWaterfallDryRun } = await import('../../server/src/services/waterfall-dry-run')
 runMigrations()
 console.error = () => {}
 
@@ -40,6 +45,42 @@ if (process.platform !== 'win32') {
       const r = su.updateRun()!
       assert.deepEqual([r.state, r.code, r.from, r.to], [said, code, 'v0.8.46', 'v0.8.47'])
       assert.equal(r.log, 'update update\nchecked: none\nDownloading')
+    }
+  })
+
+  const pidIn = () => /^\d+$/.test((lk.readLock(home).text ?? '').trim())
+  const touchedAt = () => lk.readLock(home).writtenAt ?? 0
+  const pause = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+  await ok('the updater touches its lock as the update runs', async () => {
+    fresh()
+    standInCli(0, 'sleep 4\n')
+    process.env.CUBEX_UPDATE_BEAT_S = '1'
+    try {
+      assert.ok('ok' in su.startUpdate('v0.8.47', uid))
+      assert.ok(await until(pidIn), 'the updater wrote its pid')
+      const first = touchedAt()
+      assert.ok(await until(() => touchedAt() > first + 500, 5_000), 'touched again while the update ran')
+      assert.ok(await until(() => !has('update.lock')), 'let go once the update ended')
+    } finally { delete process.env.CUBEX_UPDATE_BEAT_S }
+  })
+
+  await ok('an updater killed outright stops touching its lock, which then goes stale', async () => {
+    fresh()
+    standInCli(0, 'sleep 30\n')
+    fs.copyFileSync(path.join(home, 'app', 'bin', path.basename(script)), script)
+    const child = spawn('/bin/sh', [script, home, 'v0.8.46', 'v0.8.47'],
+      { cwd: home, detached: true, stdio: 'ignore', env: { ...process.env, CUBEX_UPDATE_BEAT_S: '1' } })
+    try {
+      assert.ok(await until(pidIn), 'the updater wrote its pid')
+      process.kill(Number(lk.readLock(home).text), 'SIGKILL')
+      await pause(2_500)
+      const after = touchedAt()
+      await pause(2_500)
+      assert.equal(touchedAt(), after, 'no longer touched')
+      assert.equal(lk.lockHeld(lk.readLock(home), lk.clockAt(after + UPDATE_LOCK_STALE_MS + 1_000)), false)
+    } finally {
+      try { process.kill(-child.pid!, 'SIGKILL') } catch { /* already gone */ }
     }
   })
 
@@ -85,6 +126,12 @@ await ok('while an update holds its lock, no run starts or resumes; once it has 
   assert.deepEqual(await resumeRun('http', paused, uid, true), { fail: 'conflict', message: lk.UPDATING_MESSAGE })
   assert.equal(db.prepare('SELECT status FROM http_runs WHERE id = ?').pluck().get(paused), 'paused')
   assert.equal(worked, 0)
+  // A waterfall's test run on a few rows makes paid calls too; a setup run's step waits rather than failing.
+  const dry = await startWaterfallDryRun(uid, sid, { dry: { only: null } } as never, { hasSecretsScope: true })
+  assert.deepEqual(dry, { fail: 'conflict', message: lk.UPDATING_MESSAGE })
+  assert.equal(startWaits({ message: lk.UPDATING_MESSAGE }), true)
+  assert.equal(startWaits({ message: 'This sheet is busy importing a CSV.' }), true)
+  assert.equal(startWaits({ message: 'A run is already active on this column.' }), false)
   fresh()
   assert.deepEqual(await asRunStart(sid, uid, work), { started: true })
   assert.equal(worked, 1)

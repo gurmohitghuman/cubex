@@ -17,6 +17,8 @@ on:
       - install.ps1
       - 'bin/**'
       - 'server/src/lib/self-update*.ts'
+      - server/src/lib/cubex-version.ts
+      - server/src/lib/constants-version.ts
       - server/src/routes/settings-version.ts
       - 'tests/install/**'
       - .github/workflows/update-now.yml
@@ -27,6 +29,8 @@ on:
       - install.ps1
       - 'bin/**'
       - 'server/src/lib/self-update*.ts'
+      - server/src/lib/cubex-version.ts
+      - server/src/lib/constants-version.ts
       - server/src/routes/settings-version.ts
       - 'tests/install/**'
       - .github/workflows/update-now.yml

@@ -242,7 +242,9 @@ export const SHEET_TEST_ROWS = 10;
 export const SHEET_TEST_MAX_ROWS = 50;
 
 // Settings' "Update now" (components/settings/VersionUpdate.tsx): while an update runs the page asks this often, says
-// it's late after this long from its start, and shows how the last update ended for this long after.
+// it's late after this long from its start, and shows how the last update ended for this long after. While it runs,
+// the card shows the update's last few lines.
 export const UPDATE_POLL_MS = 2_000;
+export const UPDATE_PROGRESS_LINES = 3;
 export const UPDATE_LATE_MS = 10 * 60_000;
 export const UPDATE_NOTE_MS = 24 * 60 * 60_000;

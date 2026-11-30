@@ -114,12 +114,12 @@ function Press-Update([string]$What) {
   if ($v.self_update.run.state -ne 'running') { throw "The update isn't running: $($v.self_update.run.state)" }
   "The update is running: from $($v.self_update.run.from) to $($v.self_update.run.to)"
 }
-# Until the updater has written its exit code and Cubex answers again, at most 20 minutes.
 # The updater's one-time task (bin/cubex-update-run.ps1), which removes itself as the update ends.
 function Get-UpdateTask {
   if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { return $null }
   Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Cubex-update-*' }
 }
+# Until the updater has written its exit code, Cubex answers again and the updater's task is gone, at most 20 minutes.
 function Wait-Updater {
   for ($i = 1; $i -le 600; $i++) {
     $code = (Get-Status).code
@@ -149,8 +149,9 @@ $Label = "v$($Matches[2]).$($Matches[3]).$([int]$Matches[4] - 1)"
 
 $Service = $env:UPDATE_NOW_SERVICE
 Step "Install the commit under test from its checkout ($(if ($Service) { $Service } else { 'a background process' }))"
-$serviceArgs = if ($Service) { @() } else { @('--no-service') }
-& (Join-Path $Src 'install.ps1') --source $Src --port $Port @serviceArgs --no-modify-path
+# Two calls, not a splatted list: install.ps1 reads its own arguments, and a splatted '--no-service' reached it as '-'.
+if ($Service) { & (Join-Path $Src 'install.ps1') --source $Src --port $Port --no-modify-path }
+else { & (Join-Path $Src 'install.ps1') --source $Src --port $Port --no-service --no-modify-path }
 if ($LASTEXITCODE) { throw "install.ps1 exited $LASTEXITCODE." }
 Installed
 $modeLine = Get-Content (Join-Path $CubexHome 'config.env') | Where-Object { $_ -like 'CUBEX_SERVICE=*' }
@@ -254,6 +255,16 @@ Assert-AsBefore
 Installed
 
 Step "Uninstall: Cubex and the update's files go, the data stays"
+# The updater removed its own task; one left behind (a computer turned off midway) goes with uninstall.
+$canTask = [bool](Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue) -and
+  (Get-Process -Id $PID).SessionId -ne 0
+if ($canTask) {
+  $leftName = "Cubex-update-$([Environment]::UserName -replace '[\\/:*?"<>|]', '_')"
+  $leftArgs = "-NoProfile -File `"$(Join-Path $CubexHome 'cubex-update-run.ps1')`""
+  $left = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $leftArgs
+  Register-ScheduledTask -TaskName $leftName -TaskPath '\' -Action $left -Force | Out-Null
+  if (-not (Get-UpdateTask)) { throw 'The left-behind update task could not be made for the check.' }
+}
 & $Cli uninstall
 if ($LASTEXITCODE) { throw "cubex uninstall exited $LASTEXITCODE." }
 foreach ($f in 'cubex-update-run.ps1', 'update.log', 'update.lock', 'update-status.json', 'update-status.json.next') {

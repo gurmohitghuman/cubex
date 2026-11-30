@@ -4,7 +4,7 @@ import toast from 'react-hot-toast'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { versionAPI, type VersionInfo } from '@/utils/api'
 import { setVersionInfo } from '@/hooks/useVersionInfo'
-import { UPDATE_LATE_MS, UPDATE_NOTE_MS, UPDATE_POLL_MS } from '@/lib/constants'
+import { UPDATE_LATE_MS, UPDATE_NOTE_MS, UPDATE_POLL_MS, UPDATE_PROGRESS_LINES } from '@/lib/constants'
 
 // Settings → Version's "Update now" (server/src/lib/self-update.ts): on an install the installer made, following
 // releases, a newer release gets a button. It asks first, then Cubex updates itself as `cubex update` does: it
@@ -34,6 +34,7 @@ export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
     const from = run.from
     // From the update's start, so a page opened or reloaded midway still says when it's late.
     const began = timeOf(run.started_at)
+    setLate(false)
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
@@ -86,7 +87,7 @@ export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
           </p>
           {!down && run.log && (
             <pre className="text-xs text-gray-500 whitespace-pre-wrap pl-6">
-              {run.log.split('\n').slice(-3).join('\n')}
+              {run.log.split('\n').slice(-UPDATE_PROGRESS_LINES).join('\n')}
             </pre>
           )}
           {late && (
