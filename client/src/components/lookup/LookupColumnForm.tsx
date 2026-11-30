@@ -6,6 +6,7 @@ import { LookupReturnsFields } from './LookupReturnsFields'
 import { LookupPreview } from './LookupPreview'
 import { Select } from '@/components/ui/Select'
 import { lookupNotes } from './lookup-copy'
+import { COLUMN_FORM, ColumnFormFooter } from '@/components/sheet/ColumnFormFooter'
 
 interface Props {
   sheetId: string
@@ -32,17 +33,17 @@ export const LookupColumnForm: React.FC<Props> = ({ sheetId, columns, editing, o
 
   if (f.targets && f.targets.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className={COLUMN_FORM}>
         <p className="text-sm text-gray-600">A lookup reads another sheet. Add a sheet with the values first.</p>
-        <div className="flex justify-end">
+        <ColumnFormFooter>
           <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
-        </div>
+        </ColumnFormFooter>
       </div>
     )
   }
 
   return (
-    <div className="space-y-4" data-testid="lookup-column-form">
+    <div className={COLUMN_FORM} data-testid="lookup-column-form">
       {editing && <LookupStatus view={editing} />}
       <div>
         <label htmlFor="lookup-sheet" className={LABEL}>Look in</label>
@@ -130,15 +131,14 @@ export const LookupColumnForm: React.FC<Props> = ({ sheetId, columns, editing, o
           </span>
         </span>
       </label>
-      {f.error && <p className="text-xs text-red-600 text-right" role="alert">{f.error}</p>}
-      <div className="flex items-center justify-end gap-3">
+      <ColumnFormFooter error={f.error}>
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
         <span className="text-xs text-gray-500">Free</span>
         <button type="button" className="btn-primary" disabled={!f.ready || f.submitting}
           onClick={() => void f.submit()} data-testid="lookup-submit">
           {f.submitting ? 'Saving…' : editing ? 'Save and look up every row' : 'Add lookup column'}
         </button>
-      </div>
+      </ColumnFormFooter>
     </div>
   )
 }

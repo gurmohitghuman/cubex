@@ -4,6 +4,7 @@ import { Select } from '../ui/Select'
 import { useFormulaForm } from './useFormulaForm'
 import { FormulaWriter } from './FormulaWriter'
 import { FormulaPreview } from './FormulaPreview'
+import { COLUMN_FORM, ColumnFormFooter } from '@/components/sheet/ColumnFormFooter'
 
 interface Props {
   sheetId: string
@@ -46,7 +47,7 @@ export const FormulaColumnForm: React.FC<Props> = ({ sheetId, columns, editing, 
   }
 
   return (
-    <div className="space-y-4" data-testid="formula-column-form">
+    <div className={COLUMN_FORM} data-testid="formula-column-form">
       {editing && <FormulaStatus view={editing} />}
       <div>
         {editing ? <span className={LABEL}>Column name</span>
@@ -96,15 +97,14 @@ export const FormulaColumnForm: React.FC<Props> = ({ sheetId, columns, editing, 
           </span>
         </span>
       </label>
-      {f.error && <p className="text-xs text-red-600 text-right" role="alert">{f.error}</p>}
-      <div className="flex items-center justify-end gap-3">
+      <ColumnFormFooter error={f.error}>
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
         <span className="text-xs text-gray-500">Free</span>
         <button type="button" className="btn-primary" disabled={!f.ready || f.submitting}
           onClick={() => void f.submit()} data-testid="formula-submit">
           {f.submitting ? 'Saving…' : editing ? 'Save and work out every row' : 'Add formula column'}
         </button>
-      </div>
+      </ColumnFormFooter>
     </div>
   )
 }
