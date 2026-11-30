@@ -85,7 +85,7 @@ const failed = (v: string) => v.startsWith('❌')
 const runRow = (table: 'ai_runs' | 'http_runs', id: string) => db.prepare(`SELECT status, pause_reason, error_message
   FROM ${table} WHERE id = ?`).get(id) as { status: string; pause_reason: string | null; error_message: string | null }
 
-// The reviewer's case: 30 rows on a model with no provider. One call, one ❌, no wait; the rest stay ⏳.
+// 30 rows on a model with no provider: one call, one ❌, no wait; the rest stay ⏳.
 {
   aiWords = 'No endpoints found for test/model.'; calls = 0; sat = 0
   const { sid, runId } = aiRunOf(30)
