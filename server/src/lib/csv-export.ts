@@ -9,7 +9,8 @@ import { getSheetColumns, parseRowData } from './sql-helpers';
 import { contentDispositionFilename } from './csv-safety';
 import { withSheetRead } from './sheet-busy';
 import {
-  csvHeader, csvLine, eachPage, responseTurn, responseWriter, writeSheetCsv, writeSheetJsonl, type SheetExportPlan,
+  csvHeader, csvLine, eachPage, exportFileBase, responseTurn, responseWriter, writeSheetCsv, writeSheetJsonl,
+  type SheetExportPlan,
 } from './csv-write';
 // Reuses read_rows' filter (services/row-filter.ts) rather than a second
 // implementation, so `where` means exactly the same thing on both tools.
@@ -45,7 +46,7 @@ export interface CsvExportOptions {
   // run-state rules aren't refused (services/row-filter.ts prepareWhere).
   saved?: WhereItem[];
   // Every cell exactly as it is, with no formula guard, for a file going into another tool (CRMs and sending
-  // tools keep the guard's quote): lib/csv-safety.ts escapeCsvCellRaw.
+  // tools keep the guard's quote): lib/csv-write.ts escapeCsvCellRaw.
   raw?: boolean;
   // Stop (never at half a row) once the CSV would pass this many characters.
   // Default: no limit.
@@ -160,7 +161,7 @@ export async function streamSheetCsv(
   if (!db.prepare('SELECT 1 FROM rows WHERE sheet_id = ? AND user_id = ? LIMIT 1').get(sheetId, userId)) return 'empty';
   return withSheetRead(sheetId, async () => {
     res.setHeader('Content-Type', exportContentType(format));
-    res.setHeader('Content-Disposition', contentDispositionFilename(plan.sheetName, format));
+    res.setHeader('Content-Disposition', contentDispositionFilename(exportFileBase(plan), format));
     await (format === 'jsonl' ? writeSheetJsonl : writeSheetCsv)(sheetId, userId, plan, responseWriter(res));
     res.end();
     return 'ok' as const;

@@ -11,8 +11,8 @@ import safetyMod from '../../server/src/lib/csv-safety'
 const { db } = dbMod as typeof import('../../server/src/lib/db')
 const { runMigrations } = migMod as typeof import('../../server/src/db/migrate')
 const { buildSheetCsv, planSheetExport } = exportMod as typeof import('../../server/src/lib/csv-export')
-const { writeSheetCsv } = writeMod as typeof import('../../server/src/lib/csv-write')
-const { escapeCsvCell, escapeCsvCellRaw } = safetyMod as typeof import('../../server/src/lib/csv-safety')
+const { writeSheetCsv, escapeCsvCellRaw } = writeMod as typeof import('../../server/src/lib/csv-write')
+const { escapeCsvCell } = safetyMod as typeof import('../../server/src/lib/csv-safety')
 
 if (!process.env.DB_PATH) { console.error('Refusing to run without a throwaway DB_PATH set.'); process.exit(1) }
 runMigrations()

@@ -11,7 +11,7 @@ import express from 'express';
 import { contentDispositionFilename } from '../lib/csv-safety';
 import { exportContentType, planSheetExport } from '../lib/csv-export';
 import type { WhereItem } from '../lib/row-filter/where';
-import { responseTurn, responseWriter, writeSheetCsv, writeSheetJsonl } from '../lib/csv-write';
+import { exportFileBase, responseTurn, responseWriter, writeSheetCsv, writeSheetJsonl } from '../lib/csv-write';
 import { findFileLink, linkOptions, releaseFileLink, useFileLink } from '../lib/file-links';
 import { busyMessage, sheetBusyWith, withSheetRead } from '../lib/sheet-busy';
 import { redactError } from '../lib/redact';
@@ -151,7 +151,7 @@ router.get('/download/:token', async (req, res) => {
     const outcome = await withSheetRead(link.sheet_id, async () => {
       if (!useFileLink(link)) return 'used' as const;
       res.setHeader('Content-Type', exportContentType(jsonl ? 'jsonl' : 'csv'));
-      res.setHeader('Content-Disposition', contentDispositionFilename(plan.sheetName, jsonl ? 'jsonl' : 'csv'));
+      res.setHeader('Content-Disposition', contentDispositionFilename(exportFileBase(plan), jsonl ? 'jsonl' : 'csv'));
       await (jsonl ? writeSheetJsonl : writeSheetCsv)(link.sheet_id, link.user_id, plan, responseWriter(res));
       res.end();
       return 'sent' as const;

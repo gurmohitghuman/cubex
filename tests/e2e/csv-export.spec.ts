@@ -151,13 +151,20 @@ test.describe('CSV export for another tool: cells as they are', () => {
   test('the app route, REST, read_rows and file_link take raw; without it cells are guarded', async () => {
     const api = await authedApi()
     const { sheetId } = await seedCsv(api, CSV)
-    const app = async (q: string) => (await api.get(`/api/sheets/${sheetId}/export${q}`)).text()
-    expect(await app('?raw=1')).toContain(RAW_ROW)
-    expect(await app('')).toContain(GUARDED_ROW)
+    // A raw file is named for import on every path (the ASCII filename); a guarded one keeps the sheet's name.
+    const named = (r: { headers(): Record<string, string> }) => r.headers()['content-disposition'] ?? ''
+    const appRaw = await api.get(`/api/sheets/${sheetId}/export?raw=1`)
+    const appGuarded = await api.get(`/api/sheets/${sheetId}/export`)
+    expect(await appRaw.text()).toContain(RAW_ROW)
+    expect(await appGuarded.text()).toContain(GUARDED_ROW)
+    expect(named(appRaw)).toContain('(for import).csv"')
+    expect(named(appGuarded)).not.toContain('for import')
 
     const token = await makeToken(api, ['read'], 'csv for tools')
     const v1 = await bearer(token)
-    expect(await (await v1.get(`/api/v1/sheets/${sheetId}/export?raw=true`)).text()).toContain(RAW_ROW)
+    const v1Raw = await v1.get(`/api/v1/sheets/${sheetId}/export?raw=true`)
+    expect(await v1Raw.text()).toContain(RAW_ROW)
+    expect(named(v1Raw)).toContain('(for import).csv"')
     expect(await (await v1.get(`/api/v1/sheets/${sheetId}/export`)).text()).toContain(GUARDED_ROW)
     expect((await v1.get(`/api/v1/sheets/${sheetId}/export?raw=true&format=jsonl`)).status()).toBe(400)
     await v1.dispose()
@@ -168,6 +175,7 @@ test.describe('CSV export for another tool: cells as they are', () => {
     const link = await call(mcp, 'file_link', { action: 'download', sheet_id: sheetId, raw: true })
     const file = await (await pwRequest.newContext()).get(link.download_url)
     expect(await file.text()).toContain(RAW_ROW)
+    expect(named(file)).toContain('(for import).csv"')
     await mcp.close()
   })
 

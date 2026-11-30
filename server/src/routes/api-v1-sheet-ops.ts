@@ -155,7 +155,7 @@ router.post('/sheets/:id/runs/stop', requireScope('run'), async (req: TokenAuthR
 // An empty sheet exports as an empty 200 body rather than the UI's 400 — an
 // agent script treats "nothing there yet" as data, not an error. ?view=<name or
 // id> exports that saved view: its rows and its visible columns. ?raw=true writes every CSV cell exactly as it is,
-// with no formula guard (lib/csv-safety.ts escapeCsvCellRaw), for a file going into another tool.
+// with no formula guard (lib/csv-write.ts escapeCsvCellRaw), for a file going into another tool.
 router.get('/sheets/:id/export', requireScope('read'), async (req: TokenAuthRequest, res) => {
   try {
     const view = typeof req.query.view === 'string' && req.query.view.trim() ? req.query.view : undefined;

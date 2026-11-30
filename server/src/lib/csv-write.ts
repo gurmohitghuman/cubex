@@ -7,18 +7,30 @@
 import type { Response } from 'express';
 import { db } from './db';
 import { parseRowData } from './sql-helpers';
-import { escapeCsvCell, escapeCsvCellRaw } from './csv-safety';
+import { escapeCsvCell } from './csv-safety';
 import { cellOf } from './row-cell';
 import { yieldToRequests } from './slices';
 import type { CompiledFilter } from './row-filter/sql';
 
 // What an export writes (lib/csv-export.ts planSheetExport builds it): the
 // rows passing `filter`, the `where` read_rows takes compiled to SQL.
-// raw: every cell exactly as it is, for a file going into another tool (lib/csv-safety.ts escapeCsvCellRaw);
+// raw: every cell exactly as it is, for a file going into another tool (escapeCsvCellRaw below);
 // otherwise a cell that would start a formula in a spreadsheet app gets the guard's quote.
 export interface SheetExportPlan { sheetName: string; columns: string[]; filter?: CompiledFilter; raw?: boolean }
+// The download's name, without its extension: a raw file says it is for importing, from every path (the app,
+// /api/v1 and file links), so it isn't taken for one to open in a spreadsheet app.
+export const exportFileBase = (plan: SheetExportPlan): string =>
+  (plan.raw ? `${plan.sheetName} (for import)` : plan.sheetName);
 
 const EXPORT_PAGE_ROWS = 5_000;
+
+// CSV-escape one cell exactly as it is, with no formula guard: for a file going into another tool (a CRM, a
+// sending tool), which would keep the guard's quote as part of the value ('+1 415..., '@handle). Only RFC-4180
+// quoting. Never for a file opened in a spreadsheet app: a cell starting with = + - @ may run there as a formula.
+export function escapeCsvCellRaw(value: string | null | undefined): string {
+  if (value === null || value === undefined) return '""';
+  return `"${String(value).replace(/"/g, '""')}"`;
+}
 
 // One row as a CSV line, escaped the same way in every export. A row without a
 // column's key has an empty cell there, also for a column named like a member
