@@ -13,8 +13,9 @@ import { VersionUpdate } from './VersionUpdate'
 const HOW_TO: Record<string, React.ReactNode> = {
   button: null,
   cli: <>Run <code className="font-mono whitespace-nowrap">cubex update</code> to get it.</>,
-  docker: <>Pull the new image and start it again (<code className="font-mono">docker compose pull</code>, then{' '}
-    <code className="font-mono">docker compose up -d</code>).</>,
+  // docker-compose.yaml builds the image from the folder it is in: there is no image to pull.
+  docker: <>Get it and build again in Cubex&apos;s folder (<code className="font-mono">git pull</code>, then{' '}
+    <code className="font-mono">docker compose up -d --build</code>; on Coolify, redeploy).</>,
   source: <>Pull it and build again (<code className="font-mono">git pull</code>,{' '}
     <code className="font-mono">npm ci</code>, <code className="font-mono">npm run build</code>), then start
     Cubex again.</>,

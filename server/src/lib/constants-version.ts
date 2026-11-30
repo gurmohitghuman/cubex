@@ -22,3 +22,19 @@ export const RELEASE_CHECK_NOW_MIN_MS = envMs('RELEASE_CHECK_NOW_MIN_MS', 60 * 1
 // One check gives up after this long, and reads at most this much of the answer.
 export const RELEASE_CHECK_TIMEOUT_MS = 10_000;
 export const RELEASE_CHECK_MAX_BYTES = 512 * 1024;
+
+// Settings' "Update now" (lib/self-update.ts). A start's lock ("starting <time>") is given up after this long without
+// the updater's pid in it: the updater never started.
+export const UPDATE_STARTING_MS = 2 * 60 * 1000;
+// A lock with a pid holds while that pid lives, unless it was written before the computer last started, or longer ago
+// than this: the updater is gone then, and its pid may be another program's. A day, the most CUBEX_START_TIMEOUT
+// lets a start wait.
+export const UPDATE_LOCK_MAX_MS = 24 * 60 * 60 * 1000;
+// os.uptime() is whole seconds on some systems: a lock written this close before the start still counts as after it.
+export const UPDATE_BOOT_SLACK_MS = 5_000;
+// Settings shows the update's last lines, at most this many characters of them.
+export const UPDATE_LOG_LINES = 15;
+export const UPDATE_LOG_CHARS = 2_000;
+// Starting the updater gives up after this long: systemd-run on Linux, the scheduled task on Windows.
+export const UPDATE_SYSTEMD_RUN_MS = 30_000;
+export const UPDATE_WINDOWS_START_MS = 60_000;

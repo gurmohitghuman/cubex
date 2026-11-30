@@ -1,3 +1,4 @@
+// Over 200 lines: the Version card's cases share one receiver and one install folder, in turn.
 import fs from 'node:fs'
 import path from 'node:path'
 import { test, expect, APIRequestContext, Page } from '@playwright/test'
@@ -14,8 +15,9 @@ import { Receiver } from './helpers-receiver'
 // no dot. Turned off: only the running version, nothing asked. Offline: only the running version, no
 // error on the card; "Check now" says it couldn't reach GitHub. Not recorded (Docker): no dot. MCP's
 // serverInfo carries the running version. Update now (an install the installer made): asked first, then the page
-// follows a stand-in `cubex update` to the new version and reloads on it; one that fails says so with its last
-// lines, and the version before stays. An access token can't start one.
+// follows a stand-in `cubex update` to the new version and reloads once onto it, when the update has ended (not when
+// the new version first answers); one that fails says so with its last lines, and the version before stays, a line
+// gone once `cubex update` in a terminal brings the new one. An access token can't start one.
 
 const PATH = '/repos/gurmohitghuman/cubex/releases/latest'
 const HOME = process.env.CUBEX_TEST_HOME || ''
@@ -183,30 +185,44 @@ test('offline: only the running version and no error on the card; Check now says
 })
 
 // A stand-in for the installer's `cubex update` (bin/cubex-update-run.sh runs it outside the server): after a
-// moment it writes the new version, or fails as an update that rolled back does.
-function standIn(code: number): void {
+// moment it writes the new version, or fails as an update that rolled back does. `holdS`: it ends that many seconds
+// after the new version answers, as the installer does while it waits for it to be healthy.
+function standIn(code: number, holdS = 0): void {
   const bin = path.join(HOME, 'app', 'bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.copyFileSync(path.resolve('bin', 'cubex-update-run.sh'), path.join(bin, 'cubex-update-run.sh'))
   const done = code === 0 ? `printf 'v0.8.10 e2e0002\\n' > '${VERSION_FILE}'`
     : "echo \"The new version didn't start, so the previous one is back.\""
-  fs.writeFileSync(path.join(bin, 'cubex'), `#!/bin/sh\necho 'Downloading v0.8.10'\nsleep 2\n${done}\nexit ${code}\n`)
+  fs.writeFileSync(path.join(bin, 'cubex'),
+    `#!/bin/sh\necho 'Downloading v0.8.10'\nsleep 2\n${done}\nsleep ${holdS}\nexit ${code}\n`)
   fs.chmodSync(path.join(bin, 'cubex'), 0o755)
   for (const f of ['update.lock', 'update-status.json', 'update.log']) fs.rmSync(path.join(HOME, f), { force: true })
 }
 
-test('Update now: asked first, then the page follows the update and reloads on the new version', async ({ page }) => {
+test('Update now: asked first, then the page follows the update and reloads once it ends, on the new version',
+  async ({ page }) => {
   test.skip(process.platform === 'win32', 'the stand-in is a shell script')
   rx.on(PATH, release('v0.8.10'))
-  standIn(0)
+  standIn(0, 5)
   await openAccount(page)
   await page.getByTestId('version-check-now').click()
   await page.getByTestId('version-update-now').click()
   await expect(page.getByRole('heading', { name: 'Update to v0.8.10?' })).toBeVisible()
+  let loads = 0
+  page.on('load', () => { loads++ })
+  const unloaded = () => page.evaluate(() => (window as unknown as { beforeUpdate?: true }).beforeUpdate === true)
+  await page.evaluate(() => { (window as unknown as { beforeUpdate?: true }).beforeUpdate = true })
   await page.getByRole('button', { name: 'Update now' }).click()
   await expect(page.getByTestId('version-updating')).toContainText('Updating to v0.8.10')
+  // The new version answers while the update still runs: shown, with no reload yet.
   await expect(page.getByTestId('version-running')).toHaveText('Running: v0.8.10 e2e0002', { timeout: 30_000 })
-  await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.')
+  await expect(page.getByTestId('version-updating')).toBeVisible()
+  expect(await unloaded()).toBe(true)
+  // Then it ends: one reload, onto the new version's page.
+  await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.', { timeout: 30_000 })
+  expect(await unloaded()).toBe(false)
+  await page.waitForTimeout(3_000) // a poll's worth and more: no reload after it
+  expect(loads).toBe(1)
   await expect(page.getByTestId('version-update-now')).toHaveCount(0)
   fs.writeFileSync(VERSION_FILE, 'v0.8.9 e2e0001\n')
 })
@@ -226,6 +242,12 @@ test('Update now that fails: the version before stays, with what the update said
   await expect(failed).toContainText("The new version didn't start, so the previous one is back.")
   await expect(page.getByTestId('version-running')).toHaveText('Running: v0.8.9 e2e0001')
   await expect(page.getByTestId('version-update-now')).toBeVisible()
+  // Then `cubex update` in a terminal brings the new version: the line goes, as the version before no longer runs.
+  fs.writeFileSync(VERSION_FILE, 'v0.8.10 e2e0002\n')
+  await page.reload()
+  await expect(page.getByTestId('version-running')).toHaveText('Running: v0.8.10 e2e0002', { timeout: 15_000 })
+  await expect(page.getByTestId('version-update-failed')).toHaveCount(0)
+  fs.writeFileSync(VERSION_FILE, 'v0.8.9 e2e0001\n')
   // Only a signed-in person starts one: an access token has no session here.
   expect((await v1.post('/api/settings/version/update')).status()).toBe(401)
 })

@@ -1,28 +1,21 @@
 // Settings' "Update now" (routes/settings-version.ts, plans/settings-update-now.md): Cubex updates itself as
 // `cubex update` does, started where the service manager won't stop it with Cubex, since the update stops Cubex
-// first. bin/cubex-update-run.sh (.ps1 on Windows), copied to the install folder, holds update.lock with its pid,
-// writes the update's output to update.log and, once the update ends, update-status.json with its exit code. The
-// server writes update-status.json first, with the versions, so a restart reads how it went:
-// - Linux, Cubex running as its own systemd user service (its cgroup is that unit's): a transient unit of its own
-//   (systemd-run --user), outside Cubex's cgroup, which stopping Cubex's unit ends whole. The installer starts Cubex
-//   again through systemd, in Cubex's own unit. Started from any other unit (a CI runner's, another service's
-//   shell), Cubex is a plain background process that the installer starts again from inside the updater: a unit of
-//   the updater's own would stop it as the update ends, so it starts detached, as it also does with no user manager;
-// - macOS (a launchd login item, which stops Cubex's process group) and a plain background process: detached, in
-//   a session of its own;
-// - Windows: the script starts itself as a one-time scheduled task, or (no tasks) from a launcher that exits at
-//   once, so `cubex stop`'s tree kill (taskkill /t) can't reach it.
+// first (lib/self-update-start.ts). bin/cubex-update-run.sh (.ps1 on Windows), copied to the install folder, holds
+// update.lock with its pid (lib/self-update-lock.ts), writes the update's output to update.log and, once the update
+// ends, update-status.json with its exit code. The server writes update-status.json first, with the versions, so a
+// restart reads how it went. `cubex uninstall` removes these files (bin/cubex, bin/cubex.ps1).
 // Only an install the installer made, following releases (not pinned to a ref), updates this way. A Docker build
 // and a source checkout get the commands to run: giving the app control of Docker would let anyone signed in run
 // anything on the host.
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
 import { db } from './db';
 import { compareVersions, installFolder, parseTag, runningVersion } from './cubex-version';
+import { UPDATE_LOG_CHARS, UPDATE_LOG_LINES } from './constants';
+import { clockAt, lockHeld, lockPath, readLock } from './self-update-lock';
+import { startUpdater, updaterStarter, UpdateStartError } from './self-update-start';
 
 export type UpdateHow = 'button' | 'pinned' | 'docker' | 'source';
-export type Starter = 'systemd' | 'detached' | 'windows';
 
 // An update started from Settings: running, or how it ended (code: the update's exit code; null when the updater
 // stopped without saying, a restart of the computer midway). log: the update's last lines.
@@ -36,14 +29,12 @@ export interface UpdateRun {
   log: string;
 }
 
-// The lock a start takes before its updater writes its own pid there: given up after this long without one.
-const STARTING_MS = 2 * 60_000;
-const LOG_LINES = 15;
-const LOG_CHARS = 2_000;
 const VERSION = /^v\d{1,9}\.\d{1,9}\.\d{1,9}$/;
 
 const file = (home: string, name: string) => path.join(home, name);
 const read = (p: string) => { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } };
+// A byte order mark at the start, as Windows PowerShell may write one.
+const noBom = (text: string) => text.replace(/^\uFEFF/, '');
 
 // How this install updates: the button, or what to run instead.
 export function updateHow(): UpdateHow {
@@ -51,55 +42,27 @@ export function updateHow(): UpdateHow {
   return runningVersion().pinned ? 'pinned' : 'button';
 }
 
-// Pure: where the updater starts, from the platform, the server's environment and, on Linux, its cgroups
-// (/proc/self/cgroup): a unit of its own only when Cubex runs in its own service's unit (bin/cubex-service.sh).
-export function starterFor(platform: NodeJS.Platform, env: NodeJS.ProcessEnv, cgroups: string | null = null): Starter {
-  if (platform === 'win32') return 'windows';
-  const unit = `/${env.CUBEX_SERVICE_UNIT || 'cubex'}.service`;
-  const inUnit = (cgroups ?? '').split(/\r?\n/).some(line => line.trimEnd().endsWith(unit));
-  return platform === 'linux' && env.INVOCATION_ID && inUnit ? 'systemd' : 'detached';
-}
-
-// This server's starter (starterFor, from what it runs in).
-export function updaterStarter(): Starter {
-  const cgroups = process.platform === 'linux' ? read('/proc/self/cgroup') : null;
-  return starterFor(process.platform, process.env, cgroups);
-}
-
-const alive = (pid: number): boolean => {
-  try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
-};
-
-// Pure: whether a lock's text still holds: an updater's live pid, or a start begun under STARTING_MS ago.
-export function lockHeld(text: string | null, now: number, isAlive: (pid: number) => boolean = alive): boolean {
-  if (text === null) return false;
-  const t = text.trim();
-  if (/^\d+$/.test(t)) return isAlive(Number(t));
-  const m = /^starting (\S+)$/.exec(t);
-  return !!m && now - Date.parse(m[1]) < STARTING_MS;
-}
-
 // The update's last lines, its terminal colors dropped.
 // `frozen`: the lines the updater kept as it ended (Windows: Cubex, started by the update, can go on writing to
 // update.log), else update.log as it is now.
 function logTail(home: string, frozen: string | null = null): string {
-  // A byte order mark at the start of either, as Windows PowerShell may write one.
-  const text = (frozen ?? read(file(home, 'update.log')) ?? '').replace(/^\uFEFF/, '')
-    .replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
-  return text.split(/\r?\n/).filter(l => l.trim()).slice(-LOG_LINES).join('\n').slice(-LOG_CHARS);
+  const text = noBom(frozen ?? read(file(home, 'update.log')) ?? '').replace(/\u001b\[[0-9;]*[A-Za-z]/g, '');
+  return text.split(/\r?\n/).filter(l => l.trim()).slice(-UPDATE_LOG_LINES).join('\n').slice(-UPDATE_LOG_CHARS);
 }
 
 // The last update started from Settings, or null.
 export function updateRun(now = Date.now()): UpdateRun | null {
   const home = installFolder();
   if (home === null) return null;
-  let s: Record<string, unknown>;
-  try { s = JSON.parse((read(file(home, 'update-status.json')) ?? '').replace(/^﻿/, '')); } catch { return null; }
+  let parsed: unknown;
+  try { parsed = JSON.parse(noBom(read(file(home, 'update-status.json')) ?? '')); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const s = parsed as Record<string, unknown>;
   const text = (k: string) => (typeof s[k] === 'string' ? s[k] as string : null);
   const from = text('from'), to = text('to');
   if (!from || !to) return null;
   const code = typeof s.code === 'number' ? s.code : null;
-  const ended = code !== null || !lockHeld(read(file(home, 'update.lock')), now);
+  const ended = code !== null || !lockHeld(readLock(home), clockAt(now));
   return {
     state: !ended ? 'running' : code === 0 ? 'done' : 'failed',
     from, to, started_at: text('started_at'), ended_at: text('ended_at'), code,
@@ -108,20 +71,21 @@ export function updateRun(now = Date.now()): UpdateRun | null {
 }
 
 // Runs that would be cut short: their calls in flight would be paid for again when they resume after the update.
-// A paused run picks up after it as it is.
-function runsGoing(): number {
-  return db.prepare(`SELECT (SELECT COUNT(*) FROM ai_runs WHERE status IN ('pending', 'running'))
-    + (SELECT COUNT(*) FROM http_runs WHERE status IN ('pending', 'running'))`).pluck().get() as number;
+// A paused run picks up after it as it is. Once the update holds its lock, no run starts or resumes until it ends.
+function runsGoing(userId: string): number {
+  return db.prepare(`SELECT (SELECT COUNT(*) FROM ai_runs WHERE user_id = ? AND status IN ('pending', 'running'))
+    + (SELECT COUNT(*) FROM http_runs WHERE user_id = ? AND status IN ('pending', 'running'))`)
+    .pluck().get(userId, userId) as number;
 }
 
-export type StartFail = { fail: 'how' | 'current' | 'running' | 'runs'; message: string };
-type Start = (starter: Starter, home: string, script: string, from: string, to: string) => void;
+export type StartFail = { fail: 'how' | 'current' | 'running' | 'runs' | 'start'; message: string };
+type Start = typeof startUpdater;
 let startForTests: Start | null = null;
 // Tests only: record the start instead of running an update.
 export function setUpdateStartForTests(start: Start | null): void { startForTests = start; }
 
 // Starts the update to `latest` (the release the check found), or says why not.
-export function startUpdate(latest: string | null): { ok: UpdateRun } | StartFail {
+export function startUpdate(latest: string | null, userId: string): { ok: UpdateRun } | StartFail {
   const how = updateHow();
   if (how !== 'button') return { fail: 'how', message: HOW_WORDS[how] };
   const home = installFolder()!;
@@ -131,15 +95,21 @@ export function startUpdate(latest: string | null): { ok: UpdateRun } | StartFai
     return { fail: 'current', message: 'Cubex is on the latest release it knows of. Check for a new one first.' };
   }
   if (updateRun()?.state === 'running') return { fail: 'running', message: 'An update is already running.' };
-  const going = runsGoing();
+  // `cubex update` in a terminal, or the install command, holds the installer's own lock, which would refuse this one.
+  const installing = file(home, '.install-lock');
+  if (fs.existsSync(installing)) {
+    return { fail: 'running', message: 'Another install or update is running (cubex update, or the install command).'
+      + ` If none is, delete ${installing} and try again.` };
+  }
+  const going = runsGoing(userId);
   if (going > 0) {
     return { fail: 'runs', message: `${going === 1 ? 'A run is' : `${going} runs are`} going. The update stops `
       + 'Cubex, so its calls in flight would be paid for again: wait for the runs to finish, or pause them, first.' };
   }
-  const lock = file(home, 'update.lock');
+  const lock = lockPath(home);
   const now = new Date();
   try {
-    if (fs.existsSync(lock) && !lockHeld(read(lock), now.getTime())) fs.rmSync(lock, { force: true });
+    if (fs.existsSync(lock) && !lockHeld(readLock(home), clockAt(now.getTime()))) fs.rmSync(lock, { force: true });
     fs.writeFileSync(lock, `starting ${now.toISOString()}\n`, { flag: 'wx' });
   } catch {
     return { fail: 'running', message: 'An update is already running.' };
@@ -151,36 +121,29 @@ export function startUpdate(latest: string | null): { ok: UpdateRun } | StartFai
     fs.rmSync(file(home, 'update.log'), { force: true });
     fs.writeFileSync(file(home, 'update-status.json'),
       `${JSON.stringify({ from, to: latest, started_at: now.toISOString() })}\n`);
-    (startForTests ?? start)(updaterStarter(), home, script, from, latest);
+    (startForTests ?? startUpdater)(updaterStarter(), home, script, from, latest, why => gaveUp(home, why));
   } catch (error) {
+    // Nothing started: no update to show as failed.
     fs.rmSync(lock, { force: true });
-    throw error;
+    fs.rmSync(file(home, 'update-status.json'), { force: true });
+    if (!(error instanceof UpdateStartError)) throw error;
+    return { fail: 'start', message: `${error.message} Run cubex update on the computer Cubex runs on.` };
   }
   return { ok: updateRun()! };
 }
 
+// The detached updater couldn't start after all: the page says so at once, with why, instead of after the lock's
+// two minutes.
+function gaveUp(home: string, why: string): void {
+  console.error(`The update couldn't start: ${why}`);
+  if (!/^starting /.test(readLock(home).text ?? '')) return;
+  fs.writeFileSync(file(home, 'update.log'), `The update couldn't start: ${why}\n`);
+  fs.rmSync(lockPath(home), { force: true });
+}
+
 const HOW_WORDS: Record<Exclude<UpdateHow, 'button'>, string> = {
   pinned: 'This install stays on the version it was installed with. Run cubex update --ref <version> to move it.',
-  docker: 'This Cubex runs in Docker: pull the new image and start it again (docker compose pull, then up -d).',
+  docker: 'This Cubex runs in Docker, built from its folder: git pull there, then docker compose up -d --build (on '
+    + 'Coolify, redeploy).',
   source: 'This Cubex runs from a source checkout: git pull, npm ci and npm run build, then start it again.',
 };
-
-function start(starter: Starter, home: string, script: string, from: string, to: string): void {
-  const env = { ...process.env, CUBEX_HOME: home };
-  if (starter === 'systemd') {
-    const out = spawnSync('systemd-run', ['--user', '--collect', '--quiet', `--unit=cubex-update-${Date.now()}`,
-      `--setenv=CUBEX_HOME=${home}`, `--working-directory=${home}`, '/bin/sh', script, home, from, to],
-    { env, encoding: 'utf8', timeout: 30_000 });
-    if (out.status === 0) return;
-    console.warn(`systemd-run couldn't start the update (${(out.stderr || out.error?.message || '').trim()}); `
-      + 'starting it detached.');
-  }
-  if (starter === 'windows') {
-    const out = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Start',
-      '-CubexHome', home, '-From', from, '-To', to], { env, encoding: 'utf8', timeout: 60_000, windowsHide: true });
-    const why = (out.stderr || out.error?.message || '').trim();
-    if (out.status !== 0) throw new Error(`Starting the update failed: ${why}`);
-  } else {
-    spawn('/bin/sh', [script, home, from, to], { cwd: home, env, detached: true, stdio: 'ignore' }).unref();
-  }
-}

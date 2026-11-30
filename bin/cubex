@@ -183,7 +183,9 @@ cmd_uninstall() {
   load_config
   service_remove
   if grep -qs 'Cubex launcher' "$CUBEX_BIN_DIR/cubex"; then rm -f "$CUBEX_BIN_DIR/cubex"; fi
-  for entry in app app.next app.previous app.failed node node.next node.previous logs install.env cubex.pid .install-lock; do
+  # And what Settings' update leaves here (server/src/lib/self-update.ts): its script, log, status and lock.
+  for entry in app app.next app.previous app.failed node node.next node.previous logs install.env cubex.pid \
+    .install-lock cubex-update-run.sh update.log update.lock update-status.json update-status.json.next; do
     rm -rf "${CUBEX_HOME:?}/$entry"
   done
   if [ "$purge" = 0 ]; then

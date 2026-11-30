@@ -240,3 +240,9 @@ export const SOCIAL_STANDS_OUT_TIMES = 3;
 // (or the rows selected) and holds at most SHEET_TEST_MAX_ROWS.
 export const SHEET_TEST_ROWS = 10;
 export const SHEET_TEST_MAX_ROWS = 50;
+
+// Settings' "Update now" (components/settings/VersionUpdate.tsx): while an update runs the page asks this often, says
+// it's late after this long from its start, and shows how the last update ended for this long after.
+export const UPDATE_POLL_MS = 2_000;
+export const UPDATE_LATE_MS = 10 * 60_000;
+export const UPDATE_NOTE_MS = 24 * 60 * 60_000;

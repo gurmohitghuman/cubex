@@ -49,11 +49,14 @@ router.post('/version/check', async (req: AuthRequest, res) => {
 
 // "Update now": starts the update to the latest release the check found, then answers at once (202); the page
 // waits for the server to answer on the new version. A signed-in person only: an access token has no session.
-// 400 when this install doesn't update this way (the message says what to run), 409 when it can't now.
+// 400 when this install doesn't update this way (the message says what to run), 409 when it can't now, 500 with why
+// when the updater couldn't start.
 router.post('/version/update', (req: AuthRequest, res) => {
   try {
-    const out = startUpdate(versionInfo(req.userId!).latest_release?.version ?? null);
-    if ('fail' in out) return res.status(out.fail === 'how' ? 400 : 409).json({ error: out.message });
+    const out = startUpdate(versionInfo(req.userId!).latest_release?.version ?? null, req.userId!);
+    if ('fail' in out) {
+      return res.status(out.fail === 'how' ? 400 : out.fail === 'start' ? 500 : 409).json({ error: out.message });
+    }
     res.status(202).json(answer(req.userId!));
   } catch (error) {
     console.error('Start update error:', error);

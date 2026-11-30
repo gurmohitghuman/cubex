@@ -11,8 +11,12 @@
 #    made before must read back as they were. Not the latest release: this commit can hold a migration that release
 #    doesn't, and an older build refuses a newer database. The release's own download is checked by the installers'
 #    workflows, and an update from the last release with the button before the next one is announced.
+# UPDATE_NOW_SERVICE=systemd or launchd installs Cubex as that service (the default on a desktop), so the updater must
+# outlive the service's own stop; otherwise it runs as a background process (--no-service). Both end with
+# `cubex uninstall`, which must leave none of the update's files behind.
 # Nothing is pushed or tagged. Usage: tests/install/update-now.sh <checkout>; CUBEX_HOME, CUBEX_BIN_DIR and
 # TEST_PORT may be set (by default a new folder under the temp folder, and port 3002).
+# Over 200 lines: one real install walked through two updates in turn, each step on the last.
 set -euo pipefail
 # Not in macOS's bash 3.2: there each command substitution this needs is an assignment, which set -e stops on.
 shopt -s inherit_errexit 2>/dev/null || true
@@ -123,9 +127,17 @@ case "$LATEST" in */releases/tag/v*) LATEST="${LATEST##*/}" ;; *) fail "$RELEASE
 LABEL="v${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.$((BASH_REMATCH[3] - 1))"
 echo "Latest release: $LATEST. This build is labeled $LABEL."
 
-step "Install the commit under test from its checkout"
-bash "$SRC/install.sh" --source "$SRC" --port "$TEST_PORT" --no-service --no-modify-path
+SERVICE="${UPDATE_NOW_SERVICE:-}"
+step "Install the commit under test from its checkout (${SERVICE:-a background process})"
+if [ -n "$SERVICE" ]; then
+  bash "$SRC/install.sh" --source "$SRC" --port "$TEST_PORT" --no-modify-path
+else
+  bash "$SRC/install.sh" --source "$SRC" --port "$TEST_PORT" --no-service --no-modify-path
+fi
 installed
+mode="$(sed -n 's/^CUBEX_SERVICE=//p' "$CUBEX_HOME/config.env")"
+[ "$mode" = "${SERVICE:-none}" ] || fail "Installed as '$mode', expected '${SERVICE:-none}'."
+echo "Cubex runs as: $mode"
 
 step "A stand-in for GitHub's releases API that answers $LATEST: a runner's shared address hits its rate limit"
 # The release check asks RELEASE_CHECK_URL (an operator setting in config.env), as the e2e harness points it.
@@ -219,5 +231,11 @@ read -r kind short _ < "$CUBEX_HOME/app/.cubex-version"
   || fail "Not on ${NEWER:0:7}: $(installed)"
 as_before
 installed
-echo; echo "Update now works here: a failed update rolled back with the data, and the next one came through."
-"$CLI" stop || true
+
+step "Uninstall: Cubex and the update's files go, the data stays"
+"$CLI" uninstall
+for f in cubex-update-run.sh update.log update.lock update-status.json update-status.json.next; do
+  [ ! -e "$CUBEX_HOME/$f" ] || fail "cubex uninstall left $f behind."
+done
+[ -f "$CUBEX_HOME/data/cubex.db" ] || fail 'cubex uninstall removed the data.'
+echo; echo "Update now works here (${mode}): a failed update rolled back with the data, the next one came through."

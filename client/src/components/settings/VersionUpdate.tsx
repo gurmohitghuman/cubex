@@ -4,17 +4,18 @@ import toast from 'react-hot-toast'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { versionAPI, type VersionInfo } from '@/utils/api'
 import { setVersionInfo } from '@/hooks/useVersionInfo'
+import { UPDATE_LATE_MS, UPDATE_NOTE_MS, UPDATE_POLL_MS } from '@/lib/constants'
 
 // Settings → Version's "Update now" (server/src/lib/self-update.ts): on an install the installer made, following
 // releases, a newer release gets a button. It asks first, then Cubex updates itself as `cubex update` does: it
-// stops for a minute or two, and this page asks every 2 seconds until the server answers on the new version, then
-// reloads. An update that didn't finish says so, with the update's last lines; the one running before stays. Docker
-// builds, source checkouts and pinned installs get the commands to run instead (VersionCard.tsx).
-const POLL_MS = 2_000
-const LATE_MS = 10 * 60_000
-const RECENT_MS = 24 * 60 * 60_000
-
-const recent = (iso: string | null) => !iso || Date.now() - Date.parse(iso) < RECENT_MS
+// stops for a minute or two, and this page asks every 2 seconds until the update has ended, then reloads once onto
+// the new version. An update that didn't finish says so, with the update's last lines; the one running before stays.
+// Docker builds, source checkouts and pinned installs get the commands to run instead (VersionCard.tsx).
+const recent = (iso: string | null) => !iso || Date.now() - Date.parse(iso) < UPDATE_NOTE_MS
+const timeOf = (iso: string | null) => {
+  const t = iso ? Date.parse(iso) : NaN
+  return Number.isFinite(t) ? t : Date.now()
+}
 
 export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
   const [asking, setAsking] = useState(false)
@@ -25,29 +26,33 @@ export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
   const running = run?.state === 'running'
   const latest = info.latest_release
 
-  // While it runs: ask until the server answers on another version (reload), or says how the update ended.
+  // While it runs: ask until the update has ended. On another version, reload once onto that version's page; not as
+  // soon as the new version answers, since the installer may still be waiting for it to be healthy (and put the one
+  // before back), and a reload each time would follow.
   useEffect(() => {
     if (!running || !run) return
     const from = run.from
-    const began = Date.now()
+    // From the update's start, so a page opened or reloaded midway still says when it's late.
+    const began = timeOf(run.started_at)
     let stopped = false
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
       try {
         const next = await versionAPI.get()
         setDown(false)
-        if (next.version && next.version !== from) { window.location.reload(); return }
+        const ended = next.self_update?.run?.state !== 'running'
+        if (ended && next.version && next.version !== from) { window.location.reload(); return }
         setVersionInfo(next)
-        if (next.self_update?.run?.state !== 'running') return
+        if (ended) return
       } catch {
         setDown(true)
       }
-      if (Date.now() - began > LATE_MS) setLate(true)
-      if (!stopped) timer = setTimeout(tick, POLL_MS)
+      if (Date.now() - began > UPDATE_LATE_MS) setLate(true)
+      if (!stopped) timer = setTimeout(tick, UPDATE_POLL_MS)
     }
-    timer = setTimeout(tick, POLL_MS)
+    timer = setTimeout(tick, UPDATE_POLL_MS)
     return () => { stopped = true; clearTimeout(timer) }
-  }, [running, run?.from, run?.to])
+  }, [running, run?.from, run?.to, run?.started_at])
 
   const start = async () => {
     setStarting(true)
@@ -97,7 +102,9 @@ export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
           Updated from {run.from} to {info.version}.
         </p>
       )}
-      {run?.state === 'failed' && recent(run.ended_at ?? run.started_at) && (
+      {/* Only while the version before still runs: not after `cubex update` in a terminal got the new one. */}
+      {run?.state === 'failed' && (!info.version || info.version === run.from)
+        && recent(run.ended_at ?? run.started_at) && (
         <div className="space-y-1" data-testid="version-update-failed">
           <p className="text-sm text-gray-900">
             The update to {run.to} didn&apos;t finish. {info.version ?? run.from} is still running, with your data as
@@ -116,7 +123,7 @@ export const VersionUpdate: React.FC<{ info: VersionInfo }> = ({ info }) => {
         title={`Update to ${latest?.version ?? 'the latest release'}?`}
         message={'Cubex stops for a minute or two while it updates, then this page reloads on the new version. Your '
           + 'data is copied first: if the new version doesn\'t start, the one you have now comes back with your data '
-          + 'as it was. Paused runs pick up after.'}
+          + 'as it was. No run starts until it is back, and paused runs pick up after.'}
         confirmText="Update now"
         onConfirm={() => void start()}
         onCancel={() => setAsking(false)}

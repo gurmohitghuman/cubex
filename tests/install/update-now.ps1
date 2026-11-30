@@ -9,8 +9,13 @@
 #    on top). Cubex must come back on it, the updater must have written exit code 0, and the password and a sheet
 #    made before must read back as they were. Not the latest release: this commit can hold a migration that release
 #    doesn't, and an older build refuses a newer database (update-now.sh says more).
+# UPDATE_NOW_SERVICE=task installs Cubex as its logon scheduled task (the default on a desktop), so the updater must
+# outlive `cubex stop`'s end of that task's process tree; otherwise it runs as a background process (--no-service).
+# The updater's own one-time task must be gone after each update, and `cubex uninstall` must leave none of the
+# update's files behind.
 # Nothing is pushed or tagged. Usage: tests\install\update-now.ps1 <checkout>; CUBEX_HOME and TEST_PORT may be set
 # (by default a new folder under the temp folder, and port 3002).
+# Over 200 lines: one real install walked through two updates in turn, each step on the last.
 param([Parameter(Mandatory = $true)][string]$Checkout)
 $ErrorActionPreference = 'Stop'
 $Src = (Resolve-Path $Checkout).Path
@@ -110,18 +115,25 @@ function Press-Update([string]$What) {
   "The update is running: from $($v.self_update.run.from) to $($v.self_update.run.to)"
 }
 # Until the updater has written its exit code and Cubex answers again, at most 20 minutes.
+# The updater's one-time task (bin/cubex-update-run.ps1), which removes itself as the update ends.
+function Get-UpdateTask {
+  if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { return $null }
+  Get-ScheduledTask -TaskPath '\' -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -like 'Cubex-update-*' }
+}
 function Wait-Updater {
   for ($i = 1; $i -le 600; $i++) {
     $code = (Get-Status).code
     if ($null -ne $code) {
       & $Cli status --quiet *> $null
-      if ($LASTEXITCODE -eq 0) { "The updater ended after about $($i * 2) s: code $code"; return }
+      $running = $LASTEXITCODE -eq 0
+      if ($running -and -not (Get-UpdateTask)) { "The updater ended after about $($i * 2) s: code $code"; return }
     }
     Start-Sleep -Seconds 2
   }
   "--- cubex status: $(& $Cli status 2>&1)"
   '--- processes'; Get-Process node, powershell -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime
-  throw "The update didn't end within 20 minutes, or Cubex isn't running after it."
+  '--- update task'; Get-UpdateTask | Format-List TaskName, State
+  throw "The update didn't end within 20 minutes, Cubex isn't running after it, or its task is still there."
 }
 
 Step 'The latest release, and the label for the build under test (the release before it)'
@@ -135,10 +147,17 @@ if ([int]$Matches[4] -eq 0) { throw "The latest release, $Latest, has no patch b
 $Label = "v$($Matches[2]).$($Matches[3]).$([int]$Matches[4] - 1)"
 "Latest release: $Latest. This build is labeled $Label."
 
-Step 'Install the commit under test from its checkout'
-& (Join-Path $Src 'install.ps1') --source $Src --port $Port --no-service --no-modify-path
+$Service = $env:UPDATE_NOW_SERVICE
+Step "Install the commit under test from its checkout ($(if ($Service) { $Service } else { 'a background process' }))"
+$serviceArgs = if ($Service) { @() } else { @('--no-service') }
+& (Join-Path $Src 'install.ps1') --source $Src --port $Port @serviceArgs --no-modify-path
 if ($LASTEXITCODE) { throw "install.ps1 exited $LASTEXITCODE." }
 Installed
+$modeLine = Get-Content (Join-Path $CubexHome 'config.env') | Where-Object { $_ -like 'CUBEX_SERVICE=*' }
+$mode = "$modeLine" -replace '^CUBEX_SERVICE=', ''
+$want = if ($Service) { $Service } else { 'none' }
+if ($mode -ne $want) { throw "Installed as '$mode', expected '$want'." }
+"Cubex runs as: $mode"
 
 Step "A stand-in for GitHub's releases API that answers $Latest`: a runner's shared address hits its rate limit"
 # The release check asks RELEASE_CHECK_URL (an operator setting in config.env), as the e2e harness points it.
@@ -233,6 +252,14 @@ $kind, $short = $words[0], $words[1]
 if ($kind -ne 'local' -or -not $short -or -not $newerSha.StartsWith($short)) { throw "Not on $newerSha`: $(Installed)" }
 Assert-AsBefore
 Installed
-''; 'Update now works here: a failed update rolled back with the data, and the next one came through.'
-& $Cli stop
+
+Step "Uninstall: Cubex and the update's files go, the data stays"
+& $Cli uninstall
+if ($LASTEXITCODE) { throw "cubex uninstall exited $LASTEXITCODE." }
+foreach ($f in 'cubex-update-run.ps1', 'update.log', 'update.lock', 'update-status.json', 'update-status.json.next') {
+  if (Test-Path -LiteralPath (Join-Path $CubexHome $f)) { throw "cubex uninstall left $f behind." }
+}
+if (Get-UpdateTask) { throw 'An update task is still registered after cubex uninstall.' }
+if (-not (Test-Path -LiteralPath (Join-Path $CubexHome 'data\cubex.db'))) { throw 'cubex uninstall removed the data.' }
+''; "Update now works here ($mode): a failed update rolled back with the data, the next one came through."
 Stop-Process -Id $standin.Id -ErrorAction SilentlyContinue

@@ -80,6 +80,20 @@ function Remove-CubexService {
   Stop-CubexService
   $task = Get-CubexTask
   if ($task) { $task | Unregister-ScheduledTask -Confirm:$false }
+  Remove-UpdateTask
+}
+
+# The one-time task Settings' update runs as (bin/cubex-update-run.ps1, which removes it as it ends), if one was left
+# behind: only when it runs this install's script. Never during an update: uninstall is the only caller.
+function Remove-UpdateTask {
+  if (-not (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue)) { return }
+  $name = "Cubex-update-$([Environment]::UserName -replace '[\\/:*?"<>|]', '_')"
+  $task = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
+  if (-not $task) { return }
+  $mine = "$CubexHome\cubex-update-run.ps1"
+  $any = [StringComparison]::OrdinalIgnoreCase
+  if (-not @($task.Actions | Where-Object { "$($_.Arguments)".IndexOf($mine, $any) -ge 0 })) { return }
+  $task | Unregister-ScheduledTask -Confirm:$false
 }
 
 # The task by that name, if install.ps1 made it. A task with the same name that isn't Cubex's is never touched.

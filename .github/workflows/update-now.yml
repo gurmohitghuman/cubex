@@ -5,7 +5,9 @@ name: Update now
 # labels it the release before the latest and sets it to follow releases. Then, through the button's own request
 # with a session: an update to a build that doesn't start must put the version before back with the data as it was,
 # and an update to a newer build of the commit must come through with the password and a sheet made before. An API
-# token is refused. The release check answers from a local stand-in. Nothing is pushed or tagged.
+# token is refused. The release check answers from a local stand-in. Nothing is pushed or tagged. Each runs twice: as
+# a background process (--no-service) and as the service a desktop install gets (a systemd user unit, a launchd login
+# item, a logon scheduled task), which the updater must outlive. Then `cubex uninstall` must leave no update file.
 # On pull requests and pushes to main that touch the updater, the installers or this check; or by hand.
 
 on:
@@ -14,7 +16,7 @@ on:
       - install.sh
       - install.ps1
       - 'bin/**'
-      - server/src/lib/self-update.ts
+      - 'server/src/lib/self-update*.ts'
       - server/src/routes/settings-version.ts
       - 'tests/install/**'
       - .github/workflows/update-now.yml
@@ -24,7 +26,7 @@ on:
       - install.sh
       - install.ps1
       - 'bin/**'
-      - server/src/lib/self-update.ts
+      - 'server/src/lib/self-update*.ts'
       - server/src/routes/settings-version.ts
       - 'tests/install/**'
       - .github/workflows/update-now.yml
@@ -46,8 +48,16 @@ jobs:
         include:
           - name: Linux x64
             os: ubuntu-latest
+            service: ''
+          - name: Linux x64, systemd user service
+            os: ubuntu-latest
+            service: systemd
           - name: macOS arm64
             os: macos-latest
+            service: ''
+          - name: macOS arm64, login item
+            os: macos-latest
+            service: launchd
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     # The install's folders are set in each step from RUNNER_TEMP: the runner context can't be read in a job's env.
@@ -59,9 +69,21 @@ jobs:
         with:
           path: src
           fetch-depth: 0
+      # A runner has no user manager until linger starts one, as on a server; a desktop session has one already.
+      - name: A systemd user manager
+        if: matrix.service == 'systemd'
+        run: |
+          sudo loginctl enable-linger "$USER"
+          dir="/run/user/$(id -u)"
+          for _ in $(seq 1 60); do [ -S "$dir/systemd/private" ] && break; sleep 0.5; done
+          echo "XDG_RUNTIME_DIR=$dir" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR="$dir" systemctl --user show-environment > /dev/null
+          echo 'The user manager answers.'
       # Its own limit, so the step after still shows what happened if it hangs.
       - name: An update that rolls back, then the real one
         timeout-minutes: 30
+        env:
+          UPDATE_NOW_SERVICE: ${{ matrix.service }}
         run: |
           export CUBEX_HOME="$RUNNER_TEMP/cubex/home" CUBEX_BIN_DIR="$RUNNER_TEMP/cubex/bin"
           bash src/tests/install/update-now.sh src
@@ -74,7 +96,15 @@ jobs:
           echo '--- logs/cubex.log'; tail -n 80 "$home/logs/cubex.log" 2>/dev/null || true
 
   windows:
-    name: Update now (Windows x64)
+    name: Update now (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            service: ''
+          - name: Windows x64, scheduled task
+            service: task
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -92,6 +122,8 @@ jobs:
           fetch-depth: 0
       - name: An update that rolls back, then the real one
         timeout-minutes: 30
+        env:
+          UPDATE_NOW_SERVICE: ${{ matrix.service }}
         run: |
           $env:CUBEX_HOME = Join-Path $env:RUNNER_TEMP 'cubex'
           .\src\tests\install\update-now.ps1 src

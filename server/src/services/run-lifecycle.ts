@@ -20,6 +20,7 @@ import { resumeTokenFor, rowCostOf, spendCapRefusal } from './token-spend';
 import { diskLow } from '../lib/disk-space';
 import { modelGone, modelList, type ModelList } from '../lib/ai-model-check';
 import { resumeInputRefusal } from '../lib/run-resume-inputs';
+import { updateUnderway, UPDATING_MESSAGE } from '../lib/self-update-lock';
 import { waterfallConfigOf } from '../lib/waterfall/config';
 
 export type { RunKind };
@@ -110,6 +111,8 @@ export async function resumeRun(
   kind: RunKind, runId: string, userId: string, hasSecretsScope: boolean, aiSpendLimitUsd: number | null = null,
   httpBatchSize: number | null = null,
 ): Promise<ControlOutcome> {
+  // An update from Settings stops Cubex in a moment: the run would be cut short again (lib/self-update-lock.ts).
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   // An AI run's model is looked up in OpenRouter's list, read before the
   // checks below (nothing between them and the resume may wait).
   const models = kind === 'ai' ? await modelList() : null;
