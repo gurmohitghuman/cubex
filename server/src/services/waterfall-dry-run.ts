@@ -25,6 +25,7 @@ import { prepareWaterfallStart, type PreparedWaterfall } from './waterfall-run-p
 import { keysProblem } from './waterfall-run-start';
 import { LOOKUP_MOVED, lookupStepsMoved } from './waterfall-build-lookup';
 import { actorTokenId } from '../lib/actor';
+import { updateUnderway, UPDATING_MESSAGE } from '../lib/self-update-lock';
 
 export interface DryRunStarted { runId: string; rowIndexes: number[]; notes?: string[] }
 
@@ -97,6 +98,8 @@ export async function startWaterfallDryRun(
   userId: string, sheetId: string, input: WaterfallRunInput, opts: { hasSecretsScope: boolean },
 ): Promise<{ ok: DryRunStarted } | RunFail> {
   if (!input.dry) return bad('Not a dry run.');
+  // Its calls are paid ones too: none starts while an update from Settings is about to stop Cubex (run-seed.ts).
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   const busy = sheetBusyWith(sheetId);
   if (busy) return { fail: 'conflict', message: busyMessage(busy) };
   if (!verifySheetOwnership(sheetId, userId)) return { fail: 'not_found', message: 'Sheet not found' };
@@ -112,6 +115,8 @@ export async function startWaterfallDryRun(
   // Nothing awaited between these checks and the insert: a rename there can't land in between,
   // nor can this sheet go to the trash (it may have while the steps were built).
   if (lookupStepsMoved(config, userId)) return { fail: 'conflict', message: LOOKUP_MOVED };
+  // Again here, as an update may have started while the steps were built: nothing is awaited from here to the insert.
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   if (!verifySheetOwnership(sheetId, userId)) return { fail: 'not_found', message: 'Sheet not found' };
   const runId = uuidv4();
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,

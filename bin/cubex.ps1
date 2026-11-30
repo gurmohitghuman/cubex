@@ -270,8 +270,10 @@ function Invoke-Uninstall([string[]]$Rest) {
   Import-Config
   Remove-CubexService
   Set-Location -LiteralPath $env:SystemRoot # out of the folders about to go
+  # And what Settings' update leaves here (server/src/lib/self-update.ts): its script, log, status and lock.
   $entries = 'app', 'app.next', 'app.previous', 'app.failed', 'node', 'node.next', 'node.previous', 'node.failed',
-    'logs', '.install-lock'
+    'logs', '.install-lock', 'cubex-update-run.ps1', 'update.log', 'update.lock', 'update-status.json',
+    'update-status.json.next'
   if ($purge) { $entries += 'data', 'config.env' }
   foreach ($entry in $entries) { Remove-Tree (Join-Path $CubexHome $entry) }
   Remove-Tree "$CubexHome\install.env" # what uninstall needs to run again, so after the folders

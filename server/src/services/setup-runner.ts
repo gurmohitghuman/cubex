@@ -16,6 +16,7 @@
 // run columns started through its own rerun (column-run-step.ts).
 import { db } from '../lib/db';
 import { isBusyMessage, sheetHeld } from '../lib/sheet-busy';
+import { isUpdatingMessage } from '../lib/self-update-lock';
 import { heldWaitWords } from '../lib/run-held-words';
 import { startSetupStep } from './setup-step-start';
 import { startColumnStep } from './column-run-step';
@@ -73,7 +74,7 @@ async function startStep(
   steps[i] = refill ? { state: 'starting', refill: true } : { state: 'starting' };
   saveSteps(r.id, steps);
   const out = await startOne(r, plan, i, gate.limitUsd, refill);
-  if ('wait' in out || ('fail' in out && (isBusyMessage(out.message) || out.held))) {
+  if ('wait' in out || ('fail' in out && startWaits(out))) {
     // A column it reads that another run holds (RunFail.held): it waits for that column, saying so.
     const held = 'fail' in out ? out.held : undefined;
     steps[i] = held ? { ...waitingAgain(refill), note: heldWaitWords(held.column, held.hold) } : waitingAgain(refill);
@@ -120,6 +121,12 @@ function startOne(r: SetupRunRow, plan: ReturnType<typeof planOf>, i: number, li
   return modesOf(plan)[i] === 'again'
     ? startAgainStep(r.user_id, r.sheet_id, step, { ...opts, autoRun: !!r.auto_run, refill })
     : startSetupStep(r.user_id, r.sheet_id, step, opts);
+}
+
+// Pure: a step's start refused for now, not failed: the sheet busy, a column another run holds (RunFail.held), or
+// an update from Settings underway (lib/self-update-lock.ts). The step waits and is tried again next sweep.
+export function startWaits(out: { message: string; held?: unknown }): boolean {
+  return isBusyMessage(out.message) || isUpdatingMessage(out.message) || !!out.held;
 }
 
 const running = new Set<string>();

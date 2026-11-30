@@ -16,6 +16,7 @@ import { seedPlaceholdersByRule, type RuleSeed } from '../lib/placeholder-rule-s
 import { clearRunPlaceholders, type RunKind } from '../lib/run-placeholders';
 import { dropRunSpans, kickSpanReaders } from '../lib/derived-spans';
 import { redactSecrets } from '../lib/redact';
+import { updateUnderway, UPDATING_MESSAGE } from '../lib/self-update-lock';
 import type { RunFail } from './run-shared';
 
 const TABLE: Record<RunKind, string> = { ai: 'ai_runs', http: 'http_runs' };
@@ -27,6 +28,8 @@ const TABLE: Record<RunKind, string> = { ai: 'ai_runs', http: 'http_runs' };
 export async function asRunStart<T extends object>(
   sheetId: string, userId: string, work: () => Promise<T>,
 ): Promise<T | RunFail> {
+  // An update from Settings stops Cubex in a moment: a run started now would be cut short (auto-run tries again).
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   const outcome = await withLiveSheetBusy(sheetId, userId, 'starting a run', work);
   if (sheetGone(outcome)) return { fail: 'not_found', message: 'Sheet not found' };
   return 'busy' in outcome && typeof outcome.busy === 'string'
