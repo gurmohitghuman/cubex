@@ -1,3 +1,5 @@
+// Over 200 lines: its passes share one slow-disk setup, the write probe and the pass and start-over checks; split,
+// each part would set them up again.
 // transform_column on a slow disk (services/column-transform-pages.ts, lib/wal-checkpointer.ts): each checkpoint on the
 // worker takes over a second, as a disk sync might, so the worker falls behind the pages. The walk waits for it between
 // pages (on Windows, for a checkpoint running, before a page: lib/wal-turn.ts), never on the event loop: it waits for

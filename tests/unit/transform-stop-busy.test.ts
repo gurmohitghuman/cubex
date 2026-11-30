@@ -1,3 +1,5 @@
+// Over 200 lines: the stopped-transform cases share one lock holder (a worker), the page fault and the checks of
+// data_version and rows; split, each part would build them again.
 // transform_column stopped on an error, further cases (services/column-transform.ts, column-transform-passes.ts).
 // Another connection takes the write lock after the first page and holds it past busy_timeout: the second page fails
 // with SQLITE_BUSY, the call answers next_cursor and rows_done in words naming it, data_version moves once the lock is
