@@ -63,7 +63,8 @@ export function registerHiringTool(server: McpServer, ctx: McpAuthCtx): void {
         + 'buyer.titles, or its starting_titles the first time)'),
       catch_all_emails: lenientBoolean().optional().describe('find_buyers: also keep catch-all email addresses '
         + '(more found, some may bounce). Default: as last time (get\'s buyer.catch_all_emails), off at first. '
-        + 'Turning it on also takes companies with a Buyer but no Buyer email: searched, and paid for, again'),
+        + 'With it on, a find also takes companies whose only email was a catch-all one: searched, and paid for, '
+        + 'again'),
       estimate_only: lenientBoolean().optional().describe('check, find_buyers, open_roles: default true'),
       // Checked as /api/v1 checks it (lib/hiring/input.ts checkMostOf): the same refusals.
       max_cost_usd: z.number().optional()

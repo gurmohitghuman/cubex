@@ -1,6 +1,6 @@
 // "Find buyers" on a hiring table (plans/find-jobs-buyer.md): the person each company in Companies would buy through,
 // found by job title, with a verified work email (the columns' setups: lib/hiring/buyer.ts). It takes the companies
-// whose Buyer is empty, and as catch-all emails turn on, those with a Buyer but no Buyer email too
+// whose Buyer is empty, and with catch-all emails on, those whose only email was a catch-all one too
 // (services/hiring-buyer-price.ts). The estimate is a pure read: before the columns exist it
 // prices their setups as they would be saved. The run saves them first, as the enrichment drawer's Save does
 // (startEnrichmentRun with saveOnly: every check a start makes, the treg key included), and new titles save the people
@@ -59,8 +59,8 @@ export interface FindBuyersOpts {
 type ColumnRunOk = Extract<ColumnRunOutcome, { ok: unknown }>['ok'];
 type ColumnRunFail = Exclude<ColumnRunOutcome, { ok: unknown }>;
 // saved: the columns whose setup this call saved (their main columns); added: the columns it added to Companies;
-// titles: the titles the search uses; again: the companies with a Buyer but no Buyer email it takes as catch-all
-// emails turn on (searched, and paid for, again: services/hiring-buyer-price.ts buyerPick).
+// titles: the titles the search uses; again: the companies with a Buyer whose only email was a catch-all one, taken
+// with catch-all emails on (searched, and paid for, again: services/hiring-buyer-price.ts buyerPick).
 export type FindBuyersOutcome =
   | { ok: ColumnRunOk & { saved: string[]; added: string[]; titles: string[]; again: number } } | ColumnRunFail;
 
@@ -105,13 +105,11 @@ export async function findBuyers(userId: string, rec: HiringRecord, opts: FindBu
   const saveSearch = !search || !same(titles, view.titles);
   const catchAll = opts.catchAll ?? view.catchAll;
   const saveEmail = !emailThere || catchAll !== view.catchAll;
-  // Turning catch-all emails on also takes the companies whose check turned a catch-all address down before.
-  const withoutEmail = catchAll && !view.catchAll;
   const one = saveSearch || !emailThere ? await onePersonUsd() : null;
   const columns = [BUYER_COLUMNS.search, BUYER_COLUMNS.emailSearch];
 
   if (opts.estimateOnly) {
-    const pick = await buyerPick(userId, sheet, names.name, withoutEmail);
+    const pick = await buyerPick(userId, sheet, names.name, catchAll);
     if ('fail' in pick) return pick;
     const again = pick.ok.again;
     if (!search || !emailThere) {
@@ -146,7 +144,7 @@ export async function findBuyers(userId: string, rec: HiringRecord, opts: FindBu
   }
   const added = getSheetColumns(sheet, userId, false).filter(c => !before.has(c));
   // Picked once Buyer is there, so the first run takes the same companies its estimate priced.
-  const pick = await buyerPick(userId, sheet, names.name, withoutEmail);
+  const pick = await buyerPick(userId, sheet, names.name, catchAll);
   if ('fail' in pick) return pick;
   const run = await runColumns(userId, sheet, {
     columns, mode: pick.ok.mode, rowIds: pick.ok.rowIds, where: null, estimateOnly: false,

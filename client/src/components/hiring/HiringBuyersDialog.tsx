@@ -11,7 +11,8 @@ import { moneyUp } from '@/lib/enrich-format'
 // the titles the table uses, or ones from its roles the first time), what it costs, then the run with that cost as
 // its most. The cost is a pure read, so it shows as the dialog opens; it doesn't depend on the titles (one person a
 // company whatever they are), so editing them keeps it. Turning catch-all emails on prices it again: it also takes
-// the companies with a buyer but no email, searched and paid for again. Only Find buyers adds the columns to Companies.
+// the companies whose buyer's only email was a catch-all one, searched and paid for again. Only Find buyers adds the
+// columns to Companies.
 const errorOf = (err: any, fallback: string): string => err?.response?.data?.error || fallback
 const ADDS = 'Buyer search, Buyer, Buyer title, Buyer LinkedIn, Buyer email search, Buyer email and Buyer email status'
 
@@ -114,8 +115,9 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
               </label>
               {catchAll && again > 0 && e && (
                 <p className="text-sm text-gray-900" data-testid="hiring-buyers-again">
-                  {again === 1 ? '1 company has' : `${again} companies have`} a buyer but no email yet. Find buyers
-                  searches {again === 1 ? 'it' : 'them'} again, and that search is paid for again.
+                  {again === 1 ? '1 company has' : `${again} companies have`} a buyer whose only email was a
+                  catch-all one. Find buyers looks at {again === 1 ? 'it' : 'them'} again, and that search is paid
+                  for again.
                 </p>
               )}
               {!buyer.added && <p className="text-xs text-gray-500">Find buyers adds {ADDS} to Companies.</p>}

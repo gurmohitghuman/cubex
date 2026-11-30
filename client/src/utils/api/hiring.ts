@@ -46,7 +46,7 @@ export interface HiringEstimate {
 export interface HiringBuyer { added: boolean; titles: string[]; starting: string[]; catchAll: boolean }
 // A find's answer: the estimate, or the started column run; saved: the setups it saved, titles: the titles in use.
 export type FindBuyersAnswer = ({ estimate: ColumnRunEstimate } | { setup_run: { id: string } })
-  // again: companies with a Buyer but no Buyer email it takes as catch-all emails turn on (searched again, paid again).
+  // again: companies with a Buyer whose only email was a catch-all one, taken with catch-all on (searched, paid again).
   & { saved: string[]; titles: string[]; again: number; buyer: HiringBuyer }
 
 // The day a check stamps on what it finds is the person's own.
