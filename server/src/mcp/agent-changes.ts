@@ -45,8 +45,8 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         change: 'server',
         summary: 'An AI or HTTP API run pauses after one row on a rejected key, no credits or a gone model; after 5 '
           + 'provider failures in a row it first waits and goes on, up to 3 times, before it pauses.',
-        details: 'get_run\'s pause_message says the waits it sat out. Auto-run batches don\'t wait (they try again '
-          + 'later).',
+        details: 'get_run\'s pause_message says the waits it sat out, and for a gone model (OpenRouter\'s 404 "No '
+          + 'endpoints found") to pick another model. Auto-run batches don\'t wait (they try again later).',
       },
       {
         change: 'server',

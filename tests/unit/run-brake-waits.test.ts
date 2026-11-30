@@ -54,6 +54,13 @@ const { RunBreaker, httpAccountSide, aiAccountError, fixedTarget } = await impor
 runMigrations()
 console.warn = () => {}
 console.error = () => {}
+// The waits a run sits out, counted where the runner sits them, so no check reads a run's time.
+let sat = 0
+const sitOut = BrakeWaits.prototype.sit
+BrakeWaits.prototype.sit = function (this: unknown, ...a: Parameters<typeof sitOut>) {
+  sat++
+  return sitOut.apply(this, a)
+}
 
 const uid = uuid(), tid = uuid(), OUT = 'Hi (Output)'
 db.prepare('INSERT INTO users (id,password_hash) VALUES (?,?)').run(uid, 'x')
@@ -79,11 +86,10 @@ const runRow = (id: string) => db.prepare('SELECT status, pause_reason, error_me
 
 // An outage that ends during the first wait: two rows fail, the run waits 0.3 s, and the rest answer.
 {
-  failLeft = 2; calls = 0
+  failLeft = 2; calls = 0; sat = 0
   const { sid, runId } = runOf(6)
-  const t = Date.now()
   await processAIRun(runId, 0)
-  assert.ok(Date.now() - t >= 300, 'it waited')
+  assert.equal(sat, 1, 'it waited once')
   assert.equal(runRow(runId).status, 'completed')
   assert.equal(cells(sid).filter(v => v === 'Hello').length, 4)
   assert.equal(cells(sid).filter(v => v.startsWith('❌')).length, 2)
@@ -92,12 +98,13 @@ const runRow = (id: string) => db.prepare('SELECT status, pause_reason, error_me
 
 // One that doesn't end: two rows fail, a wait, two more, a longer wait, two more, then the pause says so.
 {
-  failLeft = 1_000; calls = 0
+  failLeft = 1_000; calls = 0; sat = 0
   const { sid, runId } = runOf(10)
   await processAIRun(runId, 0)
   const r = runRow(runId)
   assert.equal(r.status, 'paused')
   assert.equal(r.pause_reason, 'provider_errors')
+  assert.equal(sat, 2)
   assert.match(r.error_message ?? '',
     /^2 rows in a row failed on the provider's side, even after waiting 0\.3 s and 1\.2 s, so the run paused/)
   assert.equal(calls, 6)
@@ -108,12 +115,11 @@ const runRow = (id: string) => db.prepare('SELECT status, pause_reason, error_me
 // Rows out together when the brake trips fail into its wait and don't count toward the next: 4 at a time, every row
 // failing, still sits out both waits (0.3 s and 1.2 s) before it pauses.
 {
-  failLeft = 1_000; calls = 0
+  failLeft = 1_000; calls = 0; sat = 0
   const { sid, runId } = runOf(20, 4)
-  const t = Date.now()
   await processAIRun(runId, 0)
   const r = runRow(runId)
-  assert.ok(Date.now() - t >= 1_500, `waited ${Date.now() - t} ms`)
+  assert.equal(sat, 2, 'both waits sat out')
   assert.equal(r.status, 'paused')
   assert.match(r.error_message ?? '', /even after waiting 0\.3 s and 1\.2 s/)
   assert.ok(cells(sid).filter(v => v === PLACEHOLDER).length > 0, `${calls} calls: rows left waiting`)
@@ -122,11 +128,10 @@ const runRow = (id: string) => db.prepare('SELECT status, pause_reason, error_me
 
 // No rows left when the brake trips: the run ends without waiting.
 {
-  failLeft = 1_000; calls = 0
+  failLeft = 1_000; calls = 0; sat = 0
   const { sid, runId } = runOf(2, 2)
-  const t = Date.now()
   await processAIRun(runId, 0)
-  assert.ok(Date.now() - t < 280, `took ${Date.now() - t} ms`)
+  assert.equal(sat, 0, 'no wait')
   assert.equal(runRow(runId).status, 'completed')
   assert.equal(cells(sid).filter(v => v.startsWith('❌')).length, 2)
   console.log('ok   with no rows left a run never waits')
@@ -134,29 +139,28 @@ const runRow = (id: string) => db.prepare('SELECT status, pause_reason, error_me
 
 // A refused key: the first row's failure pauses the run, with no wait.
 {
-  failLeft = 0; key = true; calls = 0
+  failLeft = 0; key = true; calls = 0; sat = 0
   const { sid, runId } = runOf(5)
-  const t = Date.now()
   await processAIRun(runId, 0)
   const r = runRow(runId)
   assert.equal(r.status, 'paused')
   assert.match(r.error_message ?? '', /^The provider refused the account or its key, so the run paused/)
   assert.equal(calls, 1)
-  assert.ok(Date.now() - t < 2_000, 'no wait')
+  assert.equal(sat, 0, 'no wait')
   assert.equal(cells(sid).filter(v => v === PLACEHOLDER).length, 4)
   key = false
   console.log('ok   a refused key pauses the run after one row, without waiting')
 }
 
-// A pause (or any stop) during a wait ends it at once.
+// A pause (or any stop) during a wait ends it at once: the stop is checked after each beat, so a 60 s wait ends at
+// the first beat once it says stop.
 {
   const waits = new BrakeWaits(1, 60_000)
   assert.ok(waits.begin(new RunBreaker(2)) && waits.waiting)
-  const t = Date.now()
-  let stop = false
-  setTimeout(() => { stop = true }, 100)
-  await waits.sit(() => undefined, () => stop)
-  assert.ok(Date.now() - t < 2_000 && !waits.waiting)
+  let beats = 0
+  await waits.sit(() => { beats++ }, () => beats > 0)
+  assert.equal(beats, 1)
+  assert.ok(!waits.waiting)
   assert.equal(waits.begin(new RunBreaker(2)), false, 'none left')
   console.log('ok   a stop ends a wait; no more waits than allowed')
 }

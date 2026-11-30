@@ -1,3 +1,5 @@
+// Over 200 lines: the paused-run notice's cases for HTTP API runs share one receiver, token and sheet helpers; split,
+// each part would start its own.
 import { test, expect, type APIRequestContext, type Page } from '@playwright/test'
 import { authedApi, seedSheet, importCsv } from './helpers'
 import { bearer, makeToken, waitForTerminal } from './api-v1-run-helpers'

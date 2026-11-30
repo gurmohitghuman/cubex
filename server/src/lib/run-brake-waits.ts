@@ -6,7 +6,8 @@
 import { RUN_BREAKER_WAIT_MS, RUN_BREAKER_WAITS, RUN_STOP_POLL_MS } from './constants';
 import type { RunBreaker } from './run-breaker';
 
-const words = (ms: number): string => (ms < 60_000 ? `${+(ms / 1000).toFixed(1)} s` : `${+(ms / 60_000).toFixed(1)} min`);
+const words = (ms: number): string =>
+  (ms < 60_000 ? `${+(ms / 1000).toFixed(1)} s` : `${+(ms / 60_000).toFixed(1)} min`);
 
 export class BrakeWaits {
   private used: number[] = [];
