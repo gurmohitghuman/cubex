@@ -5,6 +5,7 @@ import { Modal } from '@/components/Modal'
 import { CleanColumnForm } from '@/components/clean/CleanColumnForm'
 import { FormulaColumnForm } from '@/components/formula/FormulaColumnForm'
 import { LookupColumnForm } from '@/components/lookup/LookupColumnForm'
+import { COLUMN_FORM, ColumnFormFooter } from '@/components/sheet/ColumnFormFooter'
 import type { CleanOpenTarget } from '@/components/clean/useCleanForm'
 import type { FormulaOpenTarget } from '@/components/formula/useFormulaForm'
 import type { LookupOpenTarget } from '@/components/lookup/useLookupForm'
@@ -65,12 +66,17 @@ const isLookupTarget = (t: NewColumnOpenTarget | null): t is LookupOpenTarget =>
 // column menu opens it on Clean data with a source picked, on a clean column's
 // setup (Edit cleaning), a formula column's (Edit formula) or a lookup
 // column's (Edit lookup). The body mounts afresh on
-// each open, so every open starts clean.
+// each open, so every open starts clean. A fixed square box whatever the form:
+// the title stays at the top, the form scrolls in the middle and its buttons
+// stay at the bottom (ColumnFormFooter), so a long form never fills the screen.
 export const NewColumnModal: React.FC<NewColumnModalProps> = ({ isOpen, onClose, onSubmit, setup }) => (
-  <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-xl">
+  <Modal isOpen={isOpen} onClose={onClose} panelClassName={PANEL}>
     <NewColumnBody onClose={onClose} onSubmit={onSubmit} setup={setup} />
   </Modal>
 )
+
+// 36rem square, or the window's height less the Modal's p-4 when that's smaller.
+const PANEL = 'max-w-xl h-[min(36rem,calc(100dvh_-_2rem))]'
 
 const NewColumnBody: React.FC<Omit<NewColumnModalProps, 'isOpen'>> = ({ onClose, onSubmit, setup }) => {
   // Read once: what the dialog opened on (a reload while it's open doesn't change it).
@@ -94,16 +100,19 @@ const NewColumnBody: React.FC<Omit<NewColumnModalProps, 'isOpen'>> = ({ onClose,
         : 'Create a new column in this sheet'
   return (
     <>
-      <div className="p-6 border-b border-gray-200">
+      <div className="shrink-0 p-6 border-b border-gray-200">
         <h3 className="text-title text-gray-900">
           {editingClean ? 'Edit cleaning' : editingFormula ? 'Edit formula'
             : editingLookup ? 'Edit lookup' : 'Add Column'}
         </h3>
         <p className="text-sm text-gray-600 mt-1">{subtitle}</p>
       </div>
-      <div className="p-6 space-y-4">
+      {/* No bottom padding: the form's footer sits flush on the box's edge. scroll-pb keeps a field
+          focused with Tab clear of that footer. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pt-6 scroll-pb-24"
+        data-testid="new-column-scroll">
         {setup && !editing && (
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="New column">
+          <div className="grid shrink-0 grid-cols-2 gap-2" role="radiogroup" aria-label="New column">
             {CHOICES.map(c => (
               <button key={c.id} type="button" role="radio" aria-checked={choice === c.id}
                 onClick={() => setChoice(c.id)} data-testid={`new-column-${c.id}`}
@@ -158,7 +167,7 @@ const EmptyColumnForm: React.FC<Pick<NewColumnModalProps, 'onClose' | 'onSubmit'
   }
 
   return (
-    <>
+    <div className={COLUMN_FORM}>
       <div>
         <label className="block text-xs font-medium text-gray-700 mb-1">Column name</label>
         <input
@@ -175,7 +184,7 @@ const EmptyColumnForm: React.FC<Pick<NewColumnModalProps, 'onClose' | 'onSubmit'
           autoFocus
         />
       </div>
-      <div className="flex justify-end space-x-3">
+      <ColumnFormFooter>
         <button className="btn-secondary" onClick={onClose}>Cancel</button>
         <button
           className="btn-primary"
@@ -184,7 +193,7 @@ const EmptyColumnForm: React.FC<Pick<NewColumnModalProps, 'onClose' | 'onSubmit'
         >
           {isSubmitting ? 'Adding…' : 'Add Column'}
         </button>
-      </div>
-    </>
+      </ColumnFormFooter>
+    </div>
   )
 }

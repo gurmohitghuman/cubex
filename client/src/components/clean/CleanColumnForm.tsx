@@ -6,6 +6,7 @@ import { useCleanForm } from './useCleanForm'
 import { CleanPhoneOptions } from './CleanPhoneOptions'
 import { CleanNameInputOption, CleanTheCompanyOption } from './CleanNameOptions'
 import { CleanPreview } from './CleanPreview'
+import { COLUMN_FORM, ColumnFormFooter } from '@/components/sheet/ColumnFormFooter'
 
 interface Props {
   sheetId: string
@@ -34,17 +35,17 @@ export const CleanColumnForm: React.FC<Props> = ({ sheetId, columns, editing, in
 
   if (sources.length === 0 && !editing) {
     return (
-      <div className="space-y-4">
+      <div className={COLUMN_FORM}>
         <p className="text-sm text-gray-600">Add a column with values first, then clean it into a new one.</p>
-        <div className="flex justify-end">
+        <ColumnFormFooter>
           <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
-        </div>
+        </ColumnFormFooter>
       </div>
     )
   }
 
   return (
-    <div className="space-y-4" data-testid="clean-column-form">
+    <div className={COLUMN_FORM} data-testid="clean-column-form">
       <div>
         <label htmlFor="clean-source" className={LABEL}>Column to clean</label>
         <Select<string> id="clean-source" className="w-full" value={f.source} onChange={f.setSource}
@@ -104,15 +105,14 @@ export const CleanColumnForm: React.FC<Props> = ({ sheetId, columns, editing, in
           </span>
         </span>
       </label>
-      {f.error && <p className="text-xs text-red-600 text-right" role="alert">{f.error}</p>}
-      <div className="flex items-center justify-end gap-3">
+      <ColumnFormFooter error={f.error}>
         <button type="button" className="btn-secondary" onClick={onCancel}>Cancel</button>
         <span className="text-xs text-gray-500">Free</span>
         <button type="button" className="btn-primary" disabled={!f.ready || f.submitting}
           onClick={() => void f.submit()} data-testid="clean-submit">
           {f.submitting ? 'Cleaning…' : editing ? 'Save and clean every row' : 'Clean column'}
         </button>
-      </div>
+      </ColumnFormFooter>
     </div>
   )
 }
