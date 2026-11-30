@@ -56,12 +56,12 @@ export async function agentFindBuyers(userId: string, id: unknown, b: Json, canS
     const { estimate, ...fail } = out;
     return estimate ? { ...fail, estimate: { ...estimate } } : fail;
   }
-  const { saved, added, titles: used, ...run } = out.ok;
+  const { saved, added, titles: used, again, ...run } = out.ok;
   const started = 'setup_run' in run;
   return {
     companiesSheetId: rec.companies_sheet_id, added, started,
     ok: {
-      estimate_only: !started, buyer_titles: used, saved_columns: saved, ...run,
+      estimate_only: !started, buyer_titles: used, saved_columns: saved, searched_again: again, ...run,
       next: started
         ? 'Follow it with get_run (action setup, its setup_run_id); then read Companies with read_rows (Buyer, Buyer '
           + 'title, Buyer LinkedIn, Buyer email). A company with no one holding these titles has an empty Buyer.'

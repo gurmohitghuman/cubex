@@ -46,8 +46,9 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         tools: ['hiring_signals'],
         summary: 'hiring_signals find_buyers takes catch_all_emails: true to also keep catch-all addresses (more '
           + 'buyers found, some emails may bounce); get answers buyer.catch_all_emails.',
-        details: 'Off at first and kept as chosen; a new choice saves the email setup again, which needs the write '
-          + 'scope.',
+        details: 'Off at first and kept as chosen; a new choice saves the email setup again (the write scope). '
+          + 'Turning it on also takes companies with a Buyer but no Buyer email, searched and paid for again '
+          + '(searched_again).',
       },
       {
         change: 'server',

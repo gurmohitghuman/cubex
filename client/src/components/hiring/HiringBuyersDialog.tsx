@@ -10,7 +10,8 @@ import { moneyUp } from '@/lib/enrich-format'
 // Find buyers (server services/hiring-buyer.ts): who to look for at each company without a buyer yet ("Who buys?":
 // the titles the table uses, or ones from its roles the first time), what it costs, then the run with that cost as
 // its most. The cost is a pure read, so it shows as the dialog opens; it doesn't depend on the titles (one person a
-// company whatever they are), so editing them keeps it. Only Find buyers adds the columns to Companies.
+// company whatever they are), so editing them keeps it. Turning catch-all emails on prices it again: it also takes
+// the companies with a buyer but no email, searched and paid for again. Only Find buyers adds the columns to Companies.
 const errorOf = (err: any, fallback: string): string => err?.response?.data?.error || fallback
 const ADDS = 'Buyer search, Buyer, Buyer title, Buyer LinkedIn, Buyer email search, Buyer email and Buyer email status'
 
@@ -20,19 +21,22 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
     const [titles, setTitles] = useState('')
     const [catchAll, setCatchAll] = useState(false)
     const [e, setEstimate] = useState<ColumnRunEstimate | null>(null)
+    const [again, setAgain] = useState(0)
     const [error, setError] = useState<string | null>(null)
     const [busy, setBusy] = useState<'pricing' | 'starting' | null>(null)
     // The page passes a new onChanged each render: read through a ref, so a reload never reopens the dialog's reads.
     const changed = useRef(onChanged)
     changed.current = onChanged
 
-    const price = useCallback(async (forTitles: string) => {
+    const price = useCallback(async (forTitles: string, forCatchAll: boolean) => {
       setBusy('pricing')
       setError(null)
       try {
-        const out = await hiringAPI.findBuyers(v.id, { titles: forTitles, estimateOnly: true })
-        if ('estimate' in out) setEstimate(out.estimate)
+        const out = await hiringAPI.findBuyers(v.id, { titles: forTitles, estimateOnly: true, catchAll: forCatchAll })
+        if ('estimate' in out) { setEstimate(out.estimate); setAgain(out.again) }
       } catch (err: any) {
+        // An estimate for other choices isn't the most of this run.
+        setEstimate(null)
         setError(errorOf(err, "Couldn't work out what it costs."))
       } finally {
         setBusy(null)
@@ -47,7 +51,7 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
         setCatchAll(b.catchAll)
         const start = (b.added ? b.titles : b.starting).join(', ')
         setTitles(start)
-        if (start) void price(start)
+        if (start) void price(start, b.catchAll)
       }).catch((err: any) => {
         toast.error(errorOf(err, "Couldn't read the hiring table."))
         if (live) onClose()
@@ -96,7 +100,10 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
               </label>
               <label className="flex items-start gap-2 text-sm text-gray-900">
                 <input type="checkbox" className="mt-0.5" checked={catchAll} disabled={!!busy}
-                  onChange={ev => setCatchAll(ev.target.checked)} data-testid="hiring-buyers-catch-all" />
+                  onChange={ev => {
+                    setCatchAll(ev.target.checked)
+                    if (titles.trim()) void price(titles, ev.target.checked)
+                  }} data-testid="hiring-buyers-catch-all" />
                 <span>
                   Also keep catch-all emails
                   <span className="block text-xs text-gray-500">
@@ -105,6 +112,12 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
                   </span>
                 </span>
               </label>
+              {catchAll && again > 0 && e && (
+                <p className="text-sm text-gray-900" data-testid="hiring-buyers-again">
+                  {again === 1 ? '1 company has' : `${again} companies have`} a buyer but no email yet. Find buyers
+                  searches {again === 1 ? 'it' : 'them'} again, and that search is paid for again.
+                </p>
+              )}
               {!buyer.added && <p className="text-xs text-gray-500">Find buyers adds {ADDS} to Companies.</p>}
               {e && <ColumnRunEstimateView state={{ loading: busy === 'pricing', result: e, error: null }} />}
               {e && (
@@ -125,7 +138,7 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
                 {busy === 'starting' ? 'Starting…' : 'Find buyers'}</button>
             ) : (
               <button type="button" className="btn-primary disabled:opacity-50" data-testid="hiring-buyers-price"
-                disabled={!!busy || !buyer || !titles.trim()} onClick={() => void price(titles)}>
+                disabled={!!busy || !buyer || !titles.trim()} onClick={() => void price(titles, catchAll)}>
                 {busy === 'pricing' ? 'Working it out…' : 'Show the cost'}</button>
             )}
           </div>

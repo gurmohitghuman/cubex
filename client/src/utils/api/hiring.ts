@@ -46,7 +46,8 @@ export interface HiringEstimate {
 export interface HiringBuyer { added: boolean; titles: string[]; starting: string[]; catchAll: boolean }
 // A find's answer: the estimate, or the started column run; saved: the setups it saved, titles: the titles in use.
 export type FindBuyersAnswer = ({ estimate: ColumnRunEstimate } | { setup_run: { id: string } })
-  & { saved: string[]; titles: string[]; buyer: HiringBuyer }
+  // again: companies with a Buyer but no Buyer email it takes as catch-all emails turn on (searched again, paid again).
+  & { saved: string[]; titles: string[]; again: number; buyer: HiringBuyer }
 
 // The day a check stamps on what it finds is the person's own.
 const timeZone = (): string | undefined => {
