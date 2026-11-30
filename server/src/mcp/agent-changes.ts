@@ -43,6 +43,13 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     changes: [
       {
         change: 'server',
+        summary: 'A waterfall_column AI step sends 8,000 output tokens at most, as an AI column does (it was 1,000, '
+          + 'too few for a model that thinks before it answers), so its most per row and estimate_only\'s ceiling are '
+          + 'higher.',
+        details: 'A spend_limit_usd under one row\'s most is refused as before; raise it, or pick a cheaper model.',
+      },
+      {
+        change: 'server',
         summary: 'run_ai_column with one output column keeps its system_prompt when web search or web fetch is on: '
           + 'the system prompt goes first, then a short note on using what the web tools bring back.',
         details: 'Before, a web run sent a fixed web message in its place, so rules or format written there were '
