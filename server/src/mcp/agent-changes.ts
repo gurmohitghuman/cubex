@@ -42,6 +42,13 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.50',
     changes: [
       {
+        change: 'changed',
+        tools: ['waterfall_column'],
+        summary: 'waterfall_column\'s ai steps take web_fetch: the model may read up to 3 pages a row, only on the '
+          + 'sites in the inputs its prompt names (a /domain or URL input). get_sheet and describe show it.',
+        details: 'The step\'s price and its most per row count those pages, their text and their fees.',
+      },
+      {
         change: 'server',
         summary: 'A waterfall_column AI step sends 8,000 output tokens at most, as an AI column does (it was 1,000, '
           + 'too few for a model that thinks before it answers), so its most per row and estimate_only\'s ceiling are '
