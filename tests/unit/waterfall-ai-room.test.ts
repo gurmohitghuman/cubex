@@ -121,6 +121,29 @@ const pf = (pricedFetch as { ok: { capUsd: number; lowUsd: number } }).ok
 assert.ok(pf.capUsd > p.capUsd && pf.lowUsd > 0, `${JSON.stringify(pf)} vs ${p.capUsd}`)
 console.log('ok   page reading raises the step\'s price by its pages and fees')
 
+// The same through the build, where a run and the drawer's estimate get it: the step's cap is the price with its
+// pages, so the row's most, the holds and the run limit check count them.
+const { parseWaterfallInput } = await import('../../server/src/lib/waterfall/input')
+const { buildWaterfall } = await import('../../server/src/services/waterfall-build')
+const ctx = { userId: uuid(), sheetId: uuid(), columns: ['Name', 'Website'],
+  sample: [{ Name: 'Jane Doe', Website: 'acme.com' }], rowsUpperBound: 5 }
+const buildWith = async (webFetch: boolean) => {
+  const input = parseWaterfallInput({ columnName: 'Work email', resultType: 'email',
+    inputs: [{ key: 'name', label: 'Name', source: { column: 'Name' } },
+      { key: 'domain', label: 'Domain', source: { column: 'Website' } }],
+    steps: [{ choices: { kind: 'ai', prompt, model: 'test/model', webSearch: false, webFetch } }] })
+  assert.ok('ok' in input, JSON.stringify(input))
+  const b = await buildWaterfall(input.ok, ctx)
+  assert.ok('ok' in b, JSON.stringify(b))
+  const s = b.ok.block.steps[0].built
+  return { cap: s.kind === 'ai' ? s.capUsd : NaN, most: b.ok.block.maxCostPerRowUsd }
+}
+const plain = await buildWith(false), reads = await buildWith(true)
+assert.equal(plain.cap, p.capUsd, 'without page reading the build prices the step as above')
+assert.equal(reads.cap, pf.capUsd, 'with page reading the build prices its pages')
+assert.ok(reads.most > plain.most, `the row's most: ${reads.most} with pages, ${plain.most} without`)
+console.log('ok   through the build, page reading raises the step\'s cap and the row\'s most')
+
 // The parser keeps webFetch only when on, so a step saved without it is stored and keyed as before.
 const { parseStep } = await import('../../server/src/lib/waterfall/input-steps')
 const { settingsKey } = await import('../../server/src/lib/waterfall/keys')
