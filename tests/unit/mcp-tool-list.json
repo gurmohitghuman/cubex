@@ -1,5 +1,5 @@
 {
-  "release": "v0.8.48",
+  "release": "v0.8.50",
   "lines": [
     {
       "change": "server"
@@ -11,10 +11,41 @@
       ]
     },
     {
+      "change": "server"
+    },
+    {
+      "change": "server"
+    },
+    {
       "change": "changed",
       "tools": [
-        "hiring_signals"
+        "read_rows",
+        "file_link"
       ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "waterfall_column"
+      ]
+    },
+    {
+      "change": "server"
+    },
+    {
+      "change": "server"
+    },
+    {
+      "change": "server"
+    },
+    {
+      "change": "server"
+    },
+    {
+      "change": "server"
+    },
+    {
+      "change": "server"
     }
   ],
   "tools": {
@@ -526,6 +557,9 @@
           },
           "type": "object"
         },
+        "raw": {
+          "type": "boolean"
+        },
         "setup_id": {
           "type": "string"
         },
@@ -944,6 +978,9 @@
               "type": "string"
             }
           ]
+        },
+        "catch_all_emails": {
+          "type": "boolean"
         },
         "companies": {
           "anyOf": [
@@ -2190,6 +2227,9 @@
           "maximum": 200000,
           "minimum": 1,
           "type": "integer"
+        },
+        "raw": {
+          "type": "boolean"
         },
         "return_mode": {
           "enum": [
@@ -4227,6 +4267,9 @@
                     },
                     "maxItems": 8,
                     "type": "array"
+                  },
+                  "web_fetch": {
+                    "type": "boolean"
                   },
                   "web_search": {
                     "type": "boolean"
