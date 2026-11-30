@@ -233,6 +233,8 @@ as_before
 installed
 
 step "Uninstall: Cubex and the update's files go, the data stays"
+# The stand-in first: it runs on the install's own Node (Windows' twin can't delete that while it's open).
+kill "$STANDIN" 2>/dev/null || true
 "$CLI" uninstall
 for f in cubex-update-run.sh update.log update.lock update-status.json update-status.json.next; do
   [ ! -e "$CUBEX_HOME/$f" ] || fail "cubex uninstall left $f behind."

@@ -255,6 +255,9 @@ Assert-AsBefore
 Installed
 
 Step "Uninstall: Cubex and the update's files go, the data stays"
+# The stand-in first: it runs on the install's own Node, which Windows won't delete while it's open.
+Stop-Process -Id $standin.Id -ErrorAction SilentlyContinue
+Wait-Process -Id $standin.Id -Timeout 30 -ErrorAction SilentlyContinue
 # The updater removed its own task; one left behind (a computer turned off midway) goes with uninstall.
 $canTask = [bool](Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue) -and
   (Get-Process -Id $PID).SessionId -ne 0
@@ -273,4 +276,3 @@ foreach ($f in 'cubex-update-run.ps1', 'update.log', 'update.lock', 'update-stat
 if (Get-UpdateTask) { throw 'An update task is still registered after cubex uninstall.' }
 if (-not (Test-Path -LiteralPath (Join-Path $CubexHome 'data\cubex.db'))) { throw 'cubex uninstall removed the data.' }
 ''; "Update now works here ($mode): a failed update rolled back with the data, the next one came through."
-Stop-Process -Id $standin.Id -ErrorAction SilentlyContinue
