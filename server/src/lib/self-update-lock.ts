@@ -6,11 +6,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { installFolder } from './cubex-version';
-import { UPDATE_LOCK_STALE_MS, UPDATE_STARTING_MS } from './constants';
+import { UPDATE_LOCK_GRACE_MS, UPDATE_LOCK_STALE_MS, UPDATE_STARTING_MS } from './constants';
 
 export interface LockRead { text: string | null; writtenAt: number | null }
-// now (ms); isAlive answers for a pid (tests pass their own).
-export interface LockClock { now: number; isAlive?: (pid: number) => boolean }
+// now (ms); isAlive answers for a pid (tests pass their own); firstUntouched: when an untouched lock (by its key) was
+// first seen so, recording now the first time (clockAt keeps it; without it, an untouched lock counts as gone at once).
+export interface LockClock {
+  now: number;
+  isAlive?: (pid: number) => boolean;
+  firstUntouched?: (key: string) => number;
+}
 
 export const UPDATING_MESSAGE = 'Cubex is updating: it stops in a moment and is back in a minute or two. Start or '
   + 'resume the run then.';
@@ -23,14 +28,20 @@ const alive = (pid: number): boolean => {
 
 // Pure: whether a lock still holds. "starting <time>": for UPDATE_STARTING_MS around that time (a clock set back
 // doesn't stretch it). A pid: while it lives and the lock was touched within UPDATE_LOCK_STALE_MS (the updater touches
-// it as it runs); untouched, the updater is gone, and its pid may be another program's. Empty: the updater writing its
-// pid at this instant, held as a start.
+// it as it runs). Untouched while the pid lives: the updater is gone and another program has its pid, or the computer
+// just woke from sleep; held for UPDATE_LOCK_GRACE_MS from when that was first seen, past the updater's next touch.
+// Empty: the updater writing its pid at this instant, held as a start.
 export function lockHeld(lock: LockRead, clock: LockClock): boolean {
   if (lock.text === null) return false;
   const t = lock.text.trim();
   const touched = (ms: number) => lock.writtenAt !== null && Math.abs(clock.now - lock.writtenAt) < ms;
   if (t === '') return touched(UPDATE_STARTING_MS);
-  if (/^\d+$/.test(t)) return touched(UPDATE_LOCK_STALE_MS) && (clock.isAlive ?? alive)(Number(t));
+  if (/^\d+$/.test(t)) {
+    if (!(clock.isAlive ?? alive)(Number(t))) return false;
+    if (touched(UPDATE_LOCK_STALE_MS)) return true;
+    const since = clock.firstUntouched ? clock.firstUntouched(`${t}@${lock.writtenAt}`) : -Infinity;
+    return clock.now - since < UPDATE_LOCK_GRACE_MS;
+  }
   const m = /^starting (\S+)$/.exec(t);
   return !!m && Math.abs(clock.now - Date.parse(m[1])) < UPDATE_STARTING_MS;
 }
@@ -48,8 +59,16 @@ export function readLock(home: string): LockRead {
   }
 }
 
+// The one lock's untouched sighting, kept across reads (the run gates, the page's polls, a start).
+let untouched: { key: string; since: number } | null = null;
 export function clockAt(now = Date.now()): LockClock {
-  return { now };
+  return {
+    now,
+    firstUntouched: key => {
+      if (untouched?.key !== key) untouched = { key, since: now };
+      return untouched.since;
+    },
+  };
 }
 
 // Whether an update started from Settings holds this install now (never off an install the installer made).

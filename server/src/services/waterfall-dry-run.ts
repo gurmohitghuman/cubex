@@ -115,6 +115,8 @@ export async function startWaterfallDryRun(
   // Nothing awaited between these checks and the insert: a rename there can't land in between,
   // nor can this sheet go to the trash (it may have while the steps were built).
   if (lookupStepsMoved(config, userId)) return { fail: 'conflict', message: LOOKUP_MOVED };
+  // Again here, as an update may have started while the steps were built: nothing is awaited from here to the insert.
+  if (updateUnderway()) return { fail: 'conflict', message: UPDATING_MESSAGE };
   if (!verifySheetOwnership(sheetId, userId)) return { fail: 'not_found', message: 'Sheet not found' };
   const runId = uuidv4();
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,

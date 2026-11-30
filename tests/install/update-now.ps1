@@ -121,12 +121,20 @@ function Get-UpdateTask {
 }
 # Until the updater has written its exit code, Cubex answers again and the updater's task is gone, at most 20 minutes.
 function Wait-Updater {
+  # The lock's last writes seen meanwhile: the updater touches it every 20 s as the update runs.
+  $touches = @{}
   for ($i = 1; $i -le 600; $i++) {
+    $lockItem = Get-Item -LiteralPath (Join-Path $CubexHome 'update.lock') -ErrorAction SilentlyContinue
+    if ($lockItem) { $touches[$lockItem.LastWriteTimeUtc.Ticks] = $true }
     $code = (Get-Status).code
     if ($null -ne $code) {
       & $Cli status --quiet *> $null
       $running = $LASTEXITCODE -eq 0
-      if ($running -and -not (Get-UpdateTask)) { "The updater ended after about $($i * 2) s: code $code"; return }
+      if ($running -and -not (Get-UpdateTask)) {
+        "The updater ended after about $($i * 2) s: code $code; its lock written $($touches.Count) times"
+        if ($i * 2 -ge 60 -and $touches.Count -lt 2) { throw "The updater didn't touch its lock as the update ran." }
+        return
+      }
     }
     Start-Sleep -Seconds 2
   }
@@ -267,7 +275,7 @@ if ($canTask) {
   $left = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $leftArgs
   Register-ScheduledTask -TaskName $leftName -TaskPath '\' -Action $left -Force | Out-Null
   if (-not (Get-UpdateTask)) { throw 'The left-behind update task could not be made for the check.' }
-}
+} else { 'No scheduled tasks here: the left-behind task check is skipped.' }
 & $Cli uninstall
 if ($LASTEXITCODE) { throw "cubex uninstall exited $LASTEXITCODE." }
 foreach ($f in 'cubex-update-run.ps1', 'update.log', 'update.lock', 'update-status.json', 'update-status.json.next') {

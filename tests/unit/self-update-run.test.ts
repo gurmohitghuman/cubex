@@ -78,7 +78,9 @@ if (process.platform !== 'win32') {
       const after = touchedAt()
       await pause(2_500)
       assert.equal(touchedAt(), after, 'no longer touched')
-      assert.equal(lk.lockHeld(lk.readLock(home), lk.clockAt(after + UPDATE_LOCK_STALE_MS + 1_000)), false)
+      // Its pid alive again (another program's): untouched past the stale time and the grace, it lets go.
+      const late = { now: after + UPDATE_LOCK_STALE_MS + 1_000, isAlive: () => true, firstUntouched: () => after }
+      assert.equal(lk.lockHeld(lk.readLock(home), late), false)
     } finally {
       try { process.kill(-child.pid!, 'SIGKILL') } catch { /* already gone */ }
     }

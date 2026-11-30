@@ -30,6 +30,10 @@ export const UPDATE_STARTING_MS = 2 * 60 * 1000;
 // CUBEX_UPDATE_BEAT_S): a lock with a pid holds while that pid lives and the lock was touched within this long. Left
 // untouched, its updater is gone (a restart or a kill midway) and its pid may be another program's by then.
 export const UPDATE_LOCK_STALE_MS = 2 * 60 * 1000;
+// A computer that slept wakes with the lock looking untouched (the updater's waits stopped while it slept; the
+// clock didn't), so an untouched lock whose pid lives counts as gone only this long after the server first saw it so:
+// past the updater's next touch.
+export const UPDATE_LOCK_GRACE_MS = 45_000;
 // Settings shows the update's last lines, at most this many characters of them.
 export const UPDATE_LOG_LINES = 15;
 export const UPDATE_LOG_CHARS = 2_000;

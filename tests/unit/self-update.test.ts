@@ -73,6 +73,18 @@ await ok('a lock holds while its updater lives and touches it, or two minutes af
   assert.equal(lk.lockHeld(lock('123\n', now - 110_000), living), true)
   assert.equal(lk.lockHeld(lock('123\n', now - 130_000), living), false)
   assert.equal(lk.lockHeld(lock('123\n', null), living), false)
+  // Untouched while its pid lives, with the sighting kept: held 45 s from when first seen so (a computer that just
+  // woke, its updater's waits stopped while it slept), then gone; touched again meanwhile, held as any touched lock.
+  let seen: { key: string; since: number } | null = null
+  const kept = (at: number) => ({ now: at, isAlive: () => true, firstUntouched: (key: string) => {
+    if (seen?.key !== key) seen = { key, since: at }
+    return seen.since
+  } })
+  const asleep = lock('123\n', now - 130_000)
+  assert.equal(lk.lockHeld(asleep, kept(now)), true)
+  assert.equal(lk.lockHeld(asleep, kept(now + 40_000)), true)
+  assert.equal(lk.lockHeld(asleep, kept(now + 46_000)), false)
+  assert.equal(lk.lockHeld(lock('123\n', now + 50_000), kept(now + 52_000)), true)
   // Empty: the updater writing its pid this instant, held as a start.
   assert.equal(lk.lockHeld(lock(''), clock), true)
   assert.equal(lk.lockHeld(lock('', now - 130_000), clock), false)
@@ -87,6 +99,13 @@ await ok('a lock holds while its updater lives and touches it, or two minutes af
   assert.equal(read.text, `${process.pid}\n`)
   assert.ok(read.writtenAt !== null && Math.abs(read.writtenAt - Date.now()) < 60_000, String(read.writtenAt))
   assert.equal(lk.lockHeld(read, lk.clockAt()), true)
+  // The server keeps its sighting across reads: an untouched lock of a live pid, held, then gone 45 s on.
+  const then = Date.now() - 130_000
+  fs.utimesSync(path.join(home, 'update.lock'), then / 1000, then / 1000)
+  const t0 = Date.now()
+  assert.equal(lk.lockHeld(lk.readLock(home), lk.clockAt(t0)), true)
+  assert.equal(lk.lockHeld(lk.readLock(home), lk.clockAt(t0 + 30_000)), true)
+  assert.equal(lk.lockHeld(lk.readLock(home), lk.clockAt(t0 + 46_000)), false)
   gone('update.lock')
 })
 
