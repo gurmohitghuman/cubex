@@ -42,6 +42,13 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.50',
     changes: [
       {
+        change: 'server',
+        summary: 'HTTP API columns follow redirects (301, 302, 303, 307, 308), up to 5, each one checked like the '
+          + 'first; a 3xx used to fail the row.',
+        details: 'Never https to http; to another host without the request\'s headers, and never with a body. A '
+          + 'refused redirect fails the row and says why.',
+      },
+      {
         change: 'changed',
         tools: ['read_rows', 'file_link'],
         summary: 'read_rows (format csv) and file_link (download, csv) take raw: true, every cell exactly as it is, '
