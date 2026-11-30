@@ -1,10 +1,13 @@
+// Over 200 lines: every Find buyers case reads the same hiring table and mock treg setup; split, each part would
+// rebuild them.
 // Find buyers on a hiring table (services/hiring-buyer.ts, hiring-buyer-price.ts, lib/hiring/buyer.ts) against the
 // repo's mock treg, the job queue only recording (nothing runs): the starting titles and how titles are read; an
 // estimate changes nothing (no column, no setup, no paid call) and prices both columns on every company; the first
 // run saves both columns (the people search on the company's website with the titles, one person; the verified email
 // on that person) and starts within the cost the estimate showed, and needs the write scope; a find takes the
 // companies whose Buyer is empty, a company no one was found at too; new titles save the search's setup again and
-// keep its cells; a renamed Buyer keeps its name; columns of the same names in the way are named.
+// keep its cells; a renamed Buyer keeps its name; columns of the same names in the way are named; with catch-all
+// emails on, a find also takes the companies whose only email was a catch-all one, a refused run losing none.
 import assert from 'node:assert/strict'
 import { tregKit } from './token-replay-treg-kit'
 const kit = await tregKit('hiring-buyer')
@@ -86,7 +89,8 @@ await ok('an estimate changes nothing: no column, no setup, no paid call; it pri
   assert.deepEqual(cols(t.sid), before)
   assert.equal(runsOn(t.sid), 0)
   assert.deepEqual(await paidCalls(), [])
-  assert.deepEqual(buyerOf(uid, t.rec()), { added: false, titles: [], starting: buyerTitlesFor(['SDR']) })
+  assert.deepEqual(buyerOf(uid, t.rec()),
+    { added: false, titles: [], starting: buyerTitlesFor(['SDR']), catchAll: false })
 })
 
 await ok('the first run saves both columns, needs the write scope, and starts within its estimate', async () => {
@@ -150,6 +154,73 @@ await ok('a renamed Buyer keeps its name: new titles save the search writing to 
   setCells(u.sid, 2, { 'Decision maker': '' })
   const e = await estimate(u.rec())
   assert.ok('ok' in e && 'estimate' in e.ok && e.ok.estimate.rows_in_scope === 1, JSON.stringify(e))
+})
+
+await ok('catch-all emails: off at first; choosing them saves the email setup again (balanced), cells kept; the same '
+  + 'choice saves nothing; an agent without the write scope is refused before it changes', async () => {
+  const c = await table(['SDR'])
+  await saveOnly(c.rec())
+  const strategy = () => JSON.parse(setups(c.sid, B.emailSearch).at(-1)!.config).enrichment.email.strategy
+  assert.deepEqual([buyerOf(uid, c.rec()).catchAll, strategy(), setups(c.sid, B.emailSearch).length],
+    [false, 'safest', 1])
+  setCells(c.sid, 0, { [B.email]: 'kept@acme.com' })
+  const denied = await findBuyers(uid, c.rec(), { titles: null, estimateOnly: false, maxCostUsd: 0.000001,
+    canSave: false, catchAll: true })
+  assert.ok('fail' in denied && denied.fail === 'forbidden', JSON.stringify(denied))
+  assert.equal(setups(c.sid, B.emailSearch).length, 1)
+  await findBuyers(uid, c.rec(), { titles: null, estimateOnly: false, maxCostUsd: 0.000001, catchAll: true })
+  assert.deepEqual([buyerOf(uid, c.rec()).catchAll, strategy(), setups(c.sid, B.emailSearch).length],
+    [true, 'balanced', 2])
+  const kept = db.prepare('SELECT data FROM rows WHERE sheet_id = ? AND row_index = 0').pluck().get(c.sid) as string
+  assert.equal(JSON.parse(kept)[B.email], 'kept@acme.com')
+  await saveOnly(c.rec())
+  assert.equal(setups(c.sid, B.emailSearch).length, 2, 'left out: as saved, nothing saved again')
+  await findBuyers(uid, c.rec(), { titles: null, estimateOnly: false, maxCostUsd: 0.000001, catchAll: false })
+  assert.deepEqual([buyerOf(uid, c.rec()).catchAll, strategy()], [false, 'safest'])
+})
+
+await ok('with catch-all emails on, a find also takes the companies whose only email was a catch-all one, priced '
+  + 'and run on them; a refused run leaves them for the next', async () => {
+  const w = await table(['SDR'])
+  await saveOnly(w.rec())
+  const status = (email: string, word: string) => ({ [B.email]: email, [B.emailStatus]: word })
+  setCells(w.sid, 0, { [B.name]: '' })
+  setCells(w.sid, 1, { [B.name]: 'Sam', ...status('', 'catch-all') })
+  // No address found at all: catch-all emails wouldn't change that, so it's never paid for again.
+  setCells(w.sid, 2, { [B.name]: 'Lee', ...status('', '') })
+  const asSaved = await estimate(w.rec())
+  assert.ok('ok' in asSaved && 'estimate' in asSaved.ok, JSON.stringify(asSaved))
+  assert.deepEqual([asSaved.ok.again, asSaved.ok.estimate.rows_in_scope], [0, 1])
+  const on = (estimateOnly: boolean) => findBuyers(uid, w.rec(), { titles: null, estimateOnly,
+    maxCostUsd: estimateOnly ? null : 0.000001, catchAll: true })
+  const both = await on(true)
+  assert.ok('ok' in both && 'estimate' in both.ok, JSON.stringify(both))
+  assert.deepEqual([both.ok.again, both.ok.estimate.rows_in_scope], [1, 2])
+  assert.deepEqual(both.ok.estimate.columns.map(c => c.rows), [2, 2], 'both columns: the search is bought again')
+  // Every company has a Buyer: only catch-all emails find anything.
+  setCells(w.sid, 0, { [B.name]: 'Dana', ...status('dana@acme.com', 'valid') })
+  const none = await estimate(w.rec())
+  assert.ok('fail' in none && /has a Buyer already\.$/.test(none.message), JSON.stringify(none))
+  const one = await on(true)
+  assert.ok('ok' in one && 'estimate' in one.ok, JSON.stringify(one))
+  assert.deepEqual([one.ok.again, one.ok.estimate.rows_in_scope], [1, 1])
+  // A run refused over its most starts nothing and keeps the choice it saved; the next find, as saved or with the
+  // box on, takes the same company.
+  const runs = () => db.prepare('SELECT COUNT(*) FROM setup_runs WHERE sheet_id = ?').pluck().get(w.sid)
+  const runsBefore = runs()
+  const run = await on(false)
+  assert.ok('fail' in run && run.fail === 'over_ceiling' && run.estimate?.rows_in_scope === 1, JSON.stringify(run))
+  assert.equal(runs(), runsBefore, 'nothing started')
+  assert.equal(buyerOf(uid, w.rec()).catchAll, true)
+  for (const next of [await estimate(w.rec()), await on(true)]) {
+    assert.ok('ok' in next && 'estimate' in next.ok, JSON.stringify(next))
+    assert.deepEqual([next.ok.again, next.ok.estimate.rows_in_scope], [1, 1])
+  }
+  // Once its email fills (the check now keeps catch-all ones), it drops out.
+  setCells(w.sid, 1, status('sam@nobody.example', 'catch-all'))
+  const filled = await estimate(w.rec())
+  assert.ok('fail' in filled && /has a Buyer already, and none has only a catch-all email\./.test(filled.message),
+    JSON.stringify(filled))
 })
 
 await ok('columns of the same names in the way are named; roles that start no titles ask for them', async () => {

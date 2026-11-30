@@ -198,6 +198,7 @@ export const AIColumnModal: React.FC<AIColumnModalProps> = ({
             isGeneratingPreview={h.isGeneratingPreview} expectedRows={h.expectedRows}
             runTargetRows={h.runTargetRows} modelPricing={models.selectedModel?.pricing}
             usesWebTools={useOpenRouterWebSearch || useWebFetch} webSearchPlan={h.previewWebSearch}
+            fetchNoSite={h.previewNoSite}
             nameError={nameError} structured={outputColumns.length > 0} editSetup={!!editingName}
             // Back is the explicit "discard this attempt": it deletes the
             // persisted draft (owner decision), so the NEXT open starts fresh —

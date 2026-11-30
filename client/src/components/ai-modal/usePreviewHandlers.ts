@@ -63,6 +63,8 @@ export const usePreviewHandlers = (a: PreviewArgs) => {
   // With web search: the engine the preview's (and the run's) searches go to,
   // priced, from the server's final stream line.
   const [previewWebSearch, setPreviewWebSearch] = useState<SearchPlanSummary | null>(null)
+  // With page reading: the preview's rows had no site in the columns the prompt names (the stream's last line).
+  const [previewNoSite, setPreviewNoSite] = useState(false)
   // Aborts the in-flight preview fetch. Replaced each run; aborted on close/reset and
   // before starting a new preview so a stale stream can't write into fresh state or
   // keep the server calling OpenRouter.
@@ -88,6 +90,7 @@ export const usePreviewHandlers = (a: PreviewArgs) => {
     setExpectedRows(results.length)
     setRunTargetRows(targetRows)
     setPreviewWebSearch(null)
+    setPreviewNoSite(false)
     if (c?.useOpenRouterWebSearch) {
       aiAPI.searchPlan({ model: c.model, engine: c.searchEngine || 'auto', mode: c.searchMode || '', cap: c.maxSearchesPerRow ?? null })
         .then(r => setPreviewWebSearch(r.plan)).catch(() => {})
@@ -124,10 +127,11 @@ export const usePreviewHandlers = (a: PreviewArgs) => {
     // configure spinner until the whole batch finishes.
     setPreviewResults([])
     setPreviewWebSearch(null)
+    setPreviewNoSite(false)
     setExpectedRows(a.previewSize)
     a.setStep('preview')
     try {
-      const { totalRows, runTargetRows: target, webSearch } = await aiAPI.previewStream(previewBody(), (row) => {
+      const end = await aiAPI.previewStream(previewBody(), (row) => {
         // Ignore late rows from a superseded/aborted stream.
         if (controller.signal.aborted) return
         // Sort by the server's display ordinal (its sample order), NOT rowIndex: rows
@@ -138,7 +142,10 @@ export const usePreviewHandlers = (a: PreviewArgs) => {
           [...prev, row].sort((x, y) => key(x) - key(y)))
       }, controller.signal)
       // Server is authoritative on the count (short sheets return < previewSize).
-      if (!controller.signal.aborted) { setExpectedRows(totalRows); setRunTargetRows(target); setPreviewWebSearch(webSearch) }
+      if (!controller.signal.aborted) {
+        setExpectedRows(end.totalRows); setRunTargetRows(end.runTargetRows); setPreviewWebSearch(end.webSearch)
+        setPreviewNoSite(end.fetchNoSite)
+      }
     } catch (error: any) {
       // A deliberate abort (close/supersede) is not an error — drop silently.
       if (controller.signal.aborted || error?.name === 'AbortError') return
@@ -210,7 +217,7 @@ export const usePreviewHandlers = (a: PreviewArgs) => {
 
   return {
     previewResults, setPreviewResults, isGeneratingPreview, previewError, isCommittingPreview,
-    expectedRows, runTargetRows, previewWebSearch, abortPreview, hydratePreview,
+    expectedRows, runTargetRows, previewWebSearch, previewNoSite, abortPreview, hydratePreview,
     handleGeneratePreview, handleCommitPreviewToSheet,
   }
 }

@@ -13,7 +13,8 @@ import { clickToVisible, median } from './helpers-speed'
 // token is told so) and fills, for each company, a person holding the titles with a verified email; a company with no
 // one costs nothing and gets no email search, and is the only one a later find takes. /api/v1 answers the same. In
 // the app, Find buyers… on the banner opens at once on the titles the table's roles start with, shows the cost as it
-// opens (adding nothing) and runs.
+// opens (adding nothing) and runs; once every company has a buyer, ticking catch-all emails prices those whose only
+// email was a catch-all one and says their search is paid for again.
 
 const SDR_TITLES = ['Head of Sales Development', 'VP Sales', 'Head of Sales']
 const paidCalls = async () => (await mockTreg.requests()).map(r => r.path)
@@ -136,6 +137,8 @@ test('the app: Find buyers… opens at once on the roles\' titles and the cost, 
   // One person a company: its most is Findymail's price for one, $0.0198.
   await expect(dialog.getByTestId('column-run-estimate-row').first()).toContainText('$0.10')
   await expect(page.getByText(/9 columns/i).first()).toBeVisible()
+  // Catch-all emails are off at first (only addresses the check confirms are kept).
+  await expect(dialog.getByTestId('hiring-buyers-catch-all')).not.toBeChecked()
   // The titles don't change the cost: editing them keeps it.
   await dialog.getByTestId('hiring-buyers-titles').fill('VP Sales, Head of Sales')
   await dialog.getByTestId('hiring-buyers-go').click()
@@ -146,5 +149,33 @@ test('the app: Find buyers… opens at once on the roles\' titles and the cost, 
     n => n === 5, 'buyer emails')
   const rows = await rowsOf(api, h.companiesSheetId)
   expect(new Set(rows.map(r => r['Buyer title']))).toEqual(new Set(['VP Sales']))
+
+  // The find has ended (its last cells land before it does): columns a run is filling can't be priced.
+  const runs = async () => ((await (await api.get(`/api/sheets/${h.companiesSheetId}/setup-runs`)).json())
+    .setup_runs as Array<{ status: string }>).map(r => r.status)
+  await until(runs, s => s.length > 0 && s.every(x => x === 'done'), 'the find ended')
+  // Two buyers' only email was a catch-all one (the check turned it down), a third's had no address at all: only
+  // catch-all emails on takes the two, and the dialog says their search is paid for again.
+  const noEmail = (rowIndex: number, status: string) => [{ rowIndex, columnName: 'Buyer email', value: '' },
+    { rowIndex, columnName: 'Buyer email status', value: status }]
+  const cells = [...noEmail(0, 'catch-all'), ...noEmail(1, 'catch-all'), ...noEmail(2, '')]
+  const cleared = (l: string[] | undefined) => (l ?? []).length === 0
+  await until(async () => (await (await api.put(`/api/sheets/${h.companiesSheetId}/data`, { data: {
+    updates: cells } })).json()).lockedColumns as string[] | undefined, cleared, 'three buyer emails cleared')
+  expect((await rowsOf(api, h.companiesSheetId)).filter(r => r.Buyer && !r['Buyer email'])).toHaveLength(3)
+  await open.click()
+  await expect(dialog.getByTestId('hiring-buyers-error')).toContainText('has a Buyer already')
+  await expect(dialog.getByTestId('hiring-buyers-again')).toHaveCount(0)
+  await dialog.getByTestId('hiring-buyers-catch-all').check()
+  await expect(dialog.getByTestId('hiring-buyers-again'))
+    .toHaveText('2 companies have a buyer whose only email was a catch-all one. Find buyers looks at them again, '
+      + 'and that search is paid for again.')
+  await expect(dialog.getByTestId('hiring-buyers-cost')).toContainText('never more')
+  await expect(dialog.getByTestId('hiring-buyers-error')).toHaveCount(0)
+  // Turned off again, the error is back and the line goes.
+  await dialog.getByTestId('hiring-buyers-catch-all').uncheck()
+  await expect(dialog.getByTestId('hiring-buyers-error')).toContainText('has a Buyer already')
+  await expect(dialog.getByTestId('hiring-buyers-again')).toHaveCount(0)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
   await api.dispose()
 })
