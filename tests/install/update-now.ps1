@@ -121,17 +121,20 @@ function Get-UpdateTask {
 }
 # Until the updater has written its exit code, Cubex answers again and the updater's task is gone, at most 20 minutes.
 function Wait-Updater {
-  # The lock's last writes seen meanwhile: the updater touches it every 20 s as the update runs.
+  # The lock's writes seen while it holds the updater's pid (not the server's "starting" write): the updater touches
+  # it every 20 s as the update runs.
   $touches = @{}
+  $lockFile = Join-Path $CubexHome 'update.lock'
   for ($i = 1; $i -le 600; $i++) {
-    $lockItem = Get-Item -LiteralPath (Join-Path $CubexHome 'update.lock') -ErrorAction SilentlyContinue
-    if ($lockItem) { $touches[$lockItem.LastWriteTimeUtc.Ticks] = $true }
+    $lockItem = Get-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue
+    $lockText = "$(Get-Content -LiteralPath $lockFile -Raw -ErrorAction SilentlyContinue)".Trim()
+    if ($lockItem -and $lockText -match '^\d+$') { $touches[$lockItem.LastWriteTimeUtc.Ticks] = $true }
     $code = (Get-Status).code
     if ($null -ne $code) {
       & $Cli status --quiet *> $null
       $running = $LASTEXITCODE -eq 0
       if ($running -and -not (Get-UpdateTask)) {
-        "The updater ended after about $($i * 2) s: code $code; its lock written $($touches.Count) times"
+        "The updater ended after about $($i * 2) s: code $code; its lock touched $($touches.Count) times"
         if ($i * 2 -ge 60 -and $touches.Count -lt 2) { throw "The updater didn't touch its lock as the update ran." }
         return
       }
