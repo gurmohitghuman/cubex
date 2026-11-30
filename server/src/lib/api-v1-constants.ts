@@ -3,6 +3,8 @@
 // an agent retries cleanly on a 400, so we prefer small hard caps over
 // generosity. Client mirror not needed — no browser code calls /api/v1.
 
+import { MAX_COLUMNS_PER_SHEET } from './constants';
+
 // Route-level JSON body cap (the 32MB global parser is skipped for the prefix
 // so Bearer auth runs before any body parse; see applyServerMiddleware).
 export const API_V1_MAX_JSON_BYTES = 2 * 1024 * 1024;
@@ -40,9 +42,9 @@ export const TRANSFER_STARTS_PER_MIN = 10;
 export const TRANSFER_MAX_ROWS = 10000;
 export const TRANSFER_MAX_STORED_BYTES = 32 * 1024 * 1024;
 // A move's one transaction writes each row about three times (into the destination, into the trash, and zeroed out
-// of the source): 30 MB of rows wrote 77 MB of WAL, past journal_size_limit. Half a copy's cap keeps it under, for
-// the rows it moves: rows auto-dedupe replaces in the destination (keep newest) go to the trash in the same
-// transaction and aren't counted (TODO.md: "transfer_rows counts the rows auto-dedupe replaces").
+// of the source): 30 MB of rows wrote 77 MB of WAL, past journal_size_limit. Half a copy's cap keeps it under. Rows
+// auto-dedupe takes out of the destination in the same transaction get what is left of a copy's cap, a move's rows
+// counting twice (services/rows-transfer.ts); checks past it are made in the background.
 export const TRANSFER_MAX_MOVE_BYTES = TRANSFER_MAX_STORED_BYTES / 2;
 export const TRANSFER_MAX_WRITER_MS = 2000;
 export const TRANSFER_SCAN_BATCH = 250;
@@ -78,8 +80,10 @@ export const TRANSFORM_QUEUED_ROWS = 2000;
 export const TRANSFORM_SETTLE_RETRY_MS = 500;
 export const TRANSFORM_SETTLE_TRIES = 120;
 
-// PATCH /v1/rows/:id — at most one value per possible column.
-export const API_V1_MAX_PATCH_CELLS = 80;
+// The cells one row takes in one write (PATCH /v1/rows/:id, REST appends and batch updates, MCP append_rows and
+// change_rows): one value per possible column, so a whole row fits (200 at 8,000 characters is about 1.6 MB, under
+// API_V1_MAX_JSON_BYTES). It was 80, from when a sheet took at most 80 columns.
+export const API_V1_MAX_PATCH_CELLS = MAX_COLUMNS_PER_SHEET;
 
 // MCP run-start tools' sliding window, per access token (services/run-shared.ts).
 // Agents can loop and every run start spends credits, so MCP gets this on top

@@ -14,6 +14,7 @@ import {
   upsertDraftConfig, saveDraftPreview, draftConfigFrom, deleteDraft, type DraftPreviewRow,
 } from '../lib/ai-drafts';
 import { webSearchSummary } from '../lib/web-search-plan';
+import { fetchFindsNoSite } from '../lib/ai-web-tools';
 import { getOpenRouterClient } from '../services/openrouter';
 import { planIfSearching } from '../services/web-search-catalog';
 import { previewDraftRow, processOneRow, structuredPreview, type PreviewRowResult } from './ai-preview-runner';
@@ -197,7 +198,10 @@ router.post('/preview', async (req: AuthRequest, res) => {
     }
 
     const webSearch = planned.ok ? webSearchSummary(planned.ok) : null;
-    if (writeLine({ type: 'done', totalRows: rows.length, runTargetRows, webSearch })) res.end();
+    // Page reading on, and none of these rows has a site in the columns the prompt names: no page was opened, as the
+    // estimate notes (services/run-estimate.ts); the drawer says so in its own words.
+    const noSite = useWebFetch && fetchFindsNoSite(prompt, rows.map(r => r.data)) ? { fetchNoSite: true } : {};
+    if (writeLine({ type: 'done', totalRows: rows.length, runTargetRows, webSearch, ...noSite })) res.end();
     else if (!res.writableEnded) res.end();
   } catch (error: any) {
     console.error('Preview error:', error);

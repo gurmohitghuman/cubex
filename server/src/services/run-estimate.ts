@@ -6,6 +6,7 @@
 // web search and fetch fees included. HTTP's estimate: run-estimate-http.ts.
 import { AI_ESTIMATE_DEFAULT_OUTPUT_TOKENS_LOW, AI_ESTIMATE_DEFAULT_OUTPUT_TOKENS_HIGH } from '../lib/constants-ai';
 import { processPromptTemplate } from '../lib/prompt';
+import { FETCH_NO_SITE_NOTE, fetchFindsNoSite } from '../lib/ai-web-tools';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { modelProblem } from '../lib/ai-model-check';
 import { fetchModels } from '../lib/openrouter';
@@ -13,6 +14,7 @@ import { parseTokenPrice, estimateTokens, average, rowCostUsd, roundUsd } from '
 import { priceModelId, rowPricesOf } from '../lib/ai-spend-limit';
 import { rowMostUsd } from './run-estimate-most';
 import { buildMultiOutputInstruction, type OutputColumnSpec } from '../lib/ai-multi-output';
+import { proseSystemMessage } from '../lib/ai-web-tools';
 import { webFeesPerRow, webInputTokensPerRow, type Range, type WebTools } from '../lib/ai-web-cost';
 import type { SearchOptions } from '../lib/web-search-options';
 import { estimateRows, type EstimateRowsFrom } from './run-estimate-rows';
@@ -115,7 +117,10 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
   // structured run's JSON instruction) and average. Free — no API calls.
   const web: WebTools = { search: !!input.useOpenRouterWebSearch, fetch: !!input.useWebFetch };
   const usesWeb = web.search || web.fetch;
-  const sysTokens = input.systemPrompt ? estimateTokens(input.systemPrompt) : 0;
+  // The system message a row sends: a structured run's system prompt as it is, a prose run's with the web
+  // note when it has web tools (lib/ai-web-tools.ts proseSystemMessage, which the runner sends).
+  const system = input.outputColumns ? input.systemPrompt : proseSystemMessage(input.systemPrompt, usesWeb);
+  const sysTokens = system ? estimateTokens(system) : 0;
   const instructionTokens = input.outputColumns
     ? estimateTokens(buildMultiOutputInstruction(input.outputColumns, { withSources: usesWeb })) : 0;
   const fixedTokens = sysTokens + instructionTokens;
@@ -191,6 +196,7 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
   if (!model) notes.push('No model resolved — set a model to price this run.');
   else if (!pricingAvailable) notes.push('OpenRouter pricing was unavailable; row count is exact, cost is not shown.');
   if (fees) notes.push(webNote(w, fees, !!history?.webInput));
+  if (web.fetch && fetchFindsNoSite(input.prompt, sample)) notes.push(FETCH_NO_SITE_NOTE);
   // Shown on the user's own provider key too: a row the key can't serve falls
   // back to OpenRouter's credits, and those rows have been refused with 402.
   const ownKey = !!model && ranOnOwnKey(userId, model);
@@ -199,7 +205,8 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
       + 'provider bills your key at its list price, and OpenRouter charges only its BYOK fee (cost_usd, often $0).');
   }
   const inFlight = pricingAvailable
-    ? await inFlightFor(userId, model, inputTokens.high, input.maxChars, input.concurrency, ownKey) : null;
+    ? await inFlightFor(userId, model, inputTokens.high, input.maxChars, input.concurrency, ownKey,
+      !!input.outputColumns) : null;
   if (inFlight?.warning) notes.push(inFlight.warning);
 
   return {
