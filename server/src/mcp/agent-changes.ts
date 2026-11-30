@@ -50,6 +50,39 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
           + 'is refused.',
       },
       {
+        change: 'changed',
+        tools: ['waterfall_column'],
+        summary: 'waterfall_column\'s ai steps take web_fetch: the model may read up to 3 pages a row, only on the '
+          + 'sites in the inputs its prompt names (a /domain or URL input). get_sheet and describe show it.',
+        details: 'The step\'s price and its most per row count those pages, their text and their fees.',
+      },
+      {
+        change: 'server',
+        summary: 'A waterfall_column AI step sends 8,000 output tokens at most, as an AI column does (it was 1,000, '
+          + 'too few for a model that thinks before it answers), so its most per row and estimate_only\'s ceiling are '
+          + 'higher.',
+        details: 'A spend_limit_usd under one row\'s most is refused as before; raise it, or pick a cheaper model.',
+      },
+      {
+        change: 'server',
+        summary: 'run_ai_column with one output column keeps its system_prompt when web search or web fetch is on: '
+          + 'the system prompt goes first, then a short note on using what the web tools bring back.',
+        details: 'Before, a web run sent a fixed web message in its place, so rules or format written there were '
+          + 'ignored. Runs with output_columns always kept it. Estimates and spend limits count the new message.',
+      },
+      {
+        change: 'server',
+        summary: 'run_ai_column with max_chars on a model that doesn\'t think first sends max_tokens max_chars x 2 + '
+          + '256, not 8,000, so spend_limit_usd holds and row_most_usd shrink.',
+        details: 'Without max_chars, models that think, routers, aliases and output_columns runs keep 8,000. With '
+          + 'max_chars: 20 a row holds 296 output tokens, so a small limit runs rows.',
+      },
+      {
+        change: 'server',
+        summary: 'append_rows and change_rows (update) take a whole row\'s cells in one call: up to the sheet\'s '
+          + 'column limit (200 by default) instead of 80.',
+      },
+      {
         change: 'server',
         summary: 'A tool billed per result whose catalog names its count input is priced at the results a call '
           + 'asks for (that input, else its default) instead of 20: run_enrichment\'s and apply_setup\'s estimates '
@@ -57,6 +90,13 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         details: 'A count set from a column is priced at the tool\'s most. A max_cost_per_row_usd under what one call '
           + 'holds is refused when the count is known, as treg would turn down every row. Columns made before keep '
           + 'their most.',
+      },
+      {
+        change: 'server',
+        summary: 'hiring_signals open_roles counts by domain: the first run adds a "<website column> (domain)" clean '
+          + 'column to your sheet, and each role\'s Domain is that cleaned domain.',
+        details: 'A sheet searched on v0.8.48 has its roles\' Domain rewritten so, once. First seen is the day each '
+          + 'role was found, and the count is looked up again after any run of the column that added roles.',
       },
     ],
   },
