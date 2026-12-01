@@ -1,5 +1,5 @@
 import React from 'react'
-import Modal from '@/components/Modal'
+import Modal, { ModalBody, ModalFooter } from '@/components/Modal'
 import { SETUP_KIND_LABEL } from '@/utils/api/setups'
 import { useUseSetupForm } from './useUseSetupForm'
 import { SetupFitForm } from './SetupFitForm'
@@ -26,7 +26,7 @@ export const UseSetupModal: React.FC<Props> = ({ isOpen, onClose, sheetId, colum
           are filled.
         </p>
       </div>
-      <div className="p-6 space-y-5 max-h-[65vh] overflow-y-auto" data-testid="use-setup-form">
+      <ModalBody className="p-6 space-y-5" testId="use-setup-form">
         {f.loadError ? (
           <p className="text-sm text-red-600">{f.loadError}</p>
         ) : !f.setups ? (
@@ -57,8 +57,8 @@ export const UseSetupModal: React.FC<Props> = ({ isOpen, onClose, sheetId, colum
             <SetupEstimateView state={f.estimate} />
           </>
         )}
-      </div>
-      <div className="px-6 py-4 border-t border-gray-200 flex justify-end gap-3">
+      </ModalBody>
+      <ModalFooter>
         <button type="button" className="btn-secondary" onClick={onClose} disabled={f.starting}>Cancel</button>
         {f.setup && (
           <button type="button" className="btn-primary" disabled={!f.canStart} onClick={() => void f.start()}
@@ -66,7 +66,7 @@ export const UseSetupModal: React.FC<Props> = ({ isOpen, onClose, sheetId, colum
             {f.starting ? 'Starting…' : f.test.on ? `Test on ${f.test.rows} rows` : 'Start'}
           </button>
         )}
-      </div>
+      </ModalFooter>
     </Modal>
   )
 }

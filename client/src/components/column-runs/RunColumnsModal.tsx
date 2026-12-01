@@ -1,5 +1,5 @@
 import React from 'react'
-import Modal from '@/components/Modal'
+import Modal, { ModalBody, ModalFooter } from '@/components/Modal'
 import { RUN_COLUMN_KIND_LABEL, type ColumnRunMode } from '@/utils/api/column-runs'
 import type { WhereItem } from '@/utils/api/views'
 import { whereWords } from '@/lib/views'
@@ -38,7 +38,7 @@ export const RunColumnsModal: React.FC<Props> = ({ isOpen, onClose, sheetId, fil
           after it.
         </p>
       </div>
-      <div className="p-6 space-y-5 max-h-[65vh] overflow-y-auto" data-testid="run-columns-form">
+      <ModalBody className="p-6 space-y-5" testId="run-columns-form">
         <div>
           <span className={LABEL}>Columns</span>
           {f.loadError ? (
@@ -107,15 +107,15 @@ export const RunColumnsModal: React.FC<Props> = ({ isOpen, onClose, sheetId, fil
             </label>
           </>
         )}
-      </div>
-      <div className="px-6 py-4 border-t border-gray-200 flex flex-wrap items-center justify-end gap-3">
+      </ModalBody>
+      <ModalFooter>
         {f.nothing && <span className="w-full sm:w-auto sm:mr-auto text-sm text-gray-600">No row needs running.</span>}
         <button type="button" className="btn-secondary" onClick={onClose} disabled={f.starting}>Cancel</button>
         <button type="button" className="btn-primary" disabled={!f.canStart} onClick={() => void f.start()}
           data-testid="run-columns-start">
           {f.starting ? 'Starting…' : n === 1 ? 'Run 1 column' : `Run ${n} columns`}
         </button>
-      </div>
+      </ModalFooter>
     </Modal>
   )
 }

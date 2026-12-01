@@ -75,7 +75,7 @@ export const ScrapedDataModal: React.FC<ScrapedDataModalProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full max-h-[90vh]">
+    <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full">
       {/* Header */}
       <div className="flex items-center justify-between p-6 border-b">
         <h2 className="text-title text-gray-900">
