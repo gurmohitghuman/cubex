@@ -104,9 +104,7 @@ cmd_stop() {
   local i=0
   load_config
   service_stop
-  # Until the server itself has ended, not only the service manager's job: launchctl bootout lets go of the job
-  # while the server still answers, and a start or the update's copy of the data right after would find it.
-  while { service_running || healthy; } && [ "$i" -lt 60 ]; do sleep 0.25; i=$((i + 1)); done
+  while service_running && [ "$i" -lt 60 ]; do sleep 0.25; i=$((i + 1)); done
   say "Cubex stopped."
 }
 

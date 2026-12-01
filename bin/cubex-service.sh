@@ -71,11 +71,20 @@ service_start() {
 }
 
 service_stop() {
+  local pid end
   svc_vars
   case "$MODE" in
     launchd) # bootout stops it now; disable keeps it from starting at the next login
+      pid="$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null | sed -n 's/^[[:space:]]*pid = //p' | head -n 1)"
       launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-      launchctl disable "$DOMAIN/$LABEL" 2>/dev/null || true ;;
+      launchctl disable "$DOMAIN/$LABEL" 2>/dev/null || true
+      # bootout lets go of the job while the server is still ending (its connections, then its database, after its
+      # port): the process itself, at most 30 s, so a start, the update's copy of the data or a rollback's restore
+      # right after finds it gone. The job's process is the server (`cubex run` execs node).
+      if [ -n "$pid" ]; then
+        end=$((SECONDS + 30))
+        while kill -0 "$pid" 2>/dev/null && [ "$SECONDS" -lt "$end" ]; do sleep 0.25; done
+      fi ;;
     systemd) systemctl --user disable --now "$UNIT" >/dev/null 2>&1 || true
       # A unit that gave up keeps its failed state through a stop: cleared, so status says stopped, not gave up.
       systemctl --user reset-failed "$UNIT" >/dev/null 2>&1 || true ;;

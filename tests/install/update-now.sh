@@ -27,6 +27,8 @@ export CUBEX_HOME="${CUBEX_HOME:-$WORK/home}" CUBEX_BIN_DIR="${CUBEX_BIN_DIR:-$W
 TEST_PORT="${TEST_PORT:-3002}"
 TEST_PASSWORD=update-now-password
 RELEASE_REPO="${RELEASE_REPO:-gurmohitghuman/cubex}"
+# The last release whose `cubex stop` came back before a login item's server had ended (fixed after it).
+OLD_STOP_REF=v0.8.53
 CLI="$CUBEX_BIN_DIR/cubex"
 url="http://127.0.0.1:$TEST_PORT"
 jar="$WORK/cookies" answer="$WORK/answer"
@@ -138,6 +140,12 @@ installed
 mode="$(sed -n 's/^CUBEX_SERVICE=//p' "$CUBEX_HOME/config.env")"
 [ "$mode" = "${SERVICE:-none}" ] || fail "Installed as '$mode', expected '${SERVICE:-none}'."
 echo "Cubex runs as: $mode"
+if [ "$mode" = launchd ]; then
+  # The installed Cubex stops as v0.8.53 did: launchctl bootout, then back at once while the server still ends. An
+  # update from such a version relies on install.sh's own wait, so that is what this run checks.
+  for f in bin/cubex bin/cubex-service.sh; do git -C "$SRC" show "$OLD_STOP_REF:$f" > "$CUBEX_HOME/app/$f"; done
+  echo "The installed Cubex stops as $OLD_STOP_REF did."
+fi
 
 step "A stand-in for GitHub's releases API that answers $LATEST: a runner's shared address hits its rate limit"
 # The release check asks RELEASE_CHECK_URL (an operator setting in config.env), as the e2e harness points it.
