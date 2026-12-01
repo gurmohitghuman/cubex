@@ -175,6 +175,8 @@ test('Apply a sample test', async ({ page, context }) => {
   const dialog = page.getByTestId('apply-test-dialog')
   await expect(page.getByTestId('apply-test-message')).toContainText('Applying will set up 1 column')
   await expectFits(page, 'apply-test', dialog, dialog.getByTestId('apply-test-confirm'))
+  // Specs share one account: the test copy goes, so its sheet can be deleted by the ones after this.
+  expect((await api.post(`/api/sheets/${sheetId}/test/discard`)).ok()).toBeTruthy()
 })
 
 async function openTemplates(page: Page, api: APIRequestContext, context: { addCookies: (c: any) => Promise<void> }) {
@@ -194,10 +196,12 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   const api = await authedApi()
   // One name prefix per try: a retry adds its own 12, and the last one's name still matches only one row.
   const prefix = `Fit check ${Date.now()}`
+  const made: string[] = []
   for (let i = 0; i < 12; i++) {
-    const made = await api.post('/api/http/templates', { data: { name: `${prefix} ${i}`,
+    const r = await api.post('/api/http/templates', { data: { name: `${prefix} ${i}`,
       description: 'A template for the dialog check', config: { method: 'GET', url: 'https://example.com/{{val}}' } } })
-    expect(made.ok(), await made.text()).toBeTruthy()
+    expect(r.ok(), await r.text()).toBeTruthy()
+    made.push((await r.json()).id)
   }
   const title = await openTemplates(page, api, context)
   const last = page.getByText(`${prefix} 11`, { exact: true })
@@ -209,6 +213,7 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   await last.scrollIntoViewIfNeeded()
   const after = (await search.boundingBox())!
   expect(Math.abs(after.y - before.y), 'the search stays put over a scrolled list').toBeLessThanOrEqual(1)
+  for (const id of made) await api.delete(`/api/http/templates/${id}`)
 })
 
 test('HTTP templates: Save tab', async ({ page, context }) => {
