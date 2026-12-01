@@ -1,5 +1,5 @@
 import React from 'react'
-import Modal from '@/components/Modal'
+import Modal, { ModalBody, ModalFooter } from '@/components/Modal'
 import { SETUP_KIND_LABEL } from '@/utils/api/setups'
 import { useSaveSetupForm } from './useSaveSetupForm'
 import { SetupPlanView } from './SetupPlanView'
@@ -29,7 +29,7 @@ export const SaveSetupModal: React.FC<Props> = ({ isOpen, onClose, sheetId, colu
           the same columns on another sheet in one go. Your rows aren&apos;t saved, and this sheet doesn&apos;t change.
         </p>
       </div>
-      <div className="p-6 space-y-5" data-testid="save-setup-form">
+      <ModalBody className="p-6 space-y-5" testId="save-setup-form">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <label>
             <span className={LABEL}>Name</span>
@@ -80,14 +80,14 @@ export const SaveSetupModal: React.FC<Props> = ({ isOpen, onClose, sheetId, colu
         </div>
 
         <SetupPlanView plan={f.plan} picked={f.picked.length} />
-      </div>
-      <div className="px-6 pb-6 flex justify-end gap-3">
+      </ModalBody>
+      <ModalFooter>
         <button type="button" className="btn-secondary" onClick={onClose} disabled={f.saving}>Cancel</button>
         <button type="button" className="btn-primary" disabled={!f.canSave} onClick={() => void f.save()}
           data-testid="setup-save">
           {f.saving ? 'Saving…' : 'Save setup'}
         </button>
-      </div>
+      </ModalFooter>
     </Modal>
   )
 }

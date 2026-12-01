@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import { Loader2 } from 'lucide-react'
-import { Modal } from '@/components/Modal'
+import { Modal, ModalBody, ModalFooter, ModalFrame } from '@/components/Modal'
 import { hiringAPI, type HiringBuyer, type HiringView } from '@/utils/api/hiring'
 import type { ColumnRunEstimate } from '@/utils/api/column-runs'
 import { ColumnRunEstimateView } from '@/components/column-runs/ColumnRunEstimateView'
@@ -80,58 +80,60 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
     const [low, high] = e ? [moneyUp(e.low_usd), moneyUp(e.high_usd)] : ['', '']
     return (
       <Modal isOpen onClose={() => { if (!busy) onClose() }} panelClassName="max-w-lg w-full">
-        <div className="p-6 space-y-3" data-testid="hiring-buyers">
-          <h3 className="text-title text-gray-900">Find buyers</h3>
-          {!buyer ? (
-            <p className="flex items-center gap-2 text-sm text-gray-600">
-              <Loader2 className="h-4 w-4 animate-spin" />Reading the table…
-            </p>
-          ) : (
-            <>
-              <p className="text-sm text-gray-700">
-                For each company on Companies without a buyer yet, the person it would buy through: someone holding
-                one of these titles there, with their LinkedIn and a work email that passed a check. One person per
-                company.
+        <ModalFrame testId="hiring-buyers">
+          <h3 className="shrink-0 px-6 pt-6 text-title text-gray-900">Find buyers</h3>
+          <ModalBody className="px-6 pt-3 pb-6 space-y-3">
+            {!buyer ? (
+              <p className="flex items-center gap-2 text-sm text-gray-600">
+                <Loader2 className="h-4 w-4 animate-spin" />Reading the table…
               </p>
-              <label className="block text-sm text-gray-900">
-                Who buys?
-                <input className="input mt-1 w-full" value={titles} onChange={ev => setTitles(ev.target.value)}
-                  placeholder="Head of Sales, VP Sales" data-testid="hiring-buyers-titles" disabled={!!busy} />
-                <span className="block text-xs text-gray-500 mt-1">Job titles, commas between them (at most 6).</span>
-              </label>
-              <label className="flex items-start gap-2 text-sm text-gray-900">
-                <input type="checkbox" className="mt-0.5" checked={catchAll} disabled={!!busy}
-                  onChange={ev => {
-                    setCatchAll(ev.target.checked)
-                    if (titles.trim()) void price(titles, ev.target.checked)
-                  }} data-testid="hiring-buyers-catch-all" />
-                <span>
-                  Also keep catch-all emails
-                  <span className="block text-xs text-gray-500">
-                    Some companies accept mail to any address, so a check can&apos;t confirm the person&apos;s. Keeping
-                    them finds more buyers; some of those emails may bounce.
+            ) : (
+              <>
+                <p className="text-sm text-gray-700">
+                  For each company on Companies without a buyer yet, the person it would buy through: someone holding
+                  one of these titles there, with their LinkedIn and a work email that passed a check. One person per
+                  company.
+                </p>
+                <label className="block text-sm text-gray-900">
+                  Who buys?
+                  <input className="input mt-1 w-full" value={titles} onChange={ev => setTitles(ev.target.value)}
+                    placeholder="Head of Sales, VP Sales" data-testid="hiring-buyers-titles" disabled={!!busy} />
+                  <span className="block text-xs text-gray-500 mt-1">Job titles, commas between them (at most 6).</span>
+                </label>
+                <label className="flex items-start gap-2 text-sm text-gray-900">
+                  <input type="checkbox" className="mt-0.5" checked={catchAll} disabled={!!busy}
+                    onChange={ev => {
+                      setCatchAll(ev.target.checked)
+                      if (titles.trim()) void price(titles, ev.target.checked)
+                    }} data-testid="hiring-buyers-catch-all" />
+                  <span>
+                    Also keep catch-all emails
+                    <span className="block text-xs text-gray-500">
+                      Some companies accept mail to any address, so a check can&apos;t confirm the person&apos;s.
+                      Keeping them finds more buyers; some of those emails may bounce.
+                    </span>
                   </span>
-                </span>
-              </label>
-              {catchAll && again > 0 && e && (
-                <p className="text-sm text-gray-900" data-testid="hiring-buyers-again">
-                  {again === 1 ? '1 company has' : `${again} companies have`} a buyer whose only email was a
-                  catch-all one. Find buyers looks at {again === 1 ? 'it' : 'them'} again, and that search is paid
-                  for again.
-                </p>
-              )}
-              {!buyer.added && <p className="text-xs text-gray-500">Find buyers adds {ADDS} to Companies.</p>}
-              {e && <ColumnRunEstimateView state={{ loading: busy === 'pricing', result: e, error: null }} />}
-              {e && (
-                <p className="text-sm text-gray-900" data-testid="hiring-buyers-cost">
-                  {low === high ? high : `${low} to ${high}`} from your treg balance, never more: it stops at {high}.
-                  A company with no one holding these titles costs nothing.
-                </p>
-              )}
-              {error && <p className="text-sm text-red-600" data-testid="hiring-buyers-error">{error}</p>}
-            </>
-          )}
-          <div className="flex justify-end gap-2 pt-2">
+                </label>
+                {catchAll && again > 0 && e && (
+                  <p className="text-sm text-gray-900" data-testid="hiring-buyers-again">
+                    {again === 1 ? '1 company has' : `${again} companies have`} a buyer whose only email was a
+                    catch-all one. Find buyers looks at {again === 1 ? 'it' : 'them'} again, and that search is paid
+                    for again.
+                  </p>
+                )}
+                {!buyer.added && <p className="text-xs text-gray-500">Find buyers adds {ADDS} to Companies.</p>}
+                {e && <ColumnRunEstimateView state={{ loading: busy === 'pricing', result: e, error: null }} />}
+                {e && (
+                  <p className="text-sm text-gray-900" data-testid="hiring-buyers-cost">
+                    {low === high ? high : `${low} to ${high}`} from your treg balance, never more: it stops at {high}.
+                    A company with no one holding these titles costs nothing.
+                  </p>
+                )}
+                {error && <p className="text-sm text-red-600" data-testid="hiring-buyers-error">{error}</p>}
+              </>
+            )}
+          </ModalBody>
+          <ModalFooter className="flex flex-wrap justify-end gap-2">
             <button type="button" className="btn-secondary disabled:opacity-50" disabled={!!busy}
               onClick={onClose}>Cancel</button>
             {e ? (
@@ -143,8 +145,8 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
                 disabled={!!busy || !buyer || !titles.trim()} onClick={() => void price(titles, catchAll)}>
                 {busy === 'pricing' ? 'Working it out…' : 'Show the cost'}</button>
             )}
-          </div>
-        </div>
+          </ModalFooter>
+        </ModalFrame>
       </Modal>
     )
   }

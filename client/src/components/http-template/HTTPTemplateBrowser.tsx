@@ -28,8 +28,8 @@ const tagsArray = (tags?: string) => !tags ? [] : tags.split(',').map(t => t.tri
 export const HTTPTemplateBrowser: React.FC<BrowserProps> = ({
   templates, loading, searchQuery, setSearchQuery, onSelect, onDelete,
 }) => (
-  <div>
-    <div className="mb-6">
+  <div className="flex min-h-0 flex-1 flex-col">
+    <div className="mb-6 shrink-0">
       <div className="relative">
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
         <input
@@ -42,7 +42,7 @@ export const HTTPTemplateBrowser: React.FC<BrowserProps> = ({
       </div>
     </div>
 
-    <div className="space-y-4 max-h-96 overflow-y-auto">
+    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {loading ? (
         <div className="text-center py-8 text-gray-500">Loading templates…</div>
       ) : templates.length === 0 ? (

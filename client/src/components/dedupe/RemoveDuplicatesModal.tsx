@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import Modal from '@/components/Modal'
+import Modal, { ModalBody, ModalFooter } from '@/components/Modal'
 import { toastBlocked } from '@/components/sheet/blockedToast'
 import {
   dedupeAPI, type AutoDedupeView, type CleanColumnView, type ColumnType, type DedupeRemoveResult,
@@ -99,19 +99,19 @@ export const RemoveDuplicatesModal: React.FC<Props> = props => {
         </div>
       </div>
       {tab === 'auto' ? (
-        <div className="p-6">
+        <ModalBody>
           <AutoDedupePanel form={auto} view={props.autoDedupe} sheetId={sheetId} onRemoveNow={() => setTab('now')} />
-        </div>
+        </ModalBody>
       ) : columns.length === 0 ? (
-        <p className="p-6 text-sm text-gray-600">Add a column with values first.</p>
+        <ModalBody><p className="text-sm text-gray-600">Add a column with values first.</p></ModalBody>
       ) : (
-        <div className="p-6 space-y-5" data-testid="dedupe-form">
+        <ModalBody className="p-6 space-y-5" testId="dedupe-form">
           <DedupeColumnsPicker form={f} />
           <DedupeKeepPicker form={f} />
           <DedupeCheckView state={f.check} ready={!!f.body} />
-        </div>
+        </ModalBody>
       )}
-      <div className="px-6 pb-6 flex items-center justify-between gap-4">
+      <ModalFooter className="flex items-center justify-between gap-4">
         <p className="text-xs text-gray-500">
           {tab === 'now' ? "The whole sheet is checked; filters don't apply. " : ''}
           Removed rows go to the trash, where you can restore them.
@@ -138,7 +138,7 @@ export const RemoveDuplicatesModal: React.FC<Props> = props => {
             </button>
           )}
         </div>
-      </div>
+      </ModalFooter>
     </Modal>
   )
 }

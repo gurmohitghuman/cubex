@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { ModalStickyFooter, STICKY_FORM } from '@/components/Modal'
 
 interface SaveFormProps {
   onSave: (name: string, description?: string, tags?: string, isDraft?: boolean) => Promise<void>
@@ -15,7 +16,7 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
   }
 
   return (
-    <div>
+    <div className={STICKY_FORM}>
       <div className="space-y-4">
         <div>
           <label className="block text-sm font-medium text-gray-700 mb-1">Template Name *</label>
@@ -61,10 +62,10 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
           </label>
         </div>
       </div>
-      <div className="flex gap-3 mt-6 pt-4 border-t">
-        <button onClick={handleSave} className="btn-primary">Save Template</button>
+      <ModalStickyFooter>
         <button onClick={onCancel} className="btn-secondary">Cancel</button>
-      </div>
+        <button onClick={handleSave} className="btn-primary">Save Template</button>
+      </ModalStickyFooter>
     </div>
   )
 }

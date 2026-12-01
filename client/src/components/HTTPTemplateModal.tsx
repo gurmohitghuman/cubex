@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { httpAPI } from '@/utils/api'
 import toast from 'react-hot-toast'
-import Modal from './Modal'
+import Modal, { ModalBody } from './Modal'
 import { HTTPTemplateBrowser, type HTTPTemplate } from './http-template/HTTPTemplateBrowser'
 import { HTTPTemplateSaveForm } from './http-template/HTTPTemplateSaveForm'
 import { useTypedReads } from '@/hooks/useTypedReads'
@@ -88,8 +88,8 @@ export default function HTTPTemplateModal({
         </button>
       </div>
 
-      <div className="p-6">
-        <div className="flex mb-6 border-b">
+      <div className="shrink-0 px-6 pt-6">
+        <div className="flex border-b">
           <button
             onClick={() => setActiveTab('browse')}
             className={`px-4 py-2 border-b-2 transition-colors ${
@@ -107,7 +107,10 @@ export default function HTTPTemplateModal({
             >Save Current Config</button>
           )}
         </div>
-
+      </div>
+      {/* Browse: the search stays and the list scrolls. Save: the form scrolls over its sticky buttons, so no bottom
+          padding. */}
+      <ModalBody className={`flex flex-col px-6 pt-6 ${activeTab === 'browse' ? 'pb-6' : ''}`}>
         {activeTab === 'browse' ? (
           <HTTPTemplateBrowser
             templates={templates}
@@ -120,7 +123,7 @@ export default function HTTPTemplateModal({
         ) : (
           <HTTPTemplateSaveForm onSave={handleSaveTemplate} onCancel={() => setActiveTab('browse')} />
         )}
-      </div>
+      </ModalBody>
     </Modal>
   )
 }
