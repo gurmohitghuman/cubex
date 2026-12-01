@@ -75,7 +75,8 @@ service_stop() {
   svc_vars
   case "$MODE" in
     launchd) # bootout stops it now; disable keeps it from starting at the next login
-      pid="$(launchctl print "$DOMAIN/$LABEL" 2>/dev/null | sed -n 's/^[[:space:]]*pid = //p' | head -n 1)"
+      # Not loaded (already stopped): print fails, and under pipefail that must not end the script before bootout.
+      pid="$({ launchctl print "$DOMAIN/$LABEL" 2>/dev/null || true; } | sed -n 's/^[[:space:]]*pid = //p' | head -n 1)"
       launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
       launchctl disable "$DOMAIN/$LABEL" 2>/dev/null || true
       # bootout lets go of the job while the server is still ending (its connections, then its database, after its
