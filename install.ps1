@@ -552,7 +552,9 @@ function Enable-NewVersion([bool]$NoStart) {
       if ($rc -eq 0) { Ok 'Kept a copy of your data from before the update' }
       elseif ($rc -eq 4) { $kept = '' } # no database yet
       else {
-        if ($wasRunning) { [void](Invoke-Cli 'start', '--quiet') }
+        if ($wasRunning -and -not (Invoke-Cli 'start', '--quiet')) {
+          Die "The update stopped before changing anything, but Cubex didn't start again. Start it with: cubex start"
+        }
         Die 'The update stopped before changing anything.'
       }
     }

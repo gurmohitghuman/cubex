@@ -380,11 +380,33 @@ Debian/Ubuntu: sudo apt install build-essential python3."
 # and the previous version refuses a database they changed (cubex rollback
 # uses the copy too). The new build's cubex keeps it, or the installed one's
 # when the new build is older than that (an install of an older --ref).
+# Until the Cubex just stopped no longer answers on its port, at most 30 s. A stop can come back while the server is
+# still ending (launchctl bootout lets go of the job first), and the copy of the data, and a start on the same port,
+# both refuse a Cubex that still answers. The installed `cubex` may be older than this check, so it lives here.
+wait_stopped() {
+  local host port url rc i=0
+  host="$(sed -n 's/^HOST=//p' "$CONFIG" | tail -n 1 | tr -d "\"'")"
+  port="$(sed -n 's/^PORT=//p' "$CONFIG" | tail -n 1 | tr -d "\"'")"
+  case "${host:-127.0.0.1}" in
+    0.0.0.0|::|127.0.0.1|localhost) url="http://127.0.0.1:${port:-3002}/" ;;
+    *:*) url="http://[$host]:${port:-3002}/" ;;
+    *) url="http://$host:${port:-3002}/" ;;
+  esac
+  while [ "$i" -lt 120 ]; do
+    rc=0
+    curl -s -o /dev/null --max-time 2 "$url" || rc=$?
+    if [ "$rc" = 7 ]; then return 0; fi # nothing listens there any more
+    sleep 0.25
+    i=$((i + 1))
+  done
+}
+
 activate() {
   local cli="$CUBEX_HOME/app/bin/cubex" was_running=1 kept='' rc=0 c
   if [ -x "$cli" ]; then
     if ! "$cli" is-active; then was_running=0; fi
     "$cli" stop --quiet || true # also between a crashing server's restarts
+    if [ "$was_running" = 1 ]; then wait_stopped; fi
   fi
   if [ -d "$CUBEX_HOME/app" ]; then
     for c in app.next app; do
@@ -396,7 +418,9 @@ activate() {
       case "$rc" in
         0) ok "Kept a copy of your data from before the update" ;;
         4) kept='' ;; # no database yet
-        *) if [ "$was_running" = 1 ]; then "$cli" start --quiet || true; fi
+        *) if [ "$was_running" = 1 ] && ! "$cli" start --quiet; then
+            die "The update stopped before changing anything, but Cubex didn't start again. Start it with: cubex start"
+          fi
           die "The update stopped before changing anything." ;;
       esac
     fi
