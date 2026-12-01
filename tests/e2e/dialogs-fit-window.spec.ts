@@ -192,19 +192,23 @@ async function openTemplates(page: Page, api: APIRequestContext, context: { addC
 test('HTTP templates: Browse tab, a long list under its search', async ({ page, context }) => {
   test.setTimeout(90_000)
   const api = await authedApi()
+  // One name prefix per try: a retry adds its own 12, and the last one's name still matches only one row.
+  const prefix = `Fit check ${Date.now()}`
   for (let i = 0; i < 12; i++) {
-    const made = await api.post('/api/http/templates', { data: { name: `Fit check ${Date.now()} ${i}`,
+    const made = await api.post('/api/http/templates', { data: { name: `${prefix} ${i}`,
       description: 'A template for the dialog check', config: { method: 'GET', url: 'https://example.com/{{val}}' } } })
     expect(made.ok(), await made.text()).toBeTruthy()
   }
   const title = await openTemplates(page, api, context)
-  await expect(page.getByText(/Fit check .* 11$/)).toBeVisible()
+  const last = page.getByText(`${prefix} 11`, { exact: true })
+  await expect(last).toBeVisible()
   const search = page.getByPlaceholder(/Search templates/)
   await expectFits(page, 'http-templates-browse', title, search)
-  // Scrolled down to the last template, the search is still there.
-  await page.getByText(/Fit check .* 11$/).scrollIntoViewIfNeeded()
-  const [s, box] = [(await search.boundingBox())!, (await panelOf(title).boundingBox())!]
-  expect(s.y, 'the search stays in view over a scrolled list').toBeGreaterThanOrEqual(box.y)
+  // Scrolled down to the last template, the search hasn't moved: only the list scrolled.
+  const before = (await search.boundingBox())!
+  await last.scrollIntoViewIfNeeded()
+  const after = (await search.boundingBox())!
+  expect(Math.abs(after.y - before.y), 'the search stays put over a scrolled list').toBeLessThanOrEqual(1)
 })
 
 test('HTTP templates: Save tab', async ({ page, context }) => {
