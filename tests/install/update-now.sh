@@ -206,11 +206,13 @@ need 401 'POST /api/settings/version/update with the API token' POST /api/settin
 signed_in
 
 step "1. An update whose new version doesn't start: the version before comes back, with the data"
-# A copy of the checkout whose server ends as soon as it has loaded, before it answers.
+# A copy of the checkout whose server ends as soon as it has loaded, before it answers: synchronously at the end of
+# index.ts, before the promise that starts listening settles. (A setImmediate ran after listen and its startup work,
+# and a health check that connected meanwhile got "ok": the update counted as started and never rolled back.)
 git clone --quiet --no-hardlinks "$SRC" "$WORK/broken"
 git -C "$WORK/broken" checkout --quiet "$(git -C "$SRC" rev-parse HEAD)"
 printf '\n// The must-pass: this build does not start.\n%s\n' \
-  "setImmediate(() => { console.error('This build does not start (update-now.sh).'); process.exit(1); });" \
+  "console.error('This build does not start (update-now.sh).'); process.exit(1);" \
   >> "$WORK/broken/server/src/index.ts"
 sed -i.bak -e "s|^CUBEX_SOURCE=.*|CUBEX_SOURCE=$WORK/broken|" "$CUBEX_HOME/install.env"
 rm -f "$CUBEX_HOME/install.env.bak"
