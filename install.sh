@@ -372,6 +372,49 @@ Debian/Ubuntu: sudo apt install build-essential python3."
   if [ "$PREBUILT" = 1 ]; then ok "Installed Cubex"; else ok "Built Cubex"; fi
 }
 
+# KEY's value in config.env as `cubex` reads it: leading spaces and surrounding quotes off, the last line wins.
+config_value() {
+  sed -n "s/^[[:space:]]*$1=//p" "$CONFIG" 2>/dev/null | tail -n 1 | sed -e 's/^"\(.*\)"$/\1/' -e "s/^'\(.*\)'$/\1/"
+}
+
+# The processes that have Cubex's database open: the server, whatever started it (empty without lsof).
+db_holders() {
+  local db
+  db="$(config_value DB_PATH)"
+  case "$db" in '') db="$CUBEX_HOME/data/cubex.db" ;; /*) ;; *) db="$CUBEX_HOME/$db" ;; esac
+  if command -v lsof >/dev/null 2>&1; then lsof -t -- "$db" 2>/dev/null || true; fi
+}
+
+# Until the Cubex just stopped has ended, at most 60 s. A stop can come back while the server is still ending
+# (launchctl bootout lets go of the job first, and the server closes its port before its connections and its
+# database), and the copy of the data and a start on the same port both need it gone. The installed `cubex` may be
+# older than this, so the wait lives here: for PIDS, the processes that had the database open before the stop, or
+# without lsof for Cubex's port to stop answering.
+wait_stopped() { # PIDS
+  local end=$((SECONDS + 60)) pid alive host port url rc
+  if [ -n "$1" ]; then
+    while [ "$SECONDS" -lt "$end" ]; do
+      alive=0
+      for pid in $1; do if kill -0 "$pid" 2>/dev/null; then alive=1; fi; done
+      if [ "$alive" = 0 ]; then return 0; fi
+      sleep 0.25
+    done
+    return 0
+  fi
+  host="$(config_value HOST)" port="$(config_value PORT)"
+  case "${host:-127.0.0.1}" in
+    0.0.0.0|::|127.0.0.1|localhost) url="http://127.0.0.1:${port:-3002}/" ;;
+    *:*) url="http://[$host]:${port:-3002}/" ;;
+    *) url="http://$host:${port:-3002}/" ;;
+  esac
+  while [ "$SECONDS" -lt "$end" ]; do
+    rc=0
+    curl -s -o /dev/null --max-time 2 "$url" || rc=$?
+    if [ "$rc" = 7 ]; then return 0; fi # nothing listens there any more
+    sleep 0.25
+  done
+}
+
 # Swap the new build in, with the new Node when it was built for one. If Cubex
 # was running (or this is a first install) it restarts on the new version; if
 # that fails, the previous version (and Node) comes back
@@ -381,10 +424,12 @@ Debian/Ubuntu: sudo apt install build-essential python3."
 # uses the copy too). The new build's cubex keeps it, or the installed one's
 # when the new build is older than that (an install of an older --ref).
 activate() {
-  local cli="$CUBEX_HOME/app/bin/cubex" was_running=1 kept='' rc=0 c
+  local cli="$CUBEX_HOME/app/bin/cubex" was_running=1 kept='' rc=0 c holders
   if [ -x "$cli" ]; then
     if ! "$cli" is-active; then was_running=0; fi
+    holders="$(db_holders)"
     "$cli" stop --quiet || true # also between a crashing server's restarts
+    if [ "$was_running" = 1 ]; then wait_stopped "$holders"; fi
   fi
   if [ -d "$CUBEX_HOME/app" ]; then
     for c in app.next app; do
@@ -396,7 +441,9 @@ activate() {
       case "$rc" in
         0) ok "Kept a copy of your data from before the update" ;;
         4) kept='' ;; # no database yet
-        *) if [ "$was_running" = 1 ]; then "$cli" start --quiet || true; fi
+        *) if [ "$was_running" = 1 ] && ! "$cli" start --quiet; then
+            die "The update stopped before changing anything, but Cubex didn't start again. Start it with: cubex start"
+          fi
           die "The update stopped before changing anything." ;;
       esac
     fi

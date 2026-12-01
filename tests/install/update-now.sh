@@ -27,6 +27,8 @@ export CUBEX_HOME="${CUBEX_HOME:-$WORK/home}" CUBEX_BIN_DIR="${CUBEX_BIN_DIR:-$W
 TEST_PORT="${TEST_PORT:-3002}"
 TEST_PASSWORD=update-now-password
 RELEASE_REPO="${RELEASE_REPO:-gurmohitghuman/cubex}"
+# The last release whose `cubex stop` came back before a login item's server had ended (fixed after it).
+OLD_STOP_REF=v0.8.53
 CLI="$CUBEX_BIN_DIR/cubex"
 url="http://127.0.0.1:$TEST_PORT"
 jar="$WORK/cookies" answer="$WORK/answer"
@@ -138,6 +140,12 @@ installed
 mode="$(sed -n 's/^CUBEX_SERVICE=//p' "$CUBEX_HOME/config.env")"
 [ "$mode" = "${SERVICE:-none}" ] || fail "Installed as '$mode', expected '${SERVICE:-none}'."
 echo "Cubex runs as: $mode"
+if [ "$mode" = launchd ]; then
+  # The installed Cubex stops as v0.8.53 did: launchctl bootout, then back at once while the server still ends. An
+  # update from such a version relies on install.sh's own wait, so that is what this run checks.
+  for f in bin/cubex bin/cubex-service.sh; do git -C "$SRC" show "$OLD_STOP_REF:$f" > "$CUBEX_HOME/app/$f"; done
+  echo "The installed Cubex stops as $OLD_STOP_REF did."
+fi
 
 step "A stand-in for GitHub's releases API that answers $LATEST: a runner's shared address hits its rate limit"
 # The release check asks RELEASE_CHECK_URL (an operator setting in config.env), as the e2e harness points it.
@@ -154,6 +162,13 @@ STANDIN=$!
 # However it ends: the stand-in and Cubex stopped, so a run after this one finds its ports free.
 trap 'kill "$STANDIN" 2>/dev/null || true; "$CLI" stop > /dev/null 2>&1 || true' EXIT
 printf '\nRELEASE_CHECK_URL=http://127.0.0.1:%s/latest\n' "$STANDIN_PORT" >> "$CUBEX_HOME/config.env"
+# Cubex stays up 3 s after it's told to stop, still answering, as a big install's stop can: the update must wait for
+# the server itself, not only for the service manager (launchctl bootout lets go of the job before it ends).
+printf 'CUBEX_TEST_STOP_DELAY_MS=3000\n' >> "$CUBEX_HOME/config.env"
+# A login item or unit of its own when one is named, so a run on a computer with a real Cubex leaves that one alone.
+for key in CUBEX_SERVICE_LABEL CUBEX_SERVICE_UNIT; do
+  if [ -n "${!key:-}" ]; then printf '%s=%s\n' "$key" "${!key}" >> "$CUBEX_HOME/config.env"; fi
+done
 
 step "Label it $LABEL, following releases, and start it again"
 echo "$LABEL $(git -C "$SRC" rev-parse --short HEAD)" > "$CUBEX_HOME/app/.cubex-version"
@@ -191,11 +206,13 @@ need 401 'POST /api/settings/version/update with the API token' POST /api/settin
 signed_in
 
 step "1. An update whose new version doesn't start: the version before comes back, with the data"
-# A copy of the checkout whose server ends as soon as it has loaded, before it answers.
+# A copy of the checkout whose server ends as soon as it has loaded, before it answers: synchronously at the end of
+# index.ts, before the promise that starts listening settles. (A setImmediate ran after listen and its startup work,
+# and a health check that connected meanwhile got "ok": the update counted as started and never rolled back.)
 git clone --quiet --no-hardlinks "$SRC" "$WORK/broken"
 git -C "$WORK/broken" checkout --quiet "$(git -C "$SRC" rev-parse HEAD)"
 printf '\n// The must-pass: this build does not start.\n%s\n' \
-  "setImmediate(() => { console.error('This build does not start (update-now.sh).'); process.exit(1); });" \
+  "console.error('This build does not start (update-now.sh).'); process.exit(1);" \
   >> "$WORK/broken/server/src/index.ts"
 sed -i.bak -e "s|^CUBEX_SOURCE=.*|CUBEX_SOURCE=$WORK/broken|" "$CUBEX_HOME/install.env"
 rm -f "$CUBEX_HOME/install.env.bak"

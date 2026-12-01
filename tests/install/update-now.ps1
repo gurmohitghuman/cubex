@@ -224,13 +224,15 @@ Need (Send POST /api/settings/version/update -Headers $Auth -Session $null) 401 
   'POST /api/settings/version/update with the API token' | Out-Null
 
 Step "1. An update whose new version doesn't start: the version before comes back, with the data"
-# A copy of the checkout whose server ends as soon as it has loaded, before it answers.
+# A copy of the checkout whose server ends as soon as it has loaded, before it answers: synchronously at the end of
+# index.ts, before the promise that starts listening settles. (A setImmediate ran after listen and its startup work,
+# and a health check that connected meanwhile got "ok": the update counted as started and never rolled back.)
 $broken = Join-Path $Work 'broken'
 & git clone --quiet --no-hardlinks $Src $broken
 & git -C $broken checkout --quiet (& git -C $Src rev-parse HEAD).Trim()
 [IO.File]::AppendAllText((Join-Path $broken 'server\src\index.ts'),
-  "`n// The must-pass: this build does not start.`nsetImmediate(() => { console.error('This build does not start " +
-  "(tests/install/update-now.ps1).'); process.exit(1); });`n")
+  "`n// The must-pass: this build does not start.`nconsole.error('This build does not start " +
+  "(tests/install/update-now.ps1).'); process.exit(1);`n")
 Set-InstallEnv 'CUBEX_SOURCE' $broken
 Press-Update 'to a build that does not start'
 Wait-Updater

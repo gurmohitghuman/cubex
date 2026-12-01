@@ -138,6 +138,10 @@ export const installShutdownHandlers = (server: Server) => {
     // and launchd when it didn't exit cleanly (bin/cubex-service.sh). A requested stop is a clean exit.
     process.exitCode = signal === 'uncaughtException' ? 1 : 0;
     console.log(`Shutting down (${signal})...`);
+    // Tests only (tests/install/update-now.sh): stay up this long first, still answering, as a big install's stop
+    // can, so an update must wait for the server itself to end, not only for the service manager to let go of it.
+    const linger = Number(process.env.CUBEX_TEST_STOP_DELAY_MS) || 0;
+    if (linger > 0) await new Promise(done => setTimeout(done, linger));
     if (webhookBucketSweep) { clearInterval(webhookBucketSweep); webhookBucketSweep = null; }
     try { await stopQueue(); }
     catch (err) { console.error('Queue shutdown failed:', err); }
