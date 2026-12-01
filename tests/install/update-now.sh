@@ -154,6 +154,13 @@ STANDIN=$!
 # However it ends: the stand-in and Cubex stopped, so a run after this one finds its ports free.
 trap 'kill "$STANDIN" 2>/dev/null || true; "$CLI" stop > /dev/null 2>&1 || true' EXIT
 printf '\nRELEASE_CHECK_URL=http://127.0.0.1:%s/latest\n' "$STANDIN_PORT" >> "$CUBEX_HOME/config.env"
+# Cubex stays up 3 s after it's told to stop, still answering, as a big install's stop can: the update must wait for
+# the server itself, not only for the service manager (launchctl bootout lets go of the job before it ends).
+printf 'CUBEX_TEST_STOP_DELAY_MS=3000\n' >> "$CUBEX_HOME/config.env"
+# A login item or unit of its own when one is named, so a run on a computer with a real Cubex leaves that one alone.
+for key in CUBEX_SERVICE_LABEL CUBEX_SERVICE_UNIT; do
+  if [ -n "${!key:-}" ]; then printf '%s=%s\n' "$key" "${!key}" >> "$CUBEX_HOME/config.env"; fi
+done
 
 step "Label it $LABEL, following releases, and start it again"
 echo "$LABEL $(git -C "$SRC" rev-parse --short HEAD)" > "$CUBEX_HOME/app/.cubex-version"
