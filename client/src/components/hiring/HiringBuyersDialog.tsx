@@ -123,28 +123,31 @@ export const HiringBuyersDialog: React.FC<{ v: HiringView; onClose: () => void; 
                 )}
                 {!buyer.added && <p className="text-xs text-gray-500">Find buyers adds {ADDS} to Companies.</p>}
                 {e && <ColumnRunEstimateView state={{ loading: busy === 'pricing', result: e, error: null }} />}
-                {e && (
-                  <p className="text-sm text-gray-900" data-testid="hiring-buyers-cost">
-                    {low === high ? high : `${low} to ${high}`} from your treg balance, never more: it stops at {high}.
-                    A company with no one holding these titles costs nothing.
-                  </p>
-                )}
-                {error && <p className="text-sm text-red-600" data-testid="hiring-buyers-error">{error}</p>}
               </>
             )}
           </ModalBody>
-          <ModalFooter className="flex flex-wrap justify-end gap-2">
-            <button type="button" className="btn-secondary disabled:opacity-50" disabled={!!busy}
-              onClick={onClose}>Cancel</button>
-            {e ? (
-              <button type="button" className="btn-primary disabled:opacity-50" data-testid="hiring-buyers-go"
-                disabled={!!busy || !titles.trim()} onClick={() => void start(e.high_usd)}>
-                {busy === 'starting' ? 'Starting…' : 'Find buyers'}</button>
-            ) : (
-              <button type="button" className="btn-primary disabled:opacity-50" data-testid="hiring-buyers-price"
-                disabled={!!busy || !buyer || !titles.trim()} onClick={() => void price(titles, catchAll)}>
-                {busy === 'pricing' ? 'Working it out…' : 'Show the cost'}</button>
+          {/* What the button costs, and why it didn't start, next to it: never scrolled out of view. */}
+          <ModalFooter className="space-y-3">
+            {buyer && e && (
+              <p className="text-sm text-gray-900" data-testid="hiring-buyers-cost">
+                {low === high ? high : `${low} to ${high}`} from your treg balance, never more: it stops at {high}.
+                A company with no one holding these titles costs nothing.
+              </p>
             )}
+            {error && <p className="text-sm text-red-600" data-testid="hiring-buyers-error">{error}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn-secondary disabled:opacity-50" disabled={!!busy}
+                onClick={onClose}>Cancel</button>
+              {e ? (
+                <button type="button" className="btn-primary disabled:opacity-50" data-testid="hiring-buyers-go"
+                  disabled={!!busy || !titles.trim()} onClick={() => void start(e.high_usd)}>
+                  {busy === 'starting' ? 'Starting…' : 'Find buyers'}</button>
+              ) : (
+                <button type="button" className="btn-primary disabled:opacity-50" data-testid="hiring-buyers-price"
+                  disabled={!!busy || !buyer || !titles.trim()} onClick={() => void price(titles, catchAll)}>
+                  {busy === 'pricing' ? 'Working it out…' : 'Show the cost'}</button>
+              )}
+            </div>
           </ModalFooter>
         </ModalFrame>
       </Modal>

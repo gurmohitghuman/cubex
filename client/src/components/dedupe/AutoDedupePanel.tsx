@@ -113,7 +113,6 @@ export const AutoDedupePanel: React.FC<Props> = ({ form: f, view, sheetId, onRem
         cells and cells over 200 characters never match, and values that AI, HTTP or other columns write are
         never checked. Rows already here stay as they are.
       </p>
-      {f.error && <p className="text-sm text-red-600" data-testid="auto-dedupe-error">{f.error}</p>}
     </div>
   )
 }

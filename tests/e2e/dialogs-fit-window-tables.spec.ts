@@ -1,4 +1,3 @@
-// Over 200 lines: one test per dialog, each opening it as a person would, with the data it needs.
 // Every dialog stays inside the window (components/Modal.tsx): the hiring, AI visibility, social and auto-run
 // dialogs, opened as a person opens them (treg is the harness's mock), at a short window and at a laptop's usual page
 // height: the box inside the window, its main button in view without scrolling (helpers-dialogs-fit.ts). The sheet's
@@ -52,7 +51,8 @@ test('Find buyers', async ({ page, context }) => {
   await open.click()
   const dialog = page.getByTestId('hiring-buyers')
   await expect(dialog.getByTestId('column-run-estimate')).toContainText('Buyer search')
-  await expectFits(page, 'find-buyers', dialog, dialog.getByTestId('hiring-buyers-go'))
+  await expectFits(page, 'find-buyers', dialog, [dialog.getByTestId('hiring-buyers-go'),
+    dialog.getByTestId('hiring-buyers-cost')])
 })
 
 test('AI visibility', async ({ page, context }) => {

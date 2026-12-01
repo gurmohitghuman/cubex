@@ -34,7 +34,8 @@ export const ModalBody: React.FC<{ className?: string; children: ReactNode; test
 )
 
 // A dialog's buttons, kept in view under its ModalBody. Buttons on the right unless `className` lays them out
-// otherwise; they wrap on a phone rather than run off the box.
+// otherwise; they wrap on a phone rather than run off the box. What the buttons cost, and an error from pressing
+// them, go here too, above the buttons, never at the bottom of the body where they can be scrolled out of view.
 export const ModalFooter: React.FC<{ className?: string; children: ReactNode }> = ({ className, children }) => (
   <div className={`shrink-0 border-t border-gray-200 px-6 py-4 ${
     className ?? 'flex flex-wrap items-center justify-end gap-3'}`}>{children}</div>
@@ -42,7 +43,8 @@ export const ModalFooter: React.FC<{ className?: string; children: ReactNode }> 
 
 // The same buttons for a form that renders its own, inside a ModalBody with px-6 and no bottom padding: sticky to
 // the body's bottom edge while the form scrolls under it, and at the bottom of the box when the form is short (its
-// root must then be a flex column that fills the body: STICKY_FORM). The form's error shows above the buttons.
+// root must then be a flex column that fills the body: STICKY_FORM). The form's error shows above the buttons. Give
+// that ModalBody `scroll-pb-24`, so a field reached with Tab scrolls clear of the buttons.
 export const ModalStickyFooter: React.FC<{ error?: string | null; children: ReactNode }> = ({ error, children }) => (
   <div className="sticky bottom-0 -mx-6 mt-auto border-t border-gray-200 bg-white px-6 py-4">
     {error && <p className="mb-2 text-right text-xs text-red-600" role="alert">{error}</p>}

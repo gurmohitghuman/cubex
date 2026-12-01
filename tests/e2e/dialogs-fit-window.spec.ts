@@ -189,10 +189,22 @@ async function openTemplates(page: Page, api: APIRequestContext, context: { addC
   return title
 }
 
-test('HTTP templates: Browse tab', async ({ page, context }) => {
+test('HTTP templates: Browse tab, a long list under its search', async ({ page, context }) => {
   test.setTimeout(90_000)
-  const title = await openTemplates(page, await authedApi(), context)
-  await expectFits(page, 'http-templates-browse', title, null)
+  const api = await authedApi()
+  for (let i = 0; i < 12; i++) {
+    const made = await api.post('/api/http/templates', { data: { name: `Fit check ${Date.now()} ${i}`,
+      description: 'A template for the dialog check', config: { method: 'GET', url: 'https://example.com/{{val}}' } } })
+    expect(made.ok(), await made.text()).toBeTruthy()
+  }
+  const title = await openTemplates(page, api, context)
+  await expect(page.getByText(/Fit check .* 11$/)).toBeVisible()
+  const search = page.getByPlaceholder(/Search templates/)
+  await expectFits(page, 'http-templates-browse', title, search)
+  // Scrolled down to the last template, the search is still there.
+  await page.getByText(/Fit check .* 11$/).scrollIntoViewIfNeeded()
+  const [s, box] = [(await search.boundingBox())!, (await panelOf(title).boundingBox())!]
+  expect(s.y, 'the search stays in view over a scrolled list').toBeGreaterThanOrEqual(box.y)
 })
 
 test('HTTP templates: Save tab', async ({ page, context }) => {
@@ -202,6 +214,15 @@ test('HTTP templates: Save tab', async ({ page, context }) => {
   const save = page.getByRole('button', { name: 'Save Template' })
   await expect(save).toBeVisible()
   await expectFits(page, 'http-templates-save', title, save)
+  // A field reached with Tab scrolls clear of the sticky buttons, not under them (the short window, where the form
+  // scrolls).
+  await page.setViewportSize({ width: 1280, height: 560 })
+  const draft = page.getByLabel(/Save as draft/)
+  await page.getByPlaceholder(/comma-separated/).focus()
+  await page.keyboard.press('Tab')
+  await expect(draft).toBeFocused()
+  const [field, footer] = [(await draft.boundingBox())!, (await save.locator('xpath=../..').boundingBox())!]
+  expect(field.y + field.height, 'the focused field ends above the buttons').toBeLessThanOrEqual(footer.y + 0.5)
 })
 
 test('Webhook payload', async ({ page, context }) => {

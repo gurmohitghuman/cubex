@@ -111,32 +111,38 @@ export const RemoveDuplicatesModal: React.FC<Props> = props => {
           <DedupeCheckView state={f.check} ready={!!f.body} />
         </ModalBody>
       )}
-      <ModalFooter className="flex items-center justify-between gap-4">
-        <p className="text-xs text-gray-500">
-          {tab === 'now' ? "The whole sheet is checked; filters don't apply. " : ''}
-          Removed rows go to the trash, where you can restore them.
-        </p>
-        <div className="flex gap-3 flex-shrink-0">
-          <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
-            {tab === 'auto' && !auto.changed ? 'Close' : 'Cancel'}
-          </button>
-          {tab === 'auto' ? (
-            <>
-              {props.autoDedupe && (
-                <button type="button" className="btn-secondary" disabled={busy} onClick={() => void auto.turnOff()}
-                  data-testid="auto-dedupe-off">Turn off</button>
-              )}
-              <button type="button" className="btn-primary" data-testid="auto-dedupe-save"
-                disabled={busy || !auto.changed || !auto.column} onClick={() => void auto.save()}>
-                {auto.saving ? 'Saving…' : props.autoDedupe ? 'Save' : 'Turn on'}
-              </button>
-            </>
-          ) : (
-            <button type="button" className="btn-danger" disabled={!canRemove} onClick={() => void remove()}
-              data-testid="dedupe-remove">
-              {removing ? 'Removing…' : count > 0 ? `Remove ${plural(count, 'row')}` : 'Remove'}
+      {/* The Auto tab's save error next to its buttons: never scrolled out of view. */}
+      <ModalFooter className="space-y-3">
+        {tab === 'auto' && auto.error && (
+          <p className="text-sm text-red-600" data-testid="auto-dedupe-error">{auto.error}</p>
+        )}
+        <div className="flex items-center justify-between gap-4">
+          <p className="text-xs text-gray-500">
+            {tab === 'now' ? "The whole sheet is checked; filters don't apply. " : ''}
+            Removed rows go to the trash, where you can restore them.
+          </p>
+          <div className="flex gap-3 flex-shrink-0">
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
+              {tab === 'auto' && !auto.changed ? 'Close' : 'Cancel'}
             </button>
-          )}
+            {tab === 'auto' ? (
+              <>
+                {props.autoDedupe && (
+                  <button type="button" className="btn-secondary" disabled={busy} onClick={() => void auto.turnOff()}
+                    data-testid="auto-dedupe-off">Turn off</button>
+                )}
+                <button type="button" className="btn-primary" data-testid="auto-dedupe-save"
+                  disabled={busy || !auto.changed || !auto.column} onClick={() => void auto.save()}>
+                  {auto.saving ? 'Saving…' : props.autoDedupe ? 'Save' : 'Turn on'}
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn-danger" disabled={!canRemove} onClick={() => void remove()}
+                data-testid="dedupe-remove">
+                {removing ? 'Removing…' : count > 0 ? `Remove ${plural(count, 'row')}` : 'Remove'}
+              </button>
+            )}
+          </div>
         </div>
       </ModalFooter>
     </Modal>

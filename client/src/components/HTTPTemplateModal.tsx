@@ -80,7 +80,7 @@ export default function HTTPTemplateModal({
   // zClassName z-[20010] stacks this above the HTTP API drawer (z-[20000]) it opens
   // from, so the template browser layers on top and Escape closes it first.
   return (
-    <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full max-h-[85vh]" zClassName="z-[20010]">
+    <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full" zClassName="z-[20010]">
       <div className="flex items-center justify-between p-6 border-b">
         <h2 className="text-title text-gray-900">HTTP API Templates</h2>
         <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-sm">
@@ -109,8 +109,8 @@ export default function HTTPTemplateModal({
         </div>
       </div>
       {/* Browse: the search stays and the list scrolls. Save: the form scrolls over its sticky buttons, so no bottom
-          padding. */}
-      <ModalBody className={`flex flex-col px-6 pt-6 ${activeTab === 'browse' ? 'pb-6' : ''}`}>
+          padding, and scroll-pb keeps a field reached with Tab clear of them. */}
+      <ModalBody className={`flex flex-col px-6 pt-6 ${activeTab === 'browse' ? 'pb-6' : 'scroll-pb-24'}`}>
         {activeTab === 'browse' ? (
           <HTTPTemplateBrowser
             templates={templates}
