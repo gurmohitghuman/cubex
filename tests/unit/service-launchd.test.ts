@@ -103,6 +103,13 @@ try {
     assert.ok(fs.existsSync(path.join(dir, 'Library/LaunchAgents/io.github.gurmohitghuman.cubex.plist')))
   })
 
+  await check('start, loaded: one kickstart, no retry', () => {
+    setup('loaded')
+    const r = run('launchd_start')
+    assert.equal(r.status, 0, r.err + r.out)
+    assert.deepEqual(made(), ['enable', 'print', 'kickstart'])
+  })
+
   await check('start, still listed while macOS removes it: kickstart finds nothing, then a bootstrap starts it', () => {
     setup('exiting')
     const r = run('launchd_start')
@@ -126,7 +133,8 @@ try {
     assert.doesNotMatch(r.out, /after/)
     assert.match(r.err, /Bootstrap failed: 5/)
     assert.match(r.out, /macOS didn't accept the login item/)
-    assert.ok(r.ms >= 9_500 && r.ms < 15_000, `${r.ms} ms`)
+    // Bash's SECONDS ticks on the whole second, so a 10 s deadline ends 9 to 10.5 s after it was set.
+    assert.ok(r.ms >= 8_500 && r.ms < 15_000, `${r.ms} ms`)
   })
 } finally {
   fs.rmSync(dir, { recursive: true, force: true })
