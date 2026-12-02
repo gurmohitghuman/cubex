@@ -120,12 +120,20 @@ launchd_start() {
 </plist>
 EOF
   launchctl enable "$DOMAIN/$LABEL" 2>/dev/null || true
-  if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
-    launchctl kickstart -k "$DOMAIN/$LABEL"
-  else
-    launchctl bootstrap "$DOMAIN" "$PLIST" \
-      || die "macOS didn't accept the login item. To run Cubex without one, add CUBEX_SERVICE=none to $CONFIG."
-  fi
+  # A login item booted out a moment ago can still be listed while macOS removes it: kickstart then finds nothing
+  # ("Could not find service", 113), and a bootstrap meanwhile fails (5: Input/output error). Tried again for 10 s.
+  local end=$((SECONDS + 10)) err
+  while :; do
+    if launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1; then
+      err="$(launchctl kickstart -k "$DOMAIN/$LABEL" 2>&1)" && return 0
+    else
+      err="$(launchctl bootstrap "$DOMAIN" "$PLIST" 2>&1)" && return 0
+    fi
+    if [ "$SECONDS" -ge "$end" ]; then break; fi
+    sleep 0.5
+  done
+  if [ -n "$err" ]; then echo "$err" >&2; fi
+  die "macOS didn't accept the login item. To run Cubex without one, add CUBEX_SERVICE=none to $CONFIG."
 }
 
 systemd_start() {

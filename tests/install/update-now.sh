@@ -140,12 +140,6 @@ installed
 mode="$(sed -n 's/^CUBEX_SERVICE=//p' "$CUBEX_HOME/config.env")"
 [ "$mode" = "${SERVICE:-none}" ] || fail "Installed as '$mode', expected '${SERVICE:-none}'."
 echo "Cubex runs as: $mode"
-if [ "$mode" = launchd ]; then
-  # The installed Cubex stops as v0.8.53 did: launchctl bootout, then back at once while the server still ends. An
-  # update from such a version relies on install.sh's own wait, so that is what this run checks.
-  for f in bin/cubex bin/cubex-service.sh; do git -C "$SRC" show "$OLD_STOP_REF:$f" > "$CUBEX_HOME/app/$f"; done
-  echo "The installed Cubex stops as $OLD_STOP_REF did."
-fi
 
 step "A stand-in for GitHub's releases API that answers $LATEST: a runner's shared address hits its rate limit"
 # The release check asks RELEASE_CHECK_URL (an operator setting in config.env), as the e2e harness points it.
@@ -177,6 +171,14 @@ sed -i.bak -e 's/^CUBEX_REF=.*/CUBEX_REF=stable/' -e "s/^CUBEX_SOURCE=.*/CUBEX_S
 rm -f "$CUBEX_HOME/install.env.bak"
 "$CLI" restart
 installed
+if [ "$mode" = launchd ]; then
+  # The installed Cubex stops as v0.8.53 did: launchctl bootout, then back at once while the server still ends. An
+  # update from such a version relies on install.sh's own wait, so that is what this run checks. Swapped in after
+  # the restart above: that restart is this script's own, and v0.8.53's stop followed by a start can meet a login
+  # item macOS is still removing.
+  for f in bin/cubex bin/cubex-service.sh; do git -C "$SRC" show "$OLD_STOP_REF:$f" > "$CUBEX_HOME/app/$f"; done
+  echo "The installed Cubex stops as $OLD_STOP_REF did."
+fi
 
 step "Choose the password, sign in, and make a sheet that must come through both updates"
 need 200 'POST /api/auth/setup' POST /api/auth/setup "$(password_json "$TEST_PASSWORD")" > /dev/null
