@@ -32,6 +32,7 @@ export interface FiringEstimate {
   sheets: Array<{ sheet_id: string; estimate: ColumnRunEstimate }>
   low_usd: number
   high_usd: number
+  row_most_usd: number
   problems: string[]
 }
 export interface NewRunSchedule {

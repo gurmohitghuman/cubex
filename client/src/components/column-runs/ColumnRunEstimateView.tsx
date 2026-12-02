@@ -1,16 +1,18 @@
 import React from 'react'
 import { RUN_COLUMN_KIND_LABEL, type ColumnEstimate, type ColumnRunEstimate } from '@/utils/api/column-runs'
 import type { PreviewState } from '@/hooks/useTypedReads'
+import { moneyUp } from '@/lib/enrich-format'
 
-const usd = (n: number) => (n < 0.01 && n > 0 ? '<$0.01' : `$${n.toFixed(2)}`)
-const range = (low: number, high: number) => (low === high ? usd(low) : `${usd(low)} to ${usd(high)}`)
+// Rounded up as the server rounds a high end (moneyUp), so the Total typed as Max cost is never under the figure the
+// server checks: $0.0009, never "<$0.01"; $0.015, never $0.01.
+const range = (low: number, high: number) => (low === high ? moneyUp(high) : `${moneyUp(low)} to ${moneyUp(high)}`)
 const rowsOf = (n: number) => `${n.toLocaleString()} row${n === 1 ? '' : 's'}`
 
 function costOf(c: ColumnEstimate): string {
   if (c.rows === 0) return 'Nothing to run'
   if (c.sends_requests) return `${c.rows.toLocaleString()} request${c.rows === 1 ? '' : 's'}`
   if (c.low_usd === null || c.high_usd === null) return 'No price'
-  return c.at_most ? `up to ${usd(c.high_usd)}` : range(c.low_usd, c.high_usd)
+  return c.at_most ? `up to ${moneyUp(c.high_usd)}` : range(c.low_usd, c.high_usd)
 }
 
 // What running the chosen columns could cost, column by column, in the order they run.

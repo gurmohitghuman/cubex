@@ -3,7 +3,9 @@
 // newest run, on other rows, through the same start as the drawer (the plain
 // HTTP rerun refuses enrichment columns). estimateOnly is a pure read for the
 // confirm: how many rows, how many reuse an earlier found answer at $0, what
-// the others could cost and where the run stops.
+// the others could cost and where the run stops. price.ignoreRule (a column
+// run's estimate): counted as if its "Only run if" (and older conditions)
+// passed on every row; read by the estimate only, never by a start.
 import { db } from '../lib/db';
 import { estimateListOf, recallChoices, rerunInput } from '../lib/enrich-run-recall';
 import type { RerunInput } from '../lib/enrich-run-input';
@@ -49,16 +51,17 @@ async function rerunReuse(
 }
 
 export async function rerunEnrichmentColumn(
-  userId: string, sheetId: string, req: RerunInput,
+  userId: string, sheetId: string, req: RerunInput, price: { ignoreRule?: boolean } = {},
 ): Promise<{ ok: { estimate: RerunEstimate } } | EnrichStartOutcome> {
   const run = loadColumnRun(sheetId, userId, req.column);
   if ('fail' in run) return run;
-  const choices = recallChoices(run.config, req.column);
+  const recalled = recallChoices(run.config, req.column);
   if (!req.estimateOnly) {
-    const input = { ...rerunInput(choices, req.rows, req.spendLimitUsd, req.rowGeneration, req.concurrency ?? null),
+    const input = { ...rerunInput(recalled, req.rows, req.spendLimitUsd, req.rowGeneration, req.concurrency ?? null),
       spendCeilingUsd: req.spendCeilingUsd ?? null };
     return startEnrichmentRun(userId, sheetId, req.callAgain ? { ...input, noReuse: true } : input);
   }
+  const choices = price.ignoreRule ? { ...recalled, runIf: null, conditions: [] } : recalled;
 
   const { mode, rowIndexes } = req.rows;
   const rule = storedRule(sheetId, userId, choices.runIf);
