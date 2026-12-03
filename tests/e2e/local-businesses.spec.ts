@@ -71,11 +71,14 @@ test('local_businesses: create, find businesses, find again, run the steps, add 
   await find(est.high_usd)
   expect(await col(businesses, 'Name')).toHaveLength(9)
 
-  // The estimate first; then started with no ceiling, as an agent may: each step's limit is set when it starts, so
-  // Facebook page (priced on the two rows with a link before Contacts) runs on every link Contacts finds.
+  // The estimate first; then started with no ceiling, as an agent may: each step's limit is set when it starts.
+  // Facebook page's rule reads the link Contacts fills, so it's priced at most: its 2 rows with a link before
+  // Contacts runs plus the rows Contacts runs on.
   const steps = { sheet_id: businesses, columns: ['Contacts', 'Facebook page', 'Google reviews'], mode: 'empty' }
   const priced = await call(client, 'run_columns', steps)
-  expect(priced.estimate.columns.find((c: any) => c.column === 'Facebook page').rows).toBe(2)
+  const facebook = priced.estimate.columns.find((c: any) => c.column === 'Facebook page')
+  const contacts = priced.estimate.columns.find((c: any) => c.column === 'Contacts')
+  expect(facebook).toMatchObject({ rows: 2 + contacts.rows, at_most: true })
   const run = (await call(client, 'run_columns', { ...steps, estimate_only: false })).setup_run
   expect((await waitSetup(client, run.id)).status).toBe('done')
   expect(valueOf(await cellOf('Sydney plumbers 1', 'Email'))).toBe('hello@sydneyaustraliaplumbers1.example')
