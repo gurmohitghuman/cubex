@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { authedApi, BASE } from './helpers'
 
 // A tab left open across an update learns of it: every API answer names the app
@@ -7,6 +7,12 @@ import { authedApi, BASE } from './helpers'
 // Reload (never reloading on its own), once. The update is played by rewriting
 // that header on the tab's API answers.
 const NOTICE = 'Cubex was updated. Reload to use the new version.'
+// The lines a button's label takes on screen: the notice's buttons keep their words whole, the text wraps instead.
+const linesOf = (l: Locator) => l.evaluate(el => {
+  const range = document.createRange()
+  range.selectNodeContents(el)
+  return new Set([...range.getClientRects()].map(r => Math.round(r.top))).size
+})
 
 async function serveAnotherBuild(page: Page) {
   await page.route('**/api/**', async route => {
@@ -36,6 +42,12 @@ test('a tab open across an update says so once; Later puts it away; Reload loads
   await page.getByRole('link', { name: 'Enrichment', exact: true }).click()
   await expect(page.getByText(NOTICE)).toBeVisible({ timeout: 10_000 })
   await expect(page.getByText(NOTICE)).toHaveCount(1)
+  for (const width of [1280, 360]) {
+    await page.setViewportSize({ width, height: 800 })
+    expect([await linesOf(page.getByRole('button', { name: 'Reload' })),
+      await linesOf(page.getByRole('button', { name: 'Later' }))], `at ${width}px`).toEqual([1, 1])
+  }
+  await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole('button', { name: 'Later' }).click()
   await expect(page.getByText(NOTICE)).toHaveCount(0)
   // More answers naming the new build: once the tab has handled them all, still no second notice.
