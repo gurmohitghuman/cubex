@@ -9,7 +9,8 @@
 //   asyncOutcome: completed (default), failed or cancelled (billed: settles what it delivered);
 //   asyncEmails: leads with an email the job finds (default 5; it delivers at most total_limit of them);
 //   asyncFileBase: where the file link points (a spec's receiver), default http://files.example.com;
-//   asyncFilePath: the link's path, default /maps/<job id>.csv (a spec's receiver answers one fixed path);
+//   asyncFilePath: the link's path, default /maps/<job id>.csv (a spec's receiver answers one fixed path); {city}
+//     in it is the job's first city, lowercased (a search of every business in a city: one file a city);
 //   asyncSettlePending: how many /calls/<id> reads answer "pending" before the settled charge.
 // The file itself is served by the spec (tests/e2e/helpers-receiver.ts); leads-csv.mjs writes one, with the columns
 // the real file has and made-up businesses.
@@ -47,11 +48,19 @@ export function startJob(body) {
     return { status: 422, refusal: { error: 'catalog_parameter_invalid', message: 'total_limit must be 1 to 100000' } }
   }
   const id = crypto.randomUUID()
-  const job = { id, totalLimit, query: String(body.query ?? ''), polls: 0, status: 'queued',
+  const job = { id, totalLimit, query: String(body.query ?? ''), city: cityOf(body.cities), polls: 0, status: 'queued',
     holdMicro: totalLimit * UNIT_MICRO,
     settledMicro: null, startCall: null, key: null }
   jobs.set(id, job)
   return { status: 202, body: view(job), costMicro: job.holdMicro, job }
+}
+
+// The first city of a search of every business in a city: cities is a list of { city, state } (or its JSON text).
+function cityOf(cities) {
+  try {
+    const list = Array.isArray(cities) ? cities : JSON.parse(String(cities ?? '[]'))
+    return String(list[0]?.city ?? '').toLowerCase()
+  } catch { return '' }
 }
 
 // Called once calls.mjs knows the start's call id and key.
@@ -82,7 +91,7 @@ export function jobResults(query) {
     return { status: 409, refusal: { error: 'not_ready', message: 'the job has not finished' } }
   }
   const base = state.asyncFileBase ?? 'http://files.example.com'
-  const path = state.asyncFilePath ?? `/maps/${job.id}.csv`
+  const path = (state.asyncFilePath ?? `/maps/${job.id}.csv`).replace('{city}', encodeURIComponent(job.city))
   const expires = new Date(Date.now() + 15 * 60_000).toISOString()
   return {
     status: 200, costMicro: 0,

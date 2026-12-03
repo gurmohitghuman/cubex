@@ -1,0 +1,74 @@
+{
+  "endpoint": {
+    "id": "mapsdata.places.categories.validate",
+    "provider": "mapsdata",
+    "provider_display": "MapsData",
+    "name": "Check a word is a scrapable Google Maps category",
+    "summary": "Resolve a business type to the exact Google Maps category spelling, or get close matches",
+    "method": "GET",
+    "path": "/categories/validate",
+    "kind": "utility",
+    "cost": {
+      "type": "free",
+      "value": 0,
+      "currency": "USD",
+      "unit": "call",
+      "source": "docs",
+      "source_url": "https://mapsdata.ai/pricing",
+      "checked": "2026-11-17",
+      "confidence": "documented",
+      "note": "Free.",
+      "usd": 0.0
+    },
+    "async": null,
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "queryParams": {
+        "name": {
+          "type": "string",
+          "required": true,
+          "note": "the business type to check, up to 120 characters",
+          "example": "plumber"
+        },
+        "country": {
+          "type": "string",
+          "required": false,
+          "enum": [
+            "us",
+            "ca",
+            "uk",
+            "au"
+          ],
+          "note": "also reports whether Google rarely uses the category there, with local_alternatives to search instead",
+          "example": "us"
+        }
+      },
+      "note": "Submit `canonical` verbatim as a scrape's query: casing matters. When `valid` is false, `suggestions` holds the close matches."
+    },
+    "capability": "places.categories",
+    "capability_description": "Turn words like 'dog friendly' into the intent categories a place search takes",
+    "platform": "places",
+    "platform_label": "Places (local search)",
+    "observed": {
+      "samples": 897,
+      "decided": 897,
+      "ok_rate": 1.0,
+      "p50_ms": 278,
+      "p95_ms": 419,
+      "last_ok_days": 0,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "valid": true,
+    "canonical": "Plumber",
+    "suggestions": [],
+    "rare_in_country": false,
+    "local_alternatives": []
+  }
+}

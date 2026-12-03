@@ -44,6 +44,7 @@ export const LocalBanner: React.FC<{ v: LocalView; sheetId: string; onChanged: (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <MapPin className="h-4 w-4 text-gray-900" />
           <span className="text-sm font-semibold text-gray-900">Local businesses: {v.business}</span>
+          {v.mode === 'cities' && <span className="text-xs text-gray-500">Every {v.category} in each city</span>}
           {filters.length > 0 && <span className="text-xs text-gray-500">Matches: {filters.join(', ')}</span>}
           <span className="flex flex-wrap items-center gap-1 text-xs">
             {sheets.filter((s): s is [string, string] => !!s[1]).map(([name, id]) => (
@@ -65,8 +66,11 @@ export const LocalBanner: React.FC<{ v: LocalView; sheetId: string; onChanged: (
             ? 'Next: Research runs the steps on the businesses (the Matches view\'s, when it\'s on), its cost shown '
               + 'first. '
             : ''}
-          For more businesses, add an Area row on Searches, then Find businesses again: it fills in the kind of
-          business and the country, and adds only new businesses.
+          {v.mode === 'cities'
+            ? 'For more businesses, add a city row on Searches (its City and State), then Find businesses again: it '
+              + 'searches only the cities not searched yet, and adds only new businesses.'
+            : 'For more businesses, add an Area row on Searches, then Find businesses again: it fills in the kind of '
+              + 'business and the country, and adds only new businesses.'}
         </p>
         {finding && <FindBusinessesDialog v={v} onClose={close} onStarted={onChanged} firstError={finding.error} />}
       </div>

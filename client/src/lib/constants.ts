@@ -252,3 +252,10 @@ export const UPDATE_NOTE_MS = 24 * 60 * 60_000;
 // one Maps search asks for.
 export const LOCAL_MAX_AREAS = 25;
 export const LOCAL_PER_SEARCH = 100;
+// Every business in each city (server lib/local/city.ts): the countries it covers, and the most businesses with an
+// email a city search may buy, as the dialog offers them.
+export const LOCAL_CITY_COUNTRIES = ['US', 'CA', 'GB', 'AU'];
+export const LOCAL_CITY_MOSTS = [100, 500, 1000, 5000];
+// Kinds of business, with commas, one city search takes (server LOCAL_MAX_CATEGORIES).
+export const LOCAL_MAX_CATEGORIES = 3;
+export const LOCAL_CITY_MOST_DEFAULT = 500;

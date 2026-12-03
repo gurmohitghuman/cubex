@@ -194,11 +194,11 @@ await ok('a search still going refuses the next Find businesses', async () => {
   assert.match(again.message, /"Businesses found" is still searching/)
 })
 
-await ok('the options: a search\'s price and each step\'s a business, from the catalog', async () => {
+await ok('the options: a search\'s price, a city search\'s hold a lead and each step\'s', async () => {
   const o = await localOptions()
   assert.ok('ok' in o, JSON.stringify(o))
-  assert.deepEqual(o.ok, { searchUsd: 0.00023, steps: { contacts: 0.00115, facebook: 0.00135, instagram: 0.00084,
-    meta_ads: 0.00165, reviews: 0.00014, maps_rank: 0.0064 } })
+  assert.deepEqual(o.ok, { searchUsd: 0.00023, cityLeadUsd: 0.0019, steps: { contacts: 0.00115, facebook: 0.00135,
+    instagram: 0.00084, meta_ads: 0.00165, reviews: 0.00014, maps_rank: 0.0064 } })
 })
 
 await ok('an agent\'s find: an estimate by default, then it needs its most; any sheet finds the table', async () => {

@@ -7,7 +7,10 @@
 import type { WhereItem } from '../row-filter/where';
 import type { ListSpec, StepTool } from '../social/platforms';
 import type { InputBinding } from '../enrich-run-input';
-import { BUSINESS_COLUMNS as B, REVIEW_COLUMNS as R, SEARCH_COLUMNS, STEP_COLUMNS as S, type LocalStep } from './names';
+import {
+  BUSINESS_COLUMNS as B, REVIEW_COLUMNS as R, SEARCH_COLUMNS, STEP_COLUMNS as S, type LocalMode, type LocalStep,
+} from './names';
+import { CITY_BUSINESS_HEAD } from './city';
 
 const field = (path: string, columnName: string) => ({ path, columnName });
 const out = (path: string, columnName: string) => ({ key: path.slice(2), path, columnName });
@@ -68,6 +71,14 @@ export const STEP_SPECS: Record<Exclude<LocalStep, 'reviews'>, LocalStepSpec> = 
   },
 };
 
+// A step as a table of that mode sets it up: in a city table Contacts fills the socials only, as the city search
+// already looked for an email on the website and Email holds it (a Contacts answer without one would clear it).
+export function stepSpecFor(step: Exclude<LocalStep, 'reviews'>, mode: LocalMode): LocalStepSpec {
+  const spec = STEP_SPECS[step];
+  if (mode !== 'cities' || step !== 'contacts') return spec;
+  return { ...spec, tool: { ...spec.tool, outputs: spec.tool.outputs.filter(o => o.columnName !== S.email) } };
+}
+
 // The newest reviews of each business, as rows of Reviews (sort: newest, a fixed value).
 export const REVIEWS_SPEC: ListSpec & { values: Record<string, string> } = {
   toolId: 'crawl4ai.google.maps.reviews', provider: null, inputs: { place: B.placeId }, values: { sort: 'newest' },
@@ -127,14 +138,18 @@ export function matchesWhere(f: { noWebsite: boolean; minRating: number | null; 
   return where;
 }
 
-// Businesses' columns: the search's, Domain, the copies, then each step picked.
-export function businessColumnsOf(steps: readonly LocalStep[]): string[] {
+// Businesses' columns: the search's, Domain, the copies, then each step picked (a city table: the city search's,
+// lib/local/city.ts).
+export function businessColumnsOf(steps: readonly LocalStep[], mode: LocalMode = 'areas'): string[] {
   const has = (s: LocalStep) => steps.includes(s);
-  const stepCols = (s: Exclude<LocalStep, 'reviews'>) => (has(s)
-    ? [STEP_SPECS[s].column, ...STEP_SPECS[s].tool.outputs.map(o => o.columnName)] : []);
+  const stepCols = (s: Exclude<LocalStep, 'reviews'>) => {
+    const spec = stepSpecFor(s, mode);
+    return has(s) ? [spec.column, ...spec.tool.outputs.map(o => o.columnName)] : [];
+  };
+  const head = mode === 'cities' ? CITY_BUSINESS_HEAD : [B.name, B.category, B.address, B.phone, B.website, B.domain,
+    B.rating, B.reviews, B.maps, B.placeId, B.lat, B.lng, B.search, B.firstSeen];
   return [...new Set([
-    B.name, B.category, B.address, B.phone, B.website, B.domain, B.rating, B.reviews, B.maps, B.placeId, B.lat,
-    B.lng, B.search, B.firstSeen,
+    ...head,
     ...stepCols('contacts'), ...linkFormulasOf(steps).map(f => f.column),
     ...stepCols('facebook'), ...stepCols('instagram'), ...stepCols('meta_ads'),
     ...(has('reviews') ? [S.reviews] : []), ...stepCols('maps_rank'),
