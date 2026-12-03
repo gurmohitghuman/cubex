@@ -1,0 +1,90 @@
+{
+  "endpoint": {
+    "id": "mapsdata.places.categories.search",
+    "provider": "mapsdata",
+    "provider_display": "MapsData",
+    "name": "Search Google Maps business categories",
+    "summary": "Search the Google Maps category list for the exact category names a scrape takes",
+    "method": "GET",
+    "path": "/categories",
+    "kind": "utility",
+    "cost": {
+      "type": "free",
+      "value": 0,
+      "currency": "USD",
+      "unit": "call",
+      "source": "docs",
+      "source_url": "https://mapsdata.ai/pricing",
+      "checked": "2026-11-17",
+      "confidence": "documented",
+      "note": "Free.",
+      "usd": 0.0
+    },
+    "async": null,
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "queryParams": {
+        "q": {
+          "type": "string",
+          "required": false,
+          "note": "substring to match, up to 120 characters",
+          "example": "plumb"
+        },
+        "limit": {
+          "type": "integer",
+          "required": false,
+          "default": 20,
+          "min": 1,
+          "max": 100,
+          "example": 3
+        },
+        "country": {
+          "type": "string",
+          "required": false,
+          "enum": [
+            "us",
+            "ca",
+            "uk",
+            "au"
+          ],
+          "note": "ranks the categories Google uses in this country first and sets rare_in_country on each",
+          "example": "us"
+        }
+      }
+    },
+    "capability": "places.categories",
+    "capability_description": "Turn words like 'dog friendly' into the intent categories a place search takes",
+    "platform": "places",
+    "platform_label": "Places (local search)",
+    "observed": {
+      "samples": 1027,
+      "decided": 1027,
+      "ok_rate": 1.0,
+      "p50_ms": 278,
+      "p95_ms": 409,
+      "last_ok_days": 0,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "data": [
+      {
+        "name": "Plumber",
+        "rare_in_country": false
+      },
+      {
+        "name": "Plumbing",
+        "rare_in_country": false
+      },
+      {
+        "name": "Plumbing supply store",
+        "rare_in_country": false
+      }
+    ]
+  }
+}

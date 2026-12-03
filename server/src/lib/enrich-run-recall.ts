@@ -60,6 +60,8 @@ function recallList(config: EnrichRunConfig): ListInput | null {
   const l = config.enrichment.list;
   if (!l) return null;
   return {
+    // A job that answers later stores its own size (up to 100,000), which its start sets again from its input and
+    // its estimates read; planListRun doesn't check it against the results per row a list tool is given.
     dest: { sheetId: l.destSheetId }, provider: l.provider, maxItems: l.maxItems,
     fields: l.fields?.length ? l.fields.map(f => ({ ...f })) : null,
     copy: l.copy.map(c => ({ from: c.from, to: c.to, ...(c.value !== undefined ? { value: c.value } : {}),

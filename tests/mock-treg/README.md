@@ -91,7 +91,9 @@ replaced: people are fictional (Ada Lovelace, Grace Hopper), domains are `.examp
   reviews, Local Falcon's Maps rank, and treg's routed Maps search and reviews) are from treg's public catalog of
   2026-12-02. local.mjs answers the Maps search with four made-up businesses an area plus one every area shares,
   the company lookup with a made-up email and socials (a domain with "unknown" in it: its 404, relayed, free),
-  and the reviews with three a place.
+  and the reviews with three a place. MapsData's free category check, category search and city search dry run
+  (catalog of 2026-12-03) are answered by maps-free.mjs from short made-up lists of categories and cities, as
+  treg answered them: any capitals, no plurals, an unknown city dropped, 400 missing_location when none is left.
 - `access/`, `account/`: as treg answered.
 - `calls/`: one live answer each (status, `X-Treg-*` headers, body), with a `note` on what it
   shows: a hit, its free replay, a repeat lookup at 10% (treg's archive), a miss, a capped miss,

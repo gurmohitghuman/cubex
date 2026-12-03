@@ -2,16 +2,18 @@
 // it, and the view the app, /api/v1 and MCP show. A table in the trash reads
 // as gone, as every other reader of a table does.
 import { db } from '../lib/db';
-import type { LocalStep } from '../lib/local/names';
+import type { LocalMode, LocalStep } from '../lib/local/names';
 
 export interface LocalRecord {
   id: string; user_id: string; table_id: string; searches_sheet_id: string; businesses_sheet_id: string | null;
   reviews_sheet_id: string | null; business: string; country: string; steps: string; no_website: number;
-  min_rating: number | null; min_reviews: number | null; created_at: string;
+  min_rating: number | null; min_reviews: number | null; created_at: string; mode: LocalMode; category: string | null;
 }
 
+// mode: how it finds businesses (migration 080); category: a city table's Google Maps category.
 export interface LocalView {
-  id: string; table_id: string; business: string; country: string; searches_sheet_id: string;
+  id: string; table_id: string; mode: LocalMode; business: string; category: string | null; country: string;
+  searches_sheet_id: string;
   businesses_sheet_id: string | null; reviews_sheet_id: string | null; steps: LocalStep[];
   filters: { no_website: boolean; min_rating: number | null; min_reviews: number | null };
   created_at: string;
@@ -35,7 +37,7 @@ export const localForSheet = (userId: string, sheetId: string): LocalRecord | un
 
 export function localView(r: LocalRecord): LocalView {
   return {
-    id: r.id, table_id: r.table_id, business: r.business, country: r.country,
+    id: r.id, table_id: r.table_id, mode: r.mode, business: r.business, category: r.category, country: r.country,
     searches_sheet_id: r.searches_sheet_id, businesses_sheet_id: r.businesses_sheet_id,
     reviews_sheet_id: r.reviews_sheet_id, steps: JSON.parse(r.steps),
     filters: { no_website: r.no_website === 1, min_rating: r.min_rating, min_reviews: r.min_reviews },

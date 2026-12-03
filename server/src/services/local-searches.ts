@@ -1,8 +1,10 @@
 // A local business table's Searches rows made ready for its Maps search (Find businesses, any other start of its
 // column: a rerun, a schedule, run_columns, a setup; and its auto-run): every row with an Area searches as the first
 // rows do. An area added as a row gets the table's business as its Search when that is empty, and the table's country
-// when the area lacks one (lib/local/areas.ts readySearch). The two columns are the ones the search reads (its input
-// bindings, which a rename rewrites); one Searches no longer has is left alone. A row is judged on its ready cells, and
+// when the area lacks one (lib/local/areas.ts readySearch). A city table's city search the same way: an empty Search
+// takes its category, a short state is written in full (lib/local/city-ready.ts). The columns are the ones the search
+// reads (its input bindings and cities template, which a rename rewrites); one Searches no longer has is left
+// alone. A row is judged on its ready cells, and
 // they're written into the rows the run takes, one write a row (lib/ready-cells.ts):
 // - a start: as seeding takes each row (services/enrich-seed-run.ts SeedReadier), in the same write as its ⏳, so the
 //   start answers at once, a test run ("Run on 5 rows"), selected rows or a filter's rows write only those, and a
@@ -25,6 +27,9 @@ import { followQueued } from '../lib/autorun-kick';
 import { readyColumns, writeReadyCells, type ReadyFills } from '../lib/ready-cells';
 import { readySearch } from '../lib/local/areas';
 import { SEARCH_SPEC, searchColumnsOf, type SearchColumns } from '../lib/local/spec';
+import { CITY_TOOL, citySearchColumnsOf, type CitySearchColumns } from '../lib/local/city';
+import { readyCity } from '../lib/local/city-ready';
+import type { InputBinding } from '../lib/enrich-run-input';
 import { isEnrichmentConfig } from '../lib/enrich-run-config';
 import { recallChoices } from '../lib/enrich-run-recall';
 import type { EnrichRunInput } from '../lib/enrich-run-input';
@@ -38,13 +43,39 @@ import type { AutorunEntry } from './autorun-entry';
 type Cells = Record<string, string>;
 type Cols = { search: string | null; area: string };
 
-// The table whose Maps search this is: its Searches sheet searching into its Businesses.
+// The table whose search this is: its Searches sheet searching into its Businesses with its mode's tool.
 function tableOfSearch(userId: string, sheetId: string, toolId: string, dest: string | null): LocalRecord | null {
-  if (toolId !== SEARCH_SPEC.toolId || !dest) return null;
+  if ((toolId !== SEARCH_SPEC.toolId && toolId !== CITY_TOOL) || !dest) return null;
   const r = loadLocal(userId, sheetId);
-  return r && r.searches_sheet_id === sheetId && r.businesses_sheet_id === dest ? r : null;
+  if (!r || r.searches_sheet_id !== sheetId || r.businesses_sheet_id !== dest) return null;
+  return (r.mode === 'cities') === (toolId === CITY_TOOL) ? r : null;
 }
 const colsOf = (c: SearchColumns): Cols | null => (c.area ? { search: c.search, area: c.area } : null);
+
+// A city row's cells, by column name; null: none.
+function cityCellsOf(r: LocalRecord, cols: CitySearchColumns, data: Cells): Cells | null {
+  // With no Search column, only the city and state are readied.
+  const cells = readyCity({ search: cols.search ? data[cols.search] : null, city: data[cols.city],
+    state: data[cols.state] }, r);
+  if (!cells) return null;
+  const out: Cells = {
+    ...(cells.search !== undefined && cols.search ? { [cols.search]: cells.search } : {}),
+    ...(cells.city !== undefined ? { [cols.city]: cells.city } : {}),
+    ...(cells.state !== undefined ? { [cols.state]: cells.state } : {}),
+  };
+  return Object.keys(out).length ? out : null;
+}
+
+// The table's row-ready cells for this search's columns, or null when Searches lacks the columns it reads.
+function cellsFor(r: LocalRecord, inputs: Record<string, InputBinding>, columns: string[]):
+  ((data: Cells) => Cells | null) | null {
+  if (r.mode === 'cities') {
+    const c = citySearchColumnsOf(inputs, columns);
+    return c ? data => cityCellsOf(r, c, data) : null;
+  }
+  const cols = colsOf(searchColumnsOf(inputs, columns));
+  return cols ? data => cellsOf(r, cols, data) : null;
+}
 
 // The cells that make a row ready, by column name; null: none. With no Search column, only the country is added.
 function cellsOf(r: LocalRecord, cols: Cols, data: Cells): Cells | null {
@@ -71,9 +102,9 @@ function refusal(sheetId: string, userId: string, fills: ReadyFills): { message:
 export function seedReadierFor(userId: string, sheetId: string, input: EnrichRunInput): SeedReadier | null {
   if (!input.list || input.saveOnly) return null;
   const r = tableOfSearch(userId, sheetId, input.toolId, 'sheetId' in input.list.dest ? input.list.dest.sheetId : null);
-  const cols = r ? colsOf(searchColumnsOf(input.inputs, getSheetColumns(sheetId, userId))) : null;
-  if (!r || !cols) return null;
-  return { cells: data => cellsOf(r, cols, data), refusal: fills => refusal(sheetId, userId, fills)?.message ?? null };
+  const cells = r ? cellsFor(r, input.inputs, getSheetColumns(sheetId, userId)) : null;
+  if (!cells) return null;
+  return { cells, refusal: fills => refusal(sheetId, userId, fills)?.message ?? null };
 }
 
 // Auto-run's readier on a local table's Maps search (services/autorun-loop.ts). lasting(): why its last write was
@@ -82,12 +113,12 @@ export interface LocalPickReadier extends PickReadier { lasting(): string | null
 export function autorunReadier(e: AutorunEntry, config: HTTPAPIConfig): LocalPickReadier | null {
   if (!isEnrichmentConfig(config)) return null;
   const r = tableOfSearch(e.user_id, e.sheet_id, config.enrichment.toolId, config.enrichment.list?.destSheetId ?? null);
-  const cols = r ? colsOf(searchColumnsOf(recallChoices(config, e.status_column).inputs,
-    getSheetColumns(e.sheet_id, e.user_id))) : null;
-  if (!r || !cols) return null;
+  const cells = r ? cellsFor(r, recallChoices(config, e.status_column).inputs, getSheetColumns(e.sheet_id, e.user_id))
+    : null;
+  if (!cells) return null;
   let lasting: string | null = null;
   return {
-    cells: data => cellsOf(r, cols, data),
+    cells,
     write: fills => {
       // The pick awaited between pages: another job (a sort, an import) may hold the sheet now.
       if (sheetBusyWith(e.sheet_id)) return false;

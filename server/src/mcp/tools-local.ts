@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/server';
 import { STEPS } from '../lib/local/names';
-import { LOCAL_MAX_AREAS } from '../lib/constants';
+import { LOCAL_CITY_MAX_MOST, LOCAL_MAX_AREAS } from '../lib/constants';
 import { agentCreateLocal, agentFindBusinesses, agentGetLocal } from '../services/local-agent';
 import { McpAuthCtx, ok, err, missingScope, registerTool, lenientBoolean, lenientInt } from './tool-helpers';
 import { changedOf, madeSheet } from './changed';
@@ -20,20 +20,29 @@ export function registerLocalTool(server: McpServer, ctx: McpAuthCtx): void {
       + 'Businesses with the steps picked set up and not run, a Matches view from the filters. find_businesses (run '
       + 'scope, PAID): every Searches row with an Area searches, adding only new businesses. estimate_only (default '
       + 'true): high_usd; then estimate_only false with max_cost_usd = high_usd. More businesses: more areas (add '
-      + 'Searches rows with Area: an empty Search takes the table\'s business, the country is added). Run the steps '
-      + 'with run_columns on Businesses. get: the table.',
+      + 'Searches rows with Area: an empty Search takes the table\'s business, the country is added). '
+      + 'every_business true: every business of a Google Maps category in each city instead (US, CA, GB, AU; '
+      + 'areas "City, State"), $0.0019 per business with an email, the rest free, up to most_per_city with an '
+      + 'email a city; find_businesses then searches only the cities not searched yet. Run the steps with '
+      + 'run_columns on Businesses. get: the table.',
     inputSchema: z.object({
       action: z.enum(['create', 'find_businesses', 'get']).describe('find_businesses is paid'),
       id: z.string().optional().describe('find_businesses, get: from create, or one of its sheet ids'),
       business: z.string().optional().describe('create: what kind, as typed in Google Maps (plumbers)'),
       areas: z.array(z.string()).max(LOCAL_MAX_AREAS).optional()
-        .describe('create: towns, suburbs or neighbourhoods, one search each'),
+        .describe('create: towns, suburbs or neighbourhoods, one search each; every_business: "City, State"'),
       country: z.string().optional().describe('create: two letters (US, GB, AU)'),
       steps: z.array(z.enum(STEPS)).optional()
         .describe('create (default contacts): contacts (email, Facebook, Instagram, LinkedIn from the business\'s own '
           + 'website; a social page as Website is skipped, free), facebook, instagram, meta_ads (live ads; these '
           + 'three read the page: Website when it is one, else the link contacts finds; with neither, skipped, '
-          + 'free), reviews (newest 10 into Reviews), maps_rank'),
+          + 'free), reviews (newest 10 into Reviews), maps_rank (not with every_business)'),
+      every_business: lenientBoolean().optional()
+        .describe('create: every business in each city (areas "Austin, TX"), not up to 100 an area'),
+      category: z.string().optional()
+        .describe('create, every_business: Google Maps category (Plumber); default: worked out from business'),
+      most_per_city: lenientInt(1, LOCAL_CITY_MAX_MOST, `most_per_city is 1 to ${LOCAL_CITY_MAX_MOST}.`).optional()
+        .describe('create, every_business: most businesses with an email a city buys (default 500)'),
       no_website: lenientBoolean().optional().describe('create: Matches keeps businesses with no website'),
       min_rating: lenientNumber(1, 5, 'min_rating is a number from 1 to 5.').optional().describe('create: Matches'),
       min_reviews: lenientInt(0, 1e9, 'min_reviews must be a whole number.').optional().describe('create: Matches'),

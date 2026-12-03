@@ -51,6 +51,14 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
           + 'high_usd as max_cost_usd.',
       },
       {
+        change: 'added',
+        tools: ['local_businesses'],
+        summary: 'local_businesses create with every_business true finds every business of a Google Maps category '
+          + 'in each city instead (US, CA, GB, AU), paid per business with an email, the rest free.',
+        details: 'Each area is "City, State"; category (else the business words, checked free) and most_per_city '
+          + '(default 500) are optional. Its find_businesses searches only the cities on Searches not searched yet.',
+      },
+      {
         change: 'changed',
         tools: ['social_research'],
         summary: 'A Posts sheet\'s First seen is the day each post is added, whatever starts the search: a rerun, a '

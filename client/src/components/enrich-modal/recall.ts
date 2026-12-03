@@ -6,7 +6,7 @@
 // from an answer ("Add as column") stay, after the tool's own, read by their path.
 import type { EnrichRecalledChoices } from '@/utils/api'
 import type { Condition, EnrichDraft, InputBinding, OutputPick } from './draft'
-import type { ListDraft } from './list-draft'
+import { LIST_MAX_ITEMS, type ListDraft } from './list-draft'
 
 // Outputs Cubex fills itself, matched by key; treg's own fields by path.
 const CUBEX_KEYS = new Set(['email', 'email_status', 'found_by', 'checked_by'])
@@ -53,7 +53,10 @@ function recallList(built: ListDraft | null | undefined, r: EnrichRecalledChoice
   const renamed = plain.filter(c => c.value === undefined && c.to !== c.from)
   return {
     dest: 'sheetId' in l.dest ? { kind: 'sheet', sheetId: l.dest.sheetId } : { kind: 'new', name: l.dest.newSheetName },
-    maxItems: l.maxItems, provider: l.provider, copy: plain.filter(c => c.value === undefined).map(c => c.from),
+    // A job that answers later stores its own size (up to 100,000): the form, which doesn't show it, keeps it
+    // within the results per row it sends.
+    maxItems: Math.min(l.maxItems, LIST_MAX_ITEMS), provider: l.provider,
+    copy: plain.filter(c => c.value === undefined).map(c => c.from),
     fixed: plain.flatMap(c => (c.value !== undefined ? [{ to: c.to, value: c.value }] : [])),
     itemsPath: l.itemsPath ?? null,
     fields: l.fields ? l.fields.map(f => ({

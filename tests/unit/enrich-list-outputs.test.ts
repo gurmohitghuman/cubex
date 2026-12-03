@@ -133,6 +133,19 @@ async function main() {
   } as never, 'Gemini').list
   check('a rerun keeps a named results path, and only a named one',
     recalled({ itemsNamed: true })?.itemsPath === '$.result.sources' && recalled({})?.itemsPath === undefined)
+  const job = (maxItems: number) => recallChoices({
+    requestConfig: { method: 'POST', url: 'x', headers: {}, body: '{}' }, responseMapping: [],
+    enrichment: { v: 1, toolId: 't', kind: 'single', route: { prefer: [], exclude: [], stopAtFirst: false },
+      rows: { mode: 'all', status: null, test: false, where: [] }, async: { start: 't' },
+      list: { ...listCfg, destSheetId: 'd', maxItems } },
+  } as never, 'Maps').list
+  const asyncTool = { ...tool, async: { start: 't' } } as never
+  const limited = { ...asyncTool as object, inputs: [{ name: 'limit', min: 1, max: 50 }] } as never
+  check('a job that answers later reruns whatever its size: recalled as stored, never checked against 1 to 100',
+    job(250)?.maxItems === 250
+    && 'itemsPath' in planListRun(asyncTool, { ...listIn('$.result.sources'), maxItems: 250 }, ['prompt'])
+    && 'fail' in planListRun(tool, { ...listIn('$.result.sources'), maxItems: 250 }, ['prompt'])
+    && 'fail' in planListRun(limited, { ...listIn('$.result.sources'), maxItems: 60 }, ['prompt']))
 
   // --- Writes ----------------------------------------------------------------------
   const uid = uuid(), tableId = uuid(), src = uuid(), dest = uuid()

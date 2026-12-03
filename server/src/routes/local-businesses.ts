@@ -2,7 +2,10 @@
 // businesses (the estimate first). One implementation with /api/v1 and MCP (services/local-agent.ts).
 import express from 'express';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
-import { UUID_PATTERN } from '../lib/constants';
+import { LOCAL_MAX_TEXT_CHARS, UUID_PATTERN } from '../lib/constants';
+import { countryCodeOf } from '../lib/local/countries';
+import { isCityCountry } from '../lib/local/regions';
+import { checkWords } from '../services/local-maps-free';
 import { getSheetForClient, getTableForClient } from '../lib/sheet-crud-helpers';
 import { timeZoneOf } from '../lib/ai-visibility/check';
 import { usdLimitOf } from '../lib/cost-ceiling';
@@ -34,6 +37,24 @@ router.get('/options', async (_req: AuthRequest, res) => {
   } catch (error) {
     console.error('Local businesses options error:', error);
     res.status(502).json({ error: "Can't reach treg's catalog right now. Try again in a moment." });
+  }
+});
+
+// GET /category?words=&country=: the Google Maps category the words are, for a city table (a free check:
+// services/local-maps-free.ts). {category, suggestions, rare, alternatives, not?} (words with commas: each checked),
+// or {checked: false} when it can't be checked now (the table can still be made with the words as the category).
+router.get('/category', async (req: AuthRequest, res) => {
+  try {
+    const words = typeof req.query.words === 'string' ? req.query.words.slice(0, LOCAL_MAX_TEXT_CHARS) : '';
+    const country = typeof req.query.country === 'string' ? countryCodeOf(req.query.country) : '';
+    if (!words.trim() || !isCityCountry(country)) {
+      return res.status(400).json({ error: 'words and a country the city search covers (US, CA, GB, AU) are needed.' });
+    }
+    const out = await checkWords(req.userId!, words, country);
+    res.json(out ? { checked: true, ...out } : { checked: false });
+  } catch (error) {
+    console.error('Local businesses category error:', error);
+    res.json({ checked: false });
   }
 });
 

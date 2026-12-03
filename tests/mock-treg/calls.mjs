@@ -25,6 +25,7 @@ import {
   isTaskStart, isTaskStatus, noteTask, resetAsyncTasks, startTask, taskCallResult, taskStatus,
 } from './async-tasks.mjs'
 import { isLocalTool, localAnswer } from './local.mjs'
+import { isMapsFree, mapsFreeAnswer } from './maps-free.mjs'
 
 const callId = () => crypto.randomBytes(16).toString('hex')
 const keys = new Map()        // Idempotency-Key → { fingerprint, answer }
@@ -70,7 +71,8 @@ function singleTool(toolId, req, body) {
     : isJobCount(toolId) ? jobCountAnswer(toolId, body)
     : isJobSearch(toolId) ? jobSearchAnswer(body)
     : isEmployeeSearch(toolId) ? employeesAnswer(body)
-    : isLocalTool(toolId) ? localAnswer(toolId, body, req.query) : d.example_response ?? { ok: true }
+    : isLocalTool(toolId) ? localAnswer(toolId, body, req.query)
+    : isMapsFree(toolId) ? mapsFreeAnswer(toolId, body, req.query) : d.example_response ?? { ok: true }
   if (answered.refusal) return { status: 422, refusal: answered.refusal.detail }
   // The provider's own error, relayed as it answered (no X-Treg-Error): a lookup's 404 miss, free.
   if (answered.providerStatus) {

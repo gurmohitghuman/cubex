@@ -178,6 +178,19 @@ test('Find local businesses', async ({ page, context }) => {
   await expectFits(page, 'local', dialog, [dialog.getByTestId('local-create'), dialog.getByTestId('local-cost')])
 })
 
+test('Find local businesses: every business in each city', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  const api = await authedApi()
+  const dialog = await openLocal(page, api, context)
+  await dialog.getByRole('radio', { name: /Every business in each city/ }).click()
+  await dialog.getByLabel('What kind of business').fill('coffee')
+  await dialog.getByLabel('Where').fill('Austin, TX\nDallas, TX')
+  await expect(dialog.getByTestId('local-category')).toContainText('Pick one:')
+  await dialog.getByTestId('local-category').getByRole('button', { name: 'Coffee shop' }).click()
+  await expect(dialog.getByTestId('local-cost')).toContainText('Every business in 2 cities')
+  await expectFits(page, 'local-cities', dialog, [dialog.getByTestId('local-create'), dialog.getByTestId('local-cost')])
+})
+
 test('Find businesses confirm', async ({ page, context }) => {
   test.setTimeout(120_000)
   const api = await authedApi()

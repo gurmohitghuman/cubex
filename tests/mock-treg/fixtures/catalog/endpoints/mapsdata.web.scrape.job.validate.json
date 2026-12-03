@@ -1,0 +1,138 @@
+{
+  "endpoint": {
+    "id": "mapsdata.web.scrape.job.validate",
+    "provider": "mapsdata",
+    "provider_display": "MapsData",
+    "name": "Dry-run a Google Maps lead scrape",
+    "summary": "Check a Google Maps lead scrape would be accepted and see the categories, regions and lead count it would run with, without starting it",
+    "method": "POST",
+    "path": "/jobs",
+    "kind": "utility",
+    "cost": {
+      "type": "free",
+      "value": 0,
+      "currency": "USD",
+      "unit": "call",
+      "source": "docs",
+      "source_url": "https://mapsdata.ai/pricing",
+      "checked": "2026-11-17",
+      "confidence": "documented",
+      "note": "Free; a dry run creates no job and spends no credits.",
+      "usd": 0.0
+    },
+    "async": null,
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "bodyType": "json",
+      "body": {
+        "dry_run": {
+          "type": "boolean",
+          "required": true,
+          "enum": [
+            true
+          ],
+          "note": "pinned true: the request runs every submission check, quota included, and creates nothing",
+          "example": true
+        },
+        "query": {
+          "type": "string",
+          "required": true,
+          "note": "one to three comma-separated Google Maps categories, spelled as mapsdata.places.categories.validate returns them",
+          "example": "Plumber"
+        },
+        "country": {
+          "type": "string",
+          "required": false,
+          "default": "us",
+          "enum": [
+            "us",
+            "ca",
+            "uk",
+            "au"
+          ],
+          "example": "us"
+        },
+        "states": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "required": false,
+          "maxItems": 200,
+          "note": "full region names from mapsdata.places.areas; leave out when passing cities"
+        },
+        "cities": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          },
+          "required": false,
+          "maxItems": 50,
+          "note": "objects of {city, state}, the state spelled in full",
+          "example": [
+            {
+              "city": "Austin",
+              "state": "Texas"
+            }
+          ]
+        },
+        "total_limit": {
+          "type": "integer",
+          "required": true,
+          "min": 1,
+          "note": "leads to scrape, counted in the unit limit_basis sets",
+          "example": 25
+        },
+        "limit_basis": {
+          "type": "string",
+          "required": false,
+          "enum": [
+            "emails",
+            "rows"
+          ]
+        },
+        "max_emails_per_company": {
+          "type": "integer",
+          "required": false,
+          "min": 1
+        },
+        "include_variants": {
+          "type": "boolean",
+          "required": false,
+          "default": true
+        }
+      },
+      "note": "Answers 200 with the resolved query_terms, regions and total_limit; clamped_to_allowance is true when the scrape would be cut to the credits left. A submission the real call would refuse is refused here with the same 4xx error code."
+    },
+    "capability": "web.scrape.job.validate",
+    "capability_description": "Check a scraping job would be accepted, and what it would cover, before paying for it",
+    "platform": "web",
+    "platform_label": "Open web & SEO data",
+    "observed": null
+  },
+  "siblings": [],
+  "example_response": {
+    "would_create": true,
+    "query_terms": [
+      "Plumber"
+    ],
+    "states": [
+      "Texas"
+    ],
+    "cities": [
+      {
+        "city": "Austin",
+        "state": "Texas"
+      }
+    ],
+    "country": "us",
+    "total_limit": 25,
+    "requested_total_limit": 25,
+    "limit_basis": "emails",
+    "clamped_to_allowance": false,
+    "warnings": []
+  }
+}

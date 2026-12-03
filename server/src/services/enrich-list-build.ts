@@ -50,7 +50,10 @@ export function planListRun(tool: EnrichTool, list: ListInput, given: string[]):
   const lim = tool.inputs.find(i => i.name === 'limit');
   const lo = Math.max(1, Math.ceil(lim?.min ?? 1));
   const hi = Math.min(ENRICH_LIST_MAX_ITEMS, Math.floor(lim?.max ?? ENRICH_LIST_MAX_ITEMS));
-  if (list.maxItems < lo || list.maxItems > hi) return bad(`Results per row must be ${lo} to ${hi}.`);
+  // A job that answers later adds every result it returns: its size is its own input's, set again at the start
+  // (and stored, up to 100,000, which a rerun sends back), unless it takes treg's limit.
+  const sized = !tool.async || lim !== undefined;
+  if (sized && (list.maxItems < lo || list.maxItems > hi)) return bad(`Results per row must be ${lo} to ${hi}.`);
   const limitInput = lim ? 'limit' : null;
   if (tool.kind !== 'waterfall') {
     return { route: routeFor(tool, [], [], false), itemsPath, provider: null, limitInput };
