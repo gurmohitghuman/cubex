@@ -87,6 +87,11 @@ replaced: people are fictional (Ada Lovelace, Grace Hopper), domains are `.examp
   from the same catalog, slimmed, with made-up example answers, and so are the two `apollo.people.phone.validate*`
   tools: their async block's `pending_response` (the status tool answers 404 with error_code result_pending while
   the check runs) is what the unit tests read; the mock lists them but doesn't run them.
+  The local business tools (Crawl4AI's Maps search, company lookup, Facebook, Instagram, Meta ads and Maps
+  reviews, Local Falcon's Maps rank, and treg's routed Maps search and reviews) are from treg's public catalog of
+  2026-12-02. local.mjs answers the Maps search with four made-up businesses an area plus one every area shares,
+  the company lookup with a made-up email and socials (a domain with "unknown" in it: its 404, relayed, free),
+  and the reviews with three a place.
 - `access/`, `account/`: as treg answered.
 - `calls/`: one live answer each (status, `X-Treg-*` headers, body), with a `note` on what it
   shows: a hit, its free replay, a repeat lookup at 10% (treg's archive), a miss, a capped miss,

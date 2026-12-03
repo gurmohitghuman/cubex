@@ -20,7 +20,7 @@ import { verifiedEmailRow } from './enrich-verified-email';
 import { recoverPaidAnswer } from './enrich-recover';
 import { recordCall } from './enrich-ledger';
 import { findReusable, reuseSince } from './enrich-reuse';
-import { openRolesCopies } from '../lib/hiring/open-roles-input';
+import { listCopiesNow } from '../lib/list-day-copy';
 import { writeEnrichmentResult } from './enrich-row-write';
 import { answered, type RowResult } from './enrich-row-result';
 import { asyncRow, type AsyncRowOut } from './enrich-async-step';
@@ -98,6 +98,7 @@ async function singleStep(
   const r: StepResult = await runStep(ctx, {
     toolId: e.toolId, attempt: 't1', rowIndex: row.rowIndex, rowId: row.rowId, parts,
     request: { ...parts, routed, maxCostUsd: e.maxCostPerRowUsd, stopAtFirst: route.stopAtFirst, fresh: e.fresh },
+    missStatuses: e.toolSnapshot.missStatuses,
   });
   if (r.kind === 'answer') {
     if (r.oversize) {
@@ -142,7 +143,9 @@ export async function processEnrichmentRow(
   }
   if (!result) return false;
   // A found answer this row's own calls bought may be reused by later runs.
-  const how = { list: !!e.list, routed: e.kind === 'waterfall' || !!e.email, mapped: config.responseMapping.length > 0 };
+  const how = {
+    list: !!e.list, routed: e.kind === 'waterfall' || !!e.email, mapped: config.responseMapping.length > 0,
+  };
   const reuseKey = 'built' in req && !e.async && !result.reused && !result.copied && reusableAnswer(result, how)
     ? reuseKeyOf(config, req.built) : null;
   const request = 'built' in req
@@ -160,9 +163,10 @@ export async function processEnrichmentRow(
     } : {}),
     ...(jobId ? { costNow: () => jobRowCost(run.user_id, jobId, run.id) } : {}),
     ...(list && result.items && (result.items.length || result.answered)
-      // A run saved on v0.8.48 (resumed since) copies as an Open roles run does now (lib/hiring/open-roles-input.ts).
+      // An Open roles or Social research run saved before (resumed since) copies as one does now
+      // (lib/list-day-copy.ts).
       ? { list: { items: result.items, rowId: row.rowId,
-        copy: copyValues({ ...list, copy: openRolesCopies(e.toolId, list.keep, list.copy) }, row.data) } }
+        copy: copyValues({ ...list, copy: listCopiesNow(e.toolId, list.keep, list.copy) }, row.data) } }
       : {}),
   });
 }

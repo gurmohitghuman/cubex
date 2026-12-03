@@ -42,6 +42,49 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.55',
     changes: [
       {
+        change: 'added',
+        tools: ['local_businesses'],
+        summary: 'local_businesses makes a table of the businesses Google Maps finds in one or more areas (up to 100 '
+          + 'each), with research steps set up and not run; find_businesses searches (paid).',
+        details: 'Steps: contacts, Facebook, Instagram, live Meta ads, Google reviews, Maps rank; run them with '
+          + 'run_columns on Businesses. find_businesses is an estimate unless estimate_only is false, then needs its '
+          + 'high_usd as max_cost_usd.',
+      },
+      {
+        change: 'changed',
+        tools: ['social_research'],
+        summary: 'A Posts sheet\'s First seen is the day each post is added, whatever starts the search: a rerun, a '
+          + 'schedule or auto-run of a search column writes it too, no longer an empty or older day.',
+      },
+      {
+        change: 'server',
+        summary: 'A tool whose treg catalog entry says its 404 means "no such record" (such as '
+          + 'crawl4ai.companies.enrich) reads "⏭️ Not found" on a 404, free, no longer "❌ The provider '
+          + 'answered 404".',
+        details: 'From the next run of any column using such a tool, reruns, auto-run and schedules included; a run '
+          + 'resumed after the update keeps ❌. Any other 404 still reads ❌, and treg\'s own 404s still fail the run.',
+      },
+      {
+        change: 'server',
+        summary: 'Estimate high ends now round up, never to the nearest, so max_cost_usd = high_usd + row_most_usd '
+          + 'always covers the run (for run_ai_column, estimated_cost_usd.high + row_most_usd).',
+        details: 'A max_cost_usd set to exactly an older high end, a run schedule\'s too, may now be refused: a high '
+          + 'end can rise by up to $0.0001 (an AI run\'s by its last digit), so raise it that much.',
+      },
+      {
+        change: 'server',
+        summary: 'run_columns prices a column whose "Only run if" reads what another chosen column changes at most '
+          + '(at_most: true): as if the rule passed on each row its mode picks, up to its own rows plus the earlier '
+          + 'columns\' rows.',
+        details: 'Before, it counted only the rows the rule passed on then, so a ceiling at high_usd paused it early. '
+          + 'apply_setup counts every row such a step carrying a column on hasn\'t done, as it did for new steps.',
+      },
+      {
+        change: 'server',
+        summary: 'A table\'s run schedule whose max_cost_usd equals its sheets\' high_usd plus row_most_usd now covers '
+          + 'every sheet: the last sheet was refused by a millionth of a dollar for each sheet before it.',
+      },
+      {
         change: 'changed',
         tools: ['find_enrichments', 'run_enrichment', 'get_run'],
         summary: 'Tools that start a job and answer later (such as mapsdata.web.scrape.job.start) now run in '

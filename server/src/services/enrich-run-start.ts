@@ -24,6 +24,7 @@ import { activeRunOn, prepareEnrichmentStart, seedPlanFor, type PreparedStart } 
 import { saveHttpSetup } from './column-setup-save';
 import { logRunStarted } from '../lib/change-log';
 import { actorTokenId } from '../lib/actor';
+import { seedReadierFor } from './local-searches';
 
 // destSheetId: where a list job's rows go (a new sheet is made by the start).
 // rowsInScope: the most rows the run can take (seeding skips rows missing an input).
@@ -107,12 +108,15 @@ export async function startEnrichmentRun(
           + 'columns. Delete unused columns first.',
       };
     }
+    // A local business table's Maps search: a row added by hand gets its business and country as seeding takes it,
+    // however it starts (services/local-searches.ts). Read here, inside the busy window: its columns hold still.
+    const ready = seedReadierFor(userId, sheetId, input);
     seedEnrichmentThenEnqueue({
       runId, sheetId, userId, columns: runColumns,
       plan: seedPlanFor(input, prepared.ok),
       rowFilter: rowFilterSql(sheetId, userId, input.rows.mode),
       targets: input.rows.mode === 'selected' ? input.rows.rowIndexes : null,
-      lastRow: span.lastRow, test: input.rows.test,
+      lastRow: span.lastRow, test: input.rows.test, ...(ready ? { ready } : {}),
     });
     logRunStarted(sheetId, userId, {
       kind: 'enrichment', column: statusColumn, runId, rows: upperBound, again: input.continueColumn,

@@ -1,0 +1,152 @@
+{
+ "endpoint": {
+  "id": "localfalcon.google.maps.rank",
+  "provider": "localfalcon",
+  "provider_display": "Local Falcon",
+  "name": "Google Maps rank of a business at a point",
+  "summary": "Get a business's Google Maps rank for a keyword at one coordinate, with the top 20 results seen there.",
+  "method": "GET",
+  "path": "/v1/result/",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "search",
+  "call_template": "treg call localfalcon.google.maps.rank --query lat=40.722233 --query lng=-73.987429 --query keyword=deli --query place_id=ChIJCar0f49ZwokR6ozLV-dHNTE",
+  "cost": {
+   "type": "per_call",
+   "value": 6.4,
+   "currency": "USD",
+   "per": 1000,
+   "unit": "call",
+   "source": "docs",
+   "source_url": "https://www.localfalcon.com/pricing/",
+   "checked": "2026-11-16",
+   "confidence": "documented",
+   "note": "treg's price per call, one data point. Local Falcon exposes no per-call meter.",
+   "usd": 0.0064
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-11-16",
+  "added": "2026-11-16",
+  "docs_url": "https://docs.localfalcon.com/",
+  "has_example": true,
+  "input": {
+   "queryParams": {
+    "lat": {
+     "type": "number",
+     "required": true,
+     "example": 40.722233,
+     "note": "Not validated upstream: a malformed value answers with another city's results and is billed."
+    },
+    "lng": {
+     "type": "number",
+     "required": true,
+     "example": -73.987429
+    },
+    "keyword": {
+     "type": "string",
+     "required": true,
+     "example": "deli"
+    },
+    "place_id": {
+     "type": "string",
+     "required": false,
+     "example": "ChIJCar0f49ZwokR6ozLV-dHNTE",
+     "note": "Google place_id of the business to rank. Without it, data.found and data.rank are false."
+    },
+    "zoom": {
+     "type": "integer",
+     "required": false,
+     "min": 0,
+     "max": 18,
+     "default": 13,
+     "note": "Google Maps zoom level of the simulated search."
+    }
+   },
+   "note": "Result items name the place id map_id_encoded. data.raw repeats the 20 results."
+  },
+  "strict_query": true,
+  "test_request": {
+   "queryParams": {
+    "lat": 40.722233,
+    "lng": -73.987429,
+    "keyword": "deli",
+    "place_id": "ChIJCar0f49ZwokR6ozLV-dHNTE"
+   }
+  },
+  "capability": "google.maps.rank",
+  "capability_description": "Get a business's Google Maps rank for a keyword at one coordinate",
+  "platform": "google",
+  "platform_label": "Google Keyword Data",
+  "observed": {
+   "samples": 5363,
+   "decided": 5363,
+   "ok_rate": 1.0,
+   "p50_ms": 5202,
+   "p95_ms": 6850,
+   "last_ok_days": 0,
+   "hit_rate": null,
+   "hit_samples": 0
+  }
+ },
+ "provider": {
+  "service": "localfalcon",
+  "display_name": "Local Falcon",
+  "limits": "On-Demand API: $199/month subscription plus $0.0032 per request. Rate limit undocumented (429 'Rate limit exceeded'); 50 concurrent grid calls passed. No key-readable usage or balance endpoint.",
+  "pricing_url": "https://www.localfalcon.com/pricing/",
+  "docs": "https://docs.localfalcon.com/",
+  "cache": {
+   "mode": "forbidden",
+   "license_quote": "Resell, sublicense, or redistribute access to the Service without authorization.",
+   "source_url": "https://www.localfalcon.com/terms-of-use/",
+   "checked": "2026-11-16"
+  }
+ },
+ "siblings": [],
+ "call_template": "treg call localfalcon.google.maps.rank --query lat=40.722233 --query lng=-73.987429 --query keyword=deli --query place_id=ChIJCar0f49ZwokR6ozLV-dHNTE",
+ "example_response": {
+  "code": 200,
+  "code_desc": false,
+  "success": true,
+  "message": false,
+  "parameters": {
+   "lat": "-33.86",
+   "lng": "151.2",
+   "keyword": "plumbers",
+   "place_id": "ChIJmockplace000001"
+  },
+  "data": {
+   "found": 1,
+   "rank": 3,
+   "count": 20,
+   "results": [
+    {
+     "rank": 1,
+     "map_id_encoded": "ChIJmockplace000009",
+     "title": "Another Plumber Example",
+     "address": "9 Side St, Sampletown",
+     "latitude": -33.861,
+     "longitude": 151.201,
+     "rating": 4.9,
+     "reviews_cnt": 300,
+     "phone": null,
+     "link": null,
+     "claimed": true,
+     "category": [
+      {
+       "id": "plumber",
+       "title": "Plumber"
+      }
+     ]
+    }
+   ],
+   "ttr": 2
+  }
+ }
+}

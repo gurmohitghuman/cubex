@@ -29,9 +29,12 @@ export interface ListInput {
   // (null: where the catalog says).
   itemsPath?: string | null;
 }
-// clean and day: Cubex's own copies (lib/enrich-list.ts ListCopy), taken back as they were when the app sends a
-// column's setup again (an edit in the drawer keeps them).
-export interface ListCopyInput { from: string; to: string; value?: string; clean?: 'domain'; day?: string | null }
+// clean, day and stamp: Cubex's own copies (lib/enrich-list.ts ListCopy), taken back as they were when the app sends
+// a column's setup again (an edit in the drawer keeps them).
+export interface ListCopyInput {
+  from: string; to: string; value?: string; clean?: 'domain'; day?: string | null; stamp?: true;
+}
+const stampOf = (c: Record<string, unknown>) => (c.stamp === true ? { stamp: true as const } : {});
 
 const PROVIDER_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 const MAX_NAME = 200;
@@ -77,7 +80,7 @@ function parseCopy(v: unknown): ListInput['copy'] | string {
       const to = name(c.to);
       const day = c.day === null ? null : timeZoneOf(c.day);
       if (!to || (c.day !== null && !day)) return 'A copied day needs a column name (to) and an IANA time zone.';
-      out.push({ from: '', to, day });
+      out.push({ from: '', to, day, ...stampOf(c) });
       continue;
     }
     if (isObj(c) && c.value !== undefined && c.value !== null) {
@@ -87,7 +90,7 @@ function parseCopy(v: unknown): ListInput['copy'] | string {
         return `A fixed value needs a column name (to) and plain text of at most ${ENRICH_LIST_MAX_COPY_VALUE} `
           + 'characters (not starting with ⏳, ❌, ⏭️ or ➕).';
       }
-      out.push({ from: '', to, value });
+      out.push({ from: '', to, value, ...stampOf(c) });
       continue;
     }
     const from = isObj(c) ? name(c.from) : null;

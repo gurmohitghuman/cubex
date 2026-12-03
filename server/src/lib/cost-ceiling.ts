@@ -10,6 +10,15 @@
 // step), or the run would stop before its last rows even at the estimate.
 import { RUN_SPEND_LIMIT_MAX_USD } from './constants';
 
+// A column run's, a setup's and a schedule's estimates carry four decimals (an AI run's own estimate keeps two
+// significant figures, rounded the same way: lib/ai-cost.ts). A high end is the most a run may spend and becomes
+// the spend limits of the steps that make it up, so it rounds up: to the nearest, six calls at $0.00014 ($0.00084)
+// showed $0.0008, and that step stopped one row short of its estimate (a paid check, 2026-12-02). A low end may
+// round to the nearest. One row's most rounds up to the micro-dollar (the room a spend limit keeps).
+export const roundUsd = (usd: number): number => Math.round(usd * 1e4) / 1e4;
+export const roundUsdUp = (usd: number): number => (Math.ceil(usd * 1e4 - 1e-6) || 0) / 1e4; // || 0: never -0
+export const microUsdUp = (usd: number): number => (Math.ceil(usd * 1e6 - 1e-6) || 0) / 1e6;
+
 // Dollars for people: cents from a cent up, two significant figures below
 // ($0.00042), never a real amount rounded away to $0.00.
 export const money = (usd: number): string =>

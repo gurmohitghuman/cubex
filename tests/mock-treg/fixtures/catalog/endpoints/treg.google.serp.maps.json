@@ -1,0 +1,720 @@
+{
+ "endpoint": {
+  "id": "treg.google.serp.maps",
+  "provider": "treg",
+  "provider_display": "treg",
+  "name": "google.serp.maps \u2014 routed: best of 5 providers, own keys first",
+  "summary": "Google Maps places for a keyword \u2014 provider-native place rows in `places`",
+  "method": "POST",
+  "path": "/google.serp.maps",
+  "scope": "",
+  "tier": "core",
+  "kind": "routed",
+  "domain": "serp",
+  "call_template": "treg call treg.google.serp.maps --method POST --data '{\"q\":\"\u2026\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 0.00023,
+   "currency": "USD",
+   "per": 1,
+   "unit": "call",
+   "source": "inferred",
+   "confidence": "documented",
+   "checked": null,
+   "varies": true,
+   "note": "Not free: $0.00023\u2013$0.015 per hit across 5 providers, 0% markup. A call also pays each provider tried before the hit that bills a miss (3 of 5 do), up to X-Treg-Route-Max-Cost (default $1); X-Treg-Route-Waterfall: 0 pays for one provider only",
+   "usd": 0.00023
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": {
+   "status": 200,
+   "means": "output.places == []"
+  },
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": null,
+  "added": null,
+  "docs_url": "",
+  "has_example": false,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "q": {
+     "type": "string",
+     "required": false,
+     "note": "identity"
+    },
+    "country": {
+     "type": "string",
+     "required": false,
+     "note": "filter; default 'us'; ISO country code; mapped to each provider's location code / gl"
+    },
+    "language": {
+     "type": "string",
+     "required": false,
+     "note": "filter; default 'en'"
+    }
+   },
+   "note": "Send what you know; treg sends each provider only the fields it accepts ({q}). On a miss it tries the next provider, cheapest first. Options are X-Treg-Route-* headers, never body fields. The answer is {output, raw, _treg}; X-Treg-Served-By names the provider."
+  },
+  "test_request": {
+   "body": {
+    "q": "\u2026"
+   }
+  },
+  "routed_children": [
+   "anyapi.google.serp.maps.place",
+   "apify.google.serp.maps",
+   "crawl4ai.google.serp.maps",
+   "dataforseo.x.serp-google-maps-live-advanced",
+   "serpapi.x.google-maps"
+  ],
+  "capability": "google.serp.maps",
+  "capability_description": "Get Google Maps results for a keyword and location",
+  "platform": "google",
+  "platform_label": "Google Keyword Data",
+  "observed": {
+   "samples": 4041807,
+   "decided": 4030979,
+   "ok_rate": 0.9962,
+   "p50_ms": null,
+   "p95_ms": null,
+   "last_ok_days": 0,
+   "hit_rate": null,
+   "hit_samples": 0
+  }
+ },
+ "provider": {
+  "service": "treg",
+  "display_name": "treg"
+ },
+ "siblings": [
+  {
+   "id": "serpapi.x.google-maps",
+   "provider": "serpapi",
+   "provider_display": "SerpApi",
+   "name": "Google Maps place results for a query \u2014 rating, address",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "engine",
+    "type",
+    "q",
+    "ll",
+    "start",
+    "place_id"
+   ],
+   "observed": {
+    "samples": 60558,
+    "decided": 45041,
+    "ok_rate": 0.9999,
+    "p50_ms": 953,
+    "p95_ms": 2838,
+    "last_ok_days": 0,
+    "hit_rate": 0.9998,
+    "hit_samples": 41679
+   }
+  },
+  {
+   "id": "serper.google.serp.maps",
+   "provider": "serper",
+   "provider_display": "Serper",
+   "name": "Search Google Maps",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 3,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "reported_charge": {
+     "path": "credits",
+     "unit": "credit"
+    },
+    "usd": 0.003
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-24",
+   "params": [
+    "q",
+    "ll",
+    "placeId",
+    "cid",
+    "hl",
+    "page"
+   ],
+   "observed": {
+    "samples": 208110,
+    "decided": 206845,
+    "ok_rate": 0.9999,
+    "p50_ms": 1029,
+    "p95_ms": 2071,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "crawl4ai.google.serp.maps",
+   "provider": "crawl4ai",
+   "provider_display": "Crawl4AI",
+   "name": "Google Maps local business search by keyword, category\u2026",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.23,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.00023
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-10-11",
+   "params": [
+    "limit",
+    "location",
+    "query"
+   ],
+   "observed": {
+    "samples": 11294975,
+    "decided": 11291426,
+    "ok_rate": 0.9844,
+    "p50_ms": 1851,
+    "p95_ms": 13721,
+    "last_ok_days": 0,
+    "hit_rate": 0.9333,
+    "hit_samples": 11113617
+   }
+  },
+  {
+   "id": "localfalcon.google.serp.maps",
+   "provider": "localfalcon",
+   "provider_display": "Local Falcon",
+   "name": "Search Google Maps at a point (Local Falcon)",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 6.4,
+    "currency": "USD",
+    "per": 1000,
+    "unit": "call",
+    "usd": 0.0064
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-11-16",
+   "params": [
+    "lat",
+    "lng",
+    "keyword",
+    "zoom"
+   ],
+   "observed": {
+    "samples": 1335,
+    "decided": 1335,
+    "ok_rate": 1.0,
+    "p50_ms": 2636,
+    "p95_ms": 5409,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "anyapi.google.serp.maps.place",
+   "provider": "anyapi",
+   "provider_display": "AnyAPI",
+   "name": "Google Maps Place Lookup",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.00175,
+    "currency": "USD",
+    "unit": "call",
+    "reported_charge": {
+     "path": "costUsd",
+     "unit": "usd"
+    },
+    "usd": 0.00175
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-19",
+   "params": [
+    "fields",
+    "max_items",
+    "summary",
+    "jq",
+    "categoryFilterWords",
+    "language",
+    "location",
+    "placeMinimumStars",
+    "query",
+    "website"
+   ],
+   "observed": {
+    "samples": 269803,
+    "decided": 269649,
+    "ok_rate": 0.9999,
+    "p50_ms": 2673,
+    "p95_ms": 7374,
+    "last_ok_days": 0,
+    "hit_rate": 0.9493,
+    "hit_samples": 268915
+   }
+  },
+  {
+   "id": "localfalcon.google.serp.maps.places",
+   "provider": "localfalcon",
+   "provider_display": "Local Falcon",
+   "name": "Find a business on Google Maps (Local Falcon)",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 6.4,
+    "currency": "USD",
+    "per": 1000,
+    "unit": "call",
+    "usd": 0.0064
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-11-16",
+   "params": [
+    "query",
+    "near"
+   ],
+   "observed": {
+    "samples": 501,
+    "decided": 501,
+    "ok_rate": 1.0,
+    "p50_ms": 2899,
+    "p95_ms": 4765,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "anyapi.google.serp.maps",
+   "provider": "anyapi",
+   "provider_display": "AnyAPI",
+   "name": "Google Maps Search",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.00175,
+    "currency": "USD",
+    "unit": "call",
+    "reported_charge": {
+     "path": "costUsd",
+     "unit": "usd"
+    },
+    "usd": 0.00175
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-19",
+   "params": [
+    "fields",
+    "max_items",
+    "summary",
+    "jq",
+    "categoryFilterWords",
+    "language",
+    "limit",
+    "location",
+    "placeMinimumStars",
+    "query",
+    "website"
+   ],
+   "observed": {
+    "samples": 80878,
+    "decided": 80271,
+    "ok_rate": 0.999,
+    "p50_ms": 2917,
+    "p95_ms": 8262,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "dataforseo.x.serp-google-maps-live-advanced",
+   "provider": "dataforseo",
+   "provider_display": "DataForSEO",
+   "name": "Google Maps results for a keyword and location, live",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.002,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "reported_charge": {
+     "path": "cost",
+     "unit": "usd"
+    },
+    "usd": 0.002
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "keyword",
+    "location_code",
+    "language_code",
+    "depth",
+    "device",
+    "language_name",
+    "os",
+    "tag",
+    "max_crawl_pages",
+    "url",
+    "location_coordinate",
+    "se_domain",
+    "search_this_area",
+    "search_places"
+   ],
+   "observed": {
+    "samples": 2025198,
+    "decided": 1967803,
+    "ok_rate": 0.9999,
+    "p50_ms": 3794,
+    "p95_ms": 13546,
+    "last_ok_days": 0,
+    "hit_rate": 1.0,
+    "hit_samples": 1922172
+   }
+  },
+  {
+   "id": "litescrape.google.serp.maps",
+   "provider": "litescrape",
+   "provider_display": "Litescrape",
+   "name": "Search Google Maps",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.00015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-29",
+   "params": [
+    "q",
+    "type",
+    "place_id",
+    "data_cid",
+    "data",
+    "ll",
+    "location",
+    "lat",
+    "lon",
+    "z",
+    "m",
+    "nearby",
+    "hl",
+    "gl",
+    "google_domain",
+    "start",
+    "min_price",
+    "max_price",
+    "min_rating",
+    "open_state",
+    "open_on_day",
+    "open_at_hour",
+    "timeout"
+   ],
+   "observed": {
+    "samples": 1460350,
+    "decided": 1454674,
+    "ok_rate": 0.9227,
+    "p50_ms": 4136,
+    "p95_ms": 11483,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "apify.google.serp.maps",
+   "provider": "apify",
+   "provider_display": "Apify",
+   "name": "Search Google Maps businesses by keyword and location",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_result",
+    "value": 0.006,
+    "call_fee": 5e-05,
+    "currency": "USD",
+    "unit": "result",
+    "settle": {
+     "count": {
+      "path": ""
+     }
+    },
+    "usd": 0.006
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-26",
+   "params": [
+    "maxItems",
+    "maxTotalChargeUsd",
+    "memory",
+    "timeout",
+    "searchStringsArray",
+    "locationQuery",
+    "maxCrawledPlacesPerSearch",
+    "maxCrawledPlaces",
+    "language",
+    "scrapeContacts",
+    "scrapePlaceDetailPage",
+    "maxReviews",
+    "placeMinimumStars",
+    "website",
+    "skipClosedPlaces",
+    "geo_split",
+    "proxyUrls"
+   ],
+   "observed": {
+    "samples": 40864,
+    "decided": 15505,
+    "ok_rate": 0.9995,
+    "p50_ms": 13968,
+    "p95_ms": 43337,
+    "last_ok_days": 0,
+    "hit_rate": 0.9698,
+    "hit_samples": 8238
+   }
+  }
+ ],
+ "routing": {
+  "contract": {
+   "identity": [
+    [
+     "q"
+    ]
+   ],
+   "output": {
+    "places": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "required": true,
+     "note": "the provider's own place rows (title, address, rating, coordinates\u2026) \u2014 shapes differ per provider"
+    },
+    "count": {
+     "type": "integer"
+    }
+   },
+   "miss": "places == []",
+   "derive": {}
+  },
+  "plan": [
+   {
+    "endpoint_id": "crawl4ai.google.serp.maps",
+    "accepts": [
+     [
+      "q"
+     ]
+    ],
+    "usd": 0.00023,
+    "cost": {
+     "type": "per_success",
+     "value": 0.23,
+     "currency": "credit",
+     "usd": 0.00023
+    },
+    "hit_rate": 0.9333,
+    "usd_per_hit": 0.00023,
+    "works": 0.9844
+   },
+   {
+    "endpoint_id": "anyapi.google.serp.maps.place",
+    "accepts": [
+     [
+      "q"
+     ]
+    ],
+    "usd": 0.00175,
+    "cost": {
+     "type": "per_call",
+     "usd": 0.00175
+    },
+    "hit_rate": 0.9493,
+    "usd_per_hit": 0.0018434636047614031,
+    "works": 0.9999
+   },
+   {
+    "endpoint_id": "dataforseo.x.serp-google-maps-live-advanced",
+    "accepts": [
+     [
+      "q"
+     ]
+    ],
+    "usd": 0.002,
+    "cost": {
+     "type": "per_call",
+     "usd": 0.002
+    },
+    "hit_rate": 1.0,
+    "usd_per_hit": 0.002,
+    "works": 0.9999
+   },
+   {
+    "endpoint_id": "apify.google.serp.maps",
+    "accepts": [
+     [
+      "q"
+     ]
+    ],
+    "usd": 0.00605,
+    "cost": {
+     "type": "per_result",
+     "usd": 0.006
+    },
+    "hit_rate": 0.9698,
+    "usd_per_hit": 0.006051557022066406,
+    "works": 0.9995
+   },
+   {
+    "endpoint_id": "serpapi.x.google-maps",
+    "accepts": [
+     [
+      "q"
+     ]
+    ],
+    "usd": 0.015,
+    "cost": {
+     "type": "per_success",
+     "usd": 0.015
+    },
+    "hit_rate": 0.9998,
+    "usd_per_hit": 0.015,
+    "works": 0.9999
+   }
+  ],
+  "also": [
+   {
+    "endpoint_id": "serper.google.serp.maps",
+    "usd": 0.003,
+    "cost": {
+     "type": "per_call",
+     "value": 3,
+     "currency": "credit",
+     "usd": 0.003
+    }
+   },
+   {
+    "endpoint_id": "localfalcon.google.serp.maps",
+    "usd": 0.0064,
+    "cost": {
+     "type": "per_call",
+     "per": 1000,
+     "unit": "call",
+     "usd": 0.0064
+    }
+   },
+   {
+    "endpoint_id": "localfalcon.google.serp.maps.places",
+    "usd": 0.0064,
+    "cost": {
+     "type": "per_call",
+     "per": 1000,
+     "unit": "call",
+     "usd": 0.0064
+    }
+   },
+   {
+    "endpoint_id": "anyapi.google.serp.maps",
+    "usd": 0.00175,
+    "cost": {
+     "type": "per_call",
+     "usd": 0.00175
+    }
+   },
+   {
+    "endpoint_id": "litescrape.google.serp.maps",
+    "usd": 0.00015,
+    "cost": {
+     "type": "per_success",
+     "usd": 0.00015
+    }
+   }
+  ],
+  "max_cost_usd": 1.0,
+  "headers": {
+   "X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+   "X-Treg-Route-Max-Cost": "USD ceiling for the whole call (default 1.00)",
+   "X-Treg-Route-Prefer": "provider[,\u2026], the name before an id's first dot (quickenrich), not an endpoint id",
+   "X-Treg-Route-Exclude": "provider[,\u2026], the name before an id's first dot (quickenrich), not an endpoint id",
+   "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default \u2014 the answer names what was ignored in X-Treg-Ignored-Filters"
+  }
+ },
+ "call_template": "treg call treg.google.serp.maps --method POST --data '{\"q\":\"\u2026\"}'",
+ "example_response": {
+  "output": {
+   "places": [
+    {
+     "title": "Harbour Plumbing Example",
+     "address": "1 Harbour St, Sampletown",
+     "rating": 4.8
+    }
+   ]
+  },
+  "_treg": {
+   "outcome": "hit"
+  }
+ }
+}

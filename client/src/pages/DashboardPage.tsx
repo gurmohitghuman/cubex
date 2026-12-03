@@ -22,6 +22,7 @@ import { useSampleTable } from '@/components/sample/useSampleTable'
 import { AiVisibilityButton } from '@/components/ai-visibility/AiVisibilityDialog'
 import { HiringButton } from '@/components/hiring/HiringDialog'
 import { SocialButton } from '@/components/social/SocialDialog'
+import { LocalButton } from '@/components/local/LocalButton'
 import { plural } from '@/lib/utils'
 import { useTableRowCounts } from '@/hooks/useTableRowCounts'
 import { useTableRuns } from '@/hooks/useTableRuns'
@@ -202,6 +203,7 @@ export const DashboardPage: React.FC = () => {
                 <AiVisibilityButton />
                 <HiringButton />
                 <SocialButton />
+                <LocalButton />
               </div>
               <Link to="/settings/agents" data-testid="connect-agent"
                 className="mt-8 inline-flex items-center gap-2 text-sm text-gray-700 underline hover:text-gray-900">

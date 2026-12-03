@@ -67,6 +67,8 @@ export interface StepCall {
   sameKey?: string;
   // Written with each recorded call, in its ledger transaction (an async start's job record).
   onRecorded?: (ans: TregCallAnswer, key: string, attempt: string, rec: Recorded) => void;
+  // The tool's declared "no such record" statuses (RequestTool.missStatuses), for classifyCall.
+  missStatuses?: readonly number[];
 }
 
 // Whose keys a call uses. An auto-run keys by its entry and the row's id, so a
@@ -181,7 +183,7 @@ async function callOnce(ctx: RunCtx, s: StepCall): Promise<StepResult> {
         retryAfterSec: ans.meta.retryAfterSec, body: ans.body,
       // A failure treg kept for the key would only come back: no retries for it.
       }, { provider: !replayed && providerTries < ENRICH_PROVIDER_RETRIES, rateLimit: !replayed && rate.left > 0 },
-      ctx.providerNames);
+      ctx.providerNames, s.missStatuses);
     if (verdict.kind !== 'retry' || verdict.counts !== 'unreachable') ctx.unreachableStreak = 0;
     // A stop refusal treg kept for this key would come back on every resume,
     // after the user fixed the cause. And an auto-run row whose call failed in

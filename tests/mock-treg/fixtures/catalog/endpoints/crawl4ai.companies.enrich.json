@@ -1,0 +1,265 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.companies.enrich",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "Company enrichment by domain",
+  "summary": "Enrich a company from its domain, name or LinkedIn company page: name, description, industry, employee count (the people on record), LinkedIn company URL, logo, website technology stack, the work e-mails and phones published on its pages, its social links and mail provider. `domain` is the company's website (stripe.com); `linkedin` is its LinkedIn page link or handle (when several domains share the page, the most asked one answers and meta.also_on_this_linkedin_page lists the rest); `name` is the company's name (legal endings such as Inc or GmbH are ignored; answers only when one company clearly has the name, otherwise 404 with up to 5 candidate domains, free). A company not on record answers 404, free. About 0.2 s.",
+  "method": "GET",
+  "path": "/lead/company",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "lead",
+  "call_template": "treg call crawl4ai.companies.enrich --query domain=stripe.com",
+  "cost": {
+   "type": "per_success",
+   "value": 1.15,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/v1/prices",
+   "checked": "2026-11-12",
+   "confidence": "verified",
+   "note": "treg's account price: 1.15 credits per company found; a 404 (Lead has no such company) is free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00115
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": {
+   "status": 404,
+   "means": "Lead has no record of this domain \u2014 a normal outcome, and free"
+  },
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-31",
+  "added": "2026-10-31",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "queryParams": {
+    "domain": {
+     "type": "string",
+     "required": false,
+     "example": "stripe.com",
+     "note": "one of domain, linkedin or name"
+    },
+    "linkedin": {
+     "type": "string",
+     "required": false,
+     "example": "https://www.linkedin.com/company/stripe/",
+     "note": "a LinkedIn company page link or handle"
+    },
+    "name": {
+     "type": "string",
+     "required": false,
+     "example": "Stripe",
+     "note": "the company name; one of domain, linkedin or name"
+    }
+   }
+  },
+  "strict_query": true,
+  "test_request": {
+   "queryParams": {
+    "domain": "stripe.com"
+   }
+  },
+  "capability": "companies.enrich",
+  "capability_description": "Enrich a company from its domain or name",
+  "platform": "companies",
+  "platform_label": "Company data",
+  "observed": {
+   "samples": 2485036,
+   "decided": 1587877,
+   "ok_rate": 0.9993,
+   "p50_ms": 228,
+   "p95_ms": 496,
+   "last_ok_days": 0,
+   "hit_rate": 0.6394,
+   "hit_samples": 2480794
+  }
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.companies.enrich",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "companies.enrich \u2014 routed: best of 33 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.0009,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.0009
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "domain",
+    "website",
+    "name",
+    "linkedin_url",
+    "linkedin_handle",
+    "email"
+   ],
+   "observed": {
+    "samples": 3592440,
+    "decided": 3576862,
+    "ok_rate": 0.7891,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "contactout.companies.enrich",
+   "provider": "contactout",
+   "provider_display": "ContactOut",
+   "name": "Enrich company domains",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_result",
+    "value": 0.02,
+    "currency": "USD",
+    "per": 1,
+    "unit": "result",
+    "contactout": {
+     "job": "domains",
+     "rates_micro": {
+      "work_email": 150000,
+      "personal_email": 250000,
+      "phone": 250000,
+      "search": 20000
+     }
+    },
+    "usd": 0.02
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-09",
+   "params": [
+    "domains"
+   ],
+   "observed": {
+    "samples": 13234,
+    "decided": 13057,
+    "ok_rate": 0.9999,
+    "p50_ms": 134,
+    "p95_ms": 288,
+    "last_ok_days": 0,
+    "hit_rate": 0.0426,
+    "hit_samples": 13054
+   }
+  },
+  {
+   "id": "aviato.companies.enrich",
+   "provider": "aviato",
+   "provider_display": "Aviato",
+   "name": "Enrich a company by website or profile URL",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 15,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "settle": "modifiers",
+    "modifiers": {
+     "preview": {
+      "location": "query",
+      "when": "truthy",
+      "set_credits": 0
+     },
+     "rescrape": {
+      "location": "query",
+      "when": "truthy",
+      "add_credits": 5,
+      "reserve_only": true
+     }
+    },
+    "usd": 0.15
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-08-24",
+   "params": [
+    "id",
+    "linkedinID",
+    "linkedinNumID",
+    "linkedinURL",
+    "website",
+    "preview",
+    "full",
+    "rescrape",
+    "maxDataAgeDays",
+    "require"
+   ],
+   "observed": {
+    "samples": 19671,
+    "decided": 16179,
+    "ok_rate": 0.9998,
+    "p50_ms": 182,
+    "p95_ms": 951,
+    "last_ok_days": 0,
+    "hit_rate": 0.8567,
+    "hit_samples": 18829
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.companies.enrich --query domain=stripe.com",
+ "example_response": {
+  "data": {
+   "description": "Plumbing for homes and shops.",
+   "domain": "harbourplumbing.example",
+   "emails": [
+    "hello@harbourplumbing.example"
+   ],
+   "industry": "Construction",
+   "lang": "en",
+   "linkedin": "harbour-plumbing-example",
+   "logo_url": "https://www.harbourplumbing.example/logo.png",
+   "mail_provider": "google",
+   "name": "Harbour Plumbing Example",
+   "people_count": 12,
+   "phones": [],
+   "socials": {
+    "facebook": "https://www.facebook.com/harbourplumbingexample",
+    "instagram": "https://www.instagram.com/harbourplumbingexample/",
+    "linkedin": "https://www.linkedin.com/company/harbour-plumbing-example/",
+    "x": null,
+    "youtube": null
+   },
+   "tech": [
+    "wordpress"
+   ]
+  },
+  "meta": {
+   "took_ms": 900
+  }
+ }
+}

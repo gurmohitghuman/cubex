@@ -1,0 +1,281 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.meta-ads.library.advertiser",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "Meta Ad Library ads of one advertiser",
+  "summary": "List the ads one Facebook page runs, from the Meta Ad Library, with dates, platforms, text, media, and spend for political ads.",
+  "method": "POST",
+  "path": "/recipes/meta-ads-advertiser",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "library",
+  "call_template": "treg call crawl4ai.meta-ads.library.advertiser --method POST --data '{\"page\":\"15087023444\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 1.65,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/recipes",
+   "checked": "2026-10-31",
+   "confidence": "verified",
+   "note": "treg's account price: 1.65 credits a call whatever pages the run fetched, second-source records included; a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00165
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-11",
+  "added": "2026-10-11",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "active_status": {
+     "type": "string",
+     "required": false,
+     "note": "active or all; empty takes an Ad Library URL's value, else active",
+     "example": "active"
+    },
+    "country": {
+     "type": "string",
+     "required": false,
+     "note": "ALL or two letters; empty takes an Ad Library URL's value, else ALL",
+     "example": "US"
+    },
+    "limit": {
+     "type": "integer",
+     "required": false,
+     "note": "default 20",
+     "example": 20
+    },
+    "page": {
+     "type": "string",
+     "required": true,
+     "note": "the page id, its Ad Library or Facebook URL, a company name (Tolteck) or web domain (tolteck.com); the warnings name the page a name or domain matched, or that none did",
+     "example": "15087023444"
+    }
+   }
+  },
+  "body_allowlist": true,
+  "test_request": {
+   "body": {
+    "page": "15087023444"
+   }
+  },
+  "capability": "meta-ads.library.advertiser",
+  "capability_description": "Ads a specific Page is running now",
+  "platform": "meta-ads",
+  "platform_label": "Meta Ads (Facebook & Instagram)",
+  "observed": {
+   "samples": 1292648,
+   "decided": 1290358,
+   "ok_rate": 0.9568,
+   "p50_ms": 1507,
+   "p95_ms": 39982,
+   "last_ok_days": 0,
+   "hit_rate": 0.1562,
+   "hit_samples": 1234591
+  }
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.meta-ads.library.advertiser",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "meta-ads.library.advertiser \u2014 routed: best of 4 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.0012,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.0012
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "page_id",
+    "company_name",
+    "company_domain",
+    "facebook_url",
+    "cursor"
+   ],
+   "observed": {
+    "samples": 388004,
+    "decided": 379909,
+    "ok_rate": 0.8298,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "meta-ad-library.meta-ads.library.advertiser",
+   "provider": "meta-ad-library",
+   "provider_display": "Meta Ad Library",
+   "name": "Ads a Facebook Page runs, by Page id \u2014 Meta ad library",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "free",
+    "value": 0,
+    "currency": "USD",
+    "unit": "call",
+    "usd": 0.0
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "search_page_ids",
+    "ad_reached_countries",
+    "fields",
+    "ad_active_status",
+    "ad_delivery_date_min",
+    "limit",
+    "after"
+   ],
+   "observed": {
+    "samples": 371,
+    "decided": 364,
+    "ok_rate": 1.0,
+    "p50_ms": 434,
+    "p95_ms": 1549,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "anyapi.facebook.company_ads",
+   "provider": "anyapi",
+   "provider_display": "AnyAPI",
+   "name": "Facebook Company Ads",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.0012,
+    "currency": "USD",
+    "unit": "call",
+    "reported_charge": {
+     "path": "costUsd",
+     "unit": "usd"
+    },
+    "usd": 0.0012
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-19",
+   "params": [
+    "fields",
+    "max_items",
+    "summary",
+    "jq",
+    "companyName",
+    "country",
+    "cursor",
+    "endDate",
+    "language",
+    "mediaType",
+    "pageId",
+    "sortBy",
+    "startDate",
+    "status"
+   ],
+   "observed": {
+    "samples": 369575,
+    "decided": 368526,
+    "ok_rate": 0.9992,
+    "p50_ms": 1815,
+    "p95_ms": 3995,
+    "last_ok_days": 0,
+    "hit_rate": 0.6674,
+    "hit_samples": 368226
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.meta-ads.library.advertiser --method POST --data '{\"page\":\"15087023444\"}'",
+ "example_response": {
+  "meta": {
+   "blocked": [],
+   "elapsed_ms": 0,
+   "from_cache": false,
+   "llm_calls": 0,
+   "pages_fetched": 1,
+   "partial": false,
+   "warnings": []
+  },
+  "recipe": "meta-ads-advertiser",
+  "usage": {
+   "boxes": [
+    "gate"
+   ],
+   "cache": "miss",
+   "engine": "recipe",
+   "lines": [
+    {
+     "about": "the call",
+     "boxes": [
+      "gate"
+     ],
+     "cache": "miss",
+     "call": "recipes",
+     "engine": "gate",
+     "units": 1
+    }
+   ],
+   "units": 1
+  },
+  "version": 1,
+  "rows": [
+   {
+    "ad_archive_id": "100000000000301",
+    "ad_url": "https://www.facebook.com/ads/library/?id=100000000000301",
+    "body": "Blocked drain? We come out the same day.",
+    "cta": "Call now",
+    "cta_type": "CALL_NOW",
+    "end_date": null,
+    "is_active": true,
+    "link_url": "https://www.harbourplumbing.example/",
+    "page_id": "100000000000101",
+    "page_name": "Harbour Plumbing Example",
+    "page_url": "https://www.facebook.com/harbourplumbingexample/",
+    "platforms": [
+     "facebook",
+     "instagram"
+    ],
+    "start_date": "2026-11-20",
+    "title": "Same-day plumbing"
+   }
+  ]
+ }
+}

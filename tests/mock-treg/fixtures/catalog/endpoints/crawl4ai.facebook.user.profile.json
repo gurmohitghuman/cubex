@@ -1,0 +1,245 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.facebook.user.profile",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "One public Facebook profile or page",
+  "summary": "Get one public Facebook profile or page: name, category, intro, followers, contact details, rating and verified badge.",
+  "method": "POST",
+  "path": "/recipes/facebook-profile",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "user",
+  "call_template": "treg call crawl4ai.facebook.user.profile --method POST --data '{\"profile\":\"nasa\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 1.35,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/recipes",
+   "checked": "2026-10-31",
+   "confidence": "verified",
+   "note": "treg's account price: 1.35 credits a call whatever pages the run fetched, second-source records included; a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00135
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-11",
+  "added": "2026-10-11",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "profile": {
+     "type": "string",
+     "required": true,
+     "note": "the name after facebook.com/, a profile.php?id= number, or the URL",
+     "example": "nasa"
+    }
+   }
+  },
+  "body_allowlist": true,
+  "test_request": {
+   "body": {
+    "profile": "nasa"
+   }
+  },
+  "capability": "facebook.user.profile",
+  "capability_description": "Get public profile details",
+  "platform": "facebook",
+  "platform_label": "Facebook",
+  "observed": null
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.facebook.user.profile",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "facebook.user.profile \u2014 routed: best of 3 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.0015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.0015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "url",
+    "profile_id"
+   ],
+   "observed": {
+    "samples": 32763,
+    "decided": 32536,
+    "ok_rate": 0.985,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "scrapecreators.x.v1-facebook-profile",
+   "provider": "scrapecreators",
+   "provider_display": "ScrapeCreators",
+   "name": "Facebook page profile by URL \u2014 contact info, followers",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 1,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "reported_charge": {
+     "path": "credits_charged",
+     "unit": "credit"
+    },
+    "usd": 0.00188
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "url",
+    "get_business_hours",
+    "include_gated_profile",
+    "cache_max_age"
+   ],
+   "observed": {
+    "samples": 258467,
+    "decided": 205304,
+    "ok_rate": 0.9797,
+    "p50_ms": 3088,
+    "p95_ms": 7930,
+    "last_ok_days": 0,
+    "hit_rate": 0.9316,
+    "hit_samples": 200728
+   }
+  },
+  {
+   "id": "brightdata.x.facebook-profiles",
+   "provider": "brightdata",
+   "provider_display": "Bright Data",
+   "name": "Facebook profile or Page by URL",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_result",
+    "value": 0.0015,
+    "currency": "USD",
+    "unit": "record",
+    "reserve": {
+     "entities": {}
+    },
+    "usd": 0.0015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-30",
+   "params": [
+    "dataset_id",
+    "format",
+    "input"
+   ],
+   "observed": {
+    "samples": 27256,
+    "decided": 27247,
+    "ok_rate": 0.999,
+    "p50_ms": 19821,
+    "p95_ms": 60493,
+    "last_ok_days": 0,
+    "hit_rate": 0.1181,
+    "hit_samples": 27217
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.facebook.user.profile --method POST --data '{\"profile\":\"nasa\"}'",
+ "example_response": {
+  "meta": {
+   "blocked": [],
+   "elapsed_ms": 0,
+   "from_cache": false,
+   "llm_calls": 0,
+   "pages_fetched": 1,
+   "partial": false,
+   "warnings": []
+  },
+  "recipe": "facebook-profile",
+  "usage": {
+   "boxes": [
+    "gate"
+   ],
+   "cache": "miss",
+   "engine": "recipe",
+   "lines": [
+    {
+     "about": "the call",
+     "boxes": [
+      "gate"
+     ],
+     "cache": "miss",
+     "call": "recipes",
+     "engine": "gate",
+     "units": 1
+    }
+   ],
+   "units": 1
+  },
+  "version": 1,
+  "rows": [
+   {
+    "address": null,
+    "category": "Plumbing service",
+    "checkins": null,
+    "email": "office@harbourplumbing.example",
+    "followers": 2400,
+    "following": 10,
+    "intro": "Plumbing for homes and shops.",
+    "is_verified": false,
+    "location": null,
+    "name": "Harbour Plumbing Example",
+    "page_id": "100000000000101",
+    "phone": null,
+    "profile_id": "100000000000101",
+    "review_count": null,
+    "talking_about": 12,
+    "type": "page",
+    "url": "https://www.facebook.com/harbourplumbingexample",
+    "username": "harbourplumbingexample",
+    "websites": [
+     "https://www.harbourplumbing.example/"
+    ]
+   }
+  ]
+ }
+}

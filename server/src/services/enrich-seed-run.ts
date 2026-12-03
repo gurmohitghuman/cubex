@@ -5,7 +5,10 @@
 // then is the run queued. total_rows becomes the number seeded. A test run
 // ("Run on 5 rows") takes the first matching rows in row order instead. A full
 // run marks the rows its "Only run if" keeps out "⏭️ Condition not met" in its
-// status column, unless that cell holds an earlier result.
+// status column, unless that cell holds an earlier result. A job with a
+// readier (a local business table's Maps search: services/local-searches.ts)
+// judges each row on its ready cells and writes them into the rows it takes,
+// with their ⏳ (lib/ready-cells.ts); a write refused fails the run.
 import { db } from '../lib/db';
 import { continueInBackground } from '../lib/sheet-busy';
 import { PLACEHOLDER } from '../lib/placeholder-cells';
@@ -15,7 +18,8 @@ import { jsonPath, parseRowData } from '../lib/sql-rows';
 import { oneTransaction, yieldToRequests } from '../lib/slices';
 import { redactSecrets } from '../lib/redact';
 import { clearRunPlaceholders } from '../lib/run-placeholders';
-import { seedVerdict, type SeedPlan } from '../lib/enrich-seed';
+import { readyCells, seedVerdict, type SeedPlan, type SeedReadier } from '../lib/enrich-seed';
+import { writeReadyCells, type ReadyFills } from '../lib/ready-cells';
 import type { EnrichRunConfig } from '../lib/enrich-run-config';
 import type { WaterfallRunConfig } from '../lib/waterfall/config';
 import { enqueueHTTPRun } from '../queue';
@@ -36,6 +40,7 @@ export interface SeedJob {
   targets: number[] | null;          // selected rows
   lastRow: number;                   // rows appended after the start aren't part of the run
   test: number | null;               // take only the first N matching rows
+  ready?: SeedReadier;                // a run whose rows get cells before they're judged (lib/enrich-seed.ts)
 }
 
 const TEST_PAGE = 500;
@@ -56,7 +61,9 @@ async function firstMatching(job: SeedJob, n: number): Promise<{ targets: number
       // Rows past the test rows aren't part of the run: neither run nor skipped.
       if (targets.length >= n) break;
       if (inTargets && !inTargets.has(r.row_index)) continue;
-      const v = seedVerdict(parseRowData(r.data), job.plan, r.stale === 1);
+      const stored = parseRowData(r.data);
+      const cells = readyCells(job.ready, job.plan, stored, r.stale === 1);
+      const v = seedVerdict(cells ? { ...stored, ...cells } : stored, job.plan, r.stale === 1);
       if (v === 'missing') missing++;
       if (v === 'run') targets.push(r.row_index);
     }
@@ -84,20 +91,24 @@ async function seed(job: SeedJob, live: () => boolean): Promise<Seeded | null> {
   if (job.test !== null) ({ targets, missing } = await firstMatching(job, job.test));
   if (targets && targets.length === 0) return { seeded: 0, missing, notMet: 0 };
   const rowIds = await sheetRowIds(job.sheetId, job.userId, targets ? { targets } : { upTo: job.lastRow });
-  let seeded = 0, notMet = 0, stopped = false;
+  let seeded = 0, notMet = 0, stopped = false, refused: string | null = null;
   const run: RunRef = { kind: 'http', id: job.runId };
   const running = job.columns.map((c): [string, string] => [c, PLACEHOLDER]);
   const notMetCell: Array<[string, string]> = [[job.columns[0], CONDITION_NOT_MET]];
   await eachRowIdSlice(rowIds, ids => {
     if (!live()) { stopped = true; return false; }
     const take: number[] = [], keptOut: number[] = [], takeHeard: number[] = [], keptOutHeard: number[] = [];
+    const fills: ReadyFills = new Map();
     const found = read.all(...(stale?.params ?? []), ids, job.sheetId, job.userId, ...job.rowFilter.params) as
       Array<{ id: number; data: string; stale: number }>;
     for (const r of found) {
-      const data = parseRowData(r.data);
+      const stored = parseRowData(r.data);
+      const cells = readyCells(job.ready, job.plan, stored, r.stale === 1);
+      const data = cells ? { ...stored, ...cells } : stored;
       const v = job.test !== null ? 'run' : seedVerdict(data, job.plan, r.stale === 1);
       if (v === 'run') {
         take.push(r.id);
+        if (cells) fills.set(r.id, cells);
         if (job.columns.some(c => inputText(data[c]) !== '')) takeHeard.push(r.id);
       } else if (v === 'missing') missing++;
       else if (v === 'condition') {
@@ -110,12 +121,18 @@ async function seed(job: SeedJob, live: () => boolean): Promise<Seeded | null> {
         }
       }
     }
-    // What the cells held goes into the run's undo journal first (lib/run-undo/journal.ts).
+    // What the cells held goes into the run's undo journal first (lib/run-undo/journal.ts). Ready cells go in no
+    // journal: an input fix-up, not the run's, so its undo leaves them.
     oneTransaction(() => {
+      if (fills.size) refused = job.ready!.refusal(fills);
+      if (refused) return;
       if (take.length) {
         const readers = takeHeard.length ? derivedReaderIds(job.sheetId, job.userId, job.columns) : [];
         journalSeed(run, job.sheetId, job.userId, { rowids: JSON.stringify(take) }, running);
-        set.run(...paths, JSON.stringify(take), job.sheetId, job.userId);
+        // A row given ready cells gets them in its ⏳'s write, the rest in one statement.
+        const plain = fills.size ? take.filter(id => !fills.has(id)) : take;
+        if (plain.length) set.run(...paths, JSON.stringify(plain), job.sheetId, job.userId);
+        writeReadyCells(job.sheetId, job.userId, fills, paths);
         if (readers.length) {
           takeHeard.sort((a, b) => a - b);
           tellDerivedSpan(job.sheetId, job.userId, readers, takeHeard, run);
@@ -131,8 +148,10 @@ async function seed(job: SeedJob, live: () => boolean): Promise<Seeded | null> {
         }
       }
     });
+    if (refused) return false;
     seeded += take.length;
   });
+  if (refused) throw new Error(refused);
   return stopped ? null : { seeded, missing, notMet };
 }
 

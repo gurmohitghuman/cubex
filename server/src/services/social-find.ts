@@ -3,10 +3,11 @@
 // every search row, and the most they can cost. Then, only when asked, each
 // platform's search runs once on every row, keeping the posts found before
 // (keep mode: only posts that platform's sheet never had are added, First seen
-// this day), and the Top posts view's "posted since" moves to this day less
-// the table's days. The start carries the most the asker was shown: worked
-// out again, a higher most is refused with the new estimate, so Find posts
-// never spends more than it showed. Running again later is "Check again": the
+// the day each is added, as any start of the search writes it), and the Top
+// posts view's "posted since" moves to this day less the table's days. The
+// start carries the most the asker was shown: worked out again, a higher most
+// is refused with the new estimate, so Find posts never spends more than it
+// showed. Running again later is "Check again": the
 // same call. A platform's search already going is refused.
 import { micro, moneyUp } from '../lib/cost-ceiling';
 import { busyMessage, sheetFreeWithin } from '../lib/sheet-busy';
@@ -15,6 +16,7 @@ import { nowDate } from '../lib/clock';
 import { dayIn } from '../lib/ai-visibility/check';
 import { countRows } from '../lib/sql-helpers';
 import { recallChoices, rerunInput } from '../lib/enrich-run-recall';
+import { stampDay } from '../lib/list-day-copy';
 import { POST_COLUMNS as P } from '../lib/social/names';
 import { PLATFORM_SPECS, type Platform } from '../lib/social/platforms';
 import { newestColumnRun } from './enrich-column';
@@ -131,9 +133,9 @@ export async function startFindPosts(userId: string, r: SocialRecord,
     const recalled = recallChoices(newestColumnRun(r.searches_sheet_id, userId, p.column)!.config, p.column);
     const input = rerunInput(recalled, ALL, p.highUsd);
     const list = input.list!;
-    // First seen: this day, in every post it adds; the posts found before stay.
-    const copy = list.copy.filter(c => !(c.from === '' && c.to === P.firstSeen));
-    input.list = { ...list, copy: [...copy, { from: '', to: P.firstSeen, value: today }], keep: true };
+    // First seen: the day each post is added, in the asker's time zone; the posts found before stay.
+    const job = { toolId: input.toolId, keep: true };
+    input.list = { ...list, copy: stampDay(list.copy, P.firstSeen, { day: opts.timeZone ?? null }, job), keep: true };
     const started = await startEnrichmentRun(userId, r.searches_sheet_id, { ...input, noReuse: true })
       .catch((error: Error): RunFail => ({ fail: 'upstream', message: error.message }));
     if ('fail' in started) {

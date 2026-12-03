@@ -52,6 +52,8 @@ export interface EnrichTool extends ToolSummary {
   waterfallId: string | null;
   // A tool that answers later: how its job is followed (services/enrich-catalog.ts fills it). null: answers now.
   async: AsyncTool | null;
+  // The answer statuses the catalog says mean "no such record" (endpoint.miss.status): a normal outcome, free.
+  missStatuses: number[];
 }
 
 type Json = Record<string, unknown>;
@@ -140,6 +142,12 @@ function providersOf(routing: Json, siblings: unknown): ToolProvider[] | null {
   }).filter(p => p.endpointId);
 }
 
+// {"status": 404, "means": "..."} or {"status": [404, 400]}: the statuses, whole numbers only.
+function missStatusesOf(miss: unknown): number[] {
+  const s = isObj(miss) ? miss.status : null;
+  return (Array.isArray(s) ? s : [s]).filter((v): v is number => Number.isInteger(v));
+}
+
 function waterfallIdOf(summary: ToolSummary, siblings: unknown): string | null {
   if (summary.kind === 'waterfall' || !summary.capability || !Array.isArray(siblings)) return null;
   const id = `treg.${summary.capability}`;
@@ -171,5 +179,6 @@ export function normalizeTool(detail: Json): EnrichTool | null {
     queryArrayEncoding: str(input.queryArrayEncoding),
     waterfallId: waterfallIdOf(summary, detail.siblings),
     async: null,
+    missStatuses: missStatusesOf(ep.miss),
   };
 }

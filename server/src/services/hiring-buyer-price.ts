@@ -13,6 +13,7 @@ import { wherePlaces } from './column-run-rows';
 import type { ColumnEstimate, ColumnRunEstimate } from './column-run-estimate';
 import type { ColumnRunMode } from './column-run-input';
 import type { RunFail } from './run-shared';
+import { roundUsd as round, roundUsdUp as roundUp } from '../lib/cost-ceiling';
 
 // The companies a find takes: those whose Buyer cell is empty (never searched, no one found with the titles then, or
 // failed), picked once by row id as the run starts (a where on Buyer would move as the run fills it); every row
@@ -62,8 +63,6 @@ export async function buyerPick(userId: string, sheetId: string, buyer: string, 
 const generation = (sheetId: string, userId: string) => db.prepare(
   'SELECT row_generation FROM sheets WHERE id = ? AND user_id = ?').pluck().get(sheetId, userId) as number | undefined;
 
-const round = (n: number) => Math.round(n * 1e4) / 1e4;
-
 // One column priced as a column run prices it once saved (column-run-estimate.ts): the tool's price on every row, at
 // the setup's most a row.
 async function priceColumn(userId: string, input: EnrichRunInput, rows: number, layer: number)
@@ -81,7 +80,7 @@ async function priceColumn(userId: string, input: EnrichRunInput, rows: number, 
   return {
     ok: {
       column: input.columnName, kind: 'enrichment', layer, rows: e.rows,
-      low_usd: priceKnown ? round(e.lowUsd) : null, high_usd: priceKnown ? round(e.highUsd) : null,
+      low_usd: priceKnown ? round(e.lowUsd) : null, high_usd: priceKnown ? roundUp(e.highUsd) : null,
       row_most_usd: null, sends_requests: false, at_most: false,
       note: priceKnown ? null : 'Billed by the provider on your own key.',
     },
@@ -103,7 +102,7 @@ export async function priceUnsaved(userId: string, inputs: EnrichRunInput[], row
     ok: {
       rows_in_scope: rows,
       low_usd: round(priced.reduce((s, c) => s + (c.low_usd ?? 0), 0)),
-      high_usd: round(priced.reduce((s, c) => s + (c.high_usd ?? 0), 0)),
+      high_usd: roundUp(priced.reduce((s, c) => s + (c.high_usd ?? 0), 0)),
       row_most_usd: 0,
       unpriced: columns.filter(c => c.rows > 0 && c.high_usd === null).map(c => c.column),
       columns,

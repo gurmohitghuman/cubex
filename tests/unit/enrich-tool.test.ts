@@ -7,9 +7,11 @@ import { fileURLToPath } from 'node:url'
 import enrichToolMod from '../../server/src/lib/enrich-tool'
 import ioMod from '../../server/src/lib/enrich-tool-io'
 import jsonpathMod from '../../server/src/lib/jsonpath-extract'
+import runConfigMod from '../../server/src/lib/enrich-run-config'
 const { normalizeTool, summarizeTool, hiddenReason } = enrichToolMod as typeof import('../../server/src/lib/enrich-tool')
 const { pathSegment, exampleOutputs } = ioMod as typeof import('../../server/src/lib/enrich-tool-io')
 const { validateHttpJsonPath } = jsonpathMod as typeof import('../../server/src/lib/jsonpath-extract')
+const { requestToolOf } = runConfigMod as typeof import('../../server/src/lib/enrich-run-config')
 
 let failures = 0
 function check(label: string, cond: boolean) {
@@ -105,6 +107,21 @@ check('bracket paths validate', validateHttpJsonPath(`$${pathSegment('first name
 const ex = exampleOutputs({ data: { people: [{ name: 'A', 'job title': 'CEO' }] }, total: 3 })
 check('nested example leaf path', ex.outputs.some(o => o.path === '$.data.people[0]["job title"]'))
 check('first array of objects is the list', ex.list?.path === '$.data.people')
+
+// --- The catalog's "no such record" status (endpoint.miss.status) ----------
+const mockEndpoint = (id: string) => JSON.parse(fs.readFileSync(
+  path.join(here, '../mock-treg/fixtures/catalog/endpoints', `${id}.json`), 'utf8'))
+const company = normalizeTool(mockEndpoint('crawl4ai.companies.enrich'))!
+check('a declared 404 miss is read', JSON.stringify(company.missStatuses) === '[404]')
+check('the run\'s snapshot carries it', JSON.stringify(requestToolOf(company).missStatuses) === '[404]')
+const maps = normalizeTool(mockEndpoint('treg.google.serp.maps'))!
+check('a 200 miss is read but not carried', JSON.stringify(maps.missStatuses) === '[200]'
+  && !('missStatuses' in requestToolOf(maps)))
+const listed = normalizeTool({ endpoint: { ...mockEndpoint('crawl4ai.companies.enrich').endpoint,
+  miss: { status: [400, 404] } } })!
+check('a list of miss statuses is read', JSON.stringify(listed.missStatuses) === '[400,404]'
+  && JSON.stringify(requestToolOf(listed).missStatuses) === '[404]')
+check('no miss: nothing carried', person.missStatuses.length === 0 && !('missStatuses' in requestToolOf(person)))
 
 if (failures) { console.log(`\n${failures} failure(s)`); process.exit(1) }
 console.log('\nall enrich-tool checks passed')

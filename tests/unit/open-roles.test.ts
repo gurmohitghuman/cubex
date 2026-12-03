@@ -138,7 +138,7 @@ await ok('the start: the Open roles sheet beside, the search column, the lookup,
     .map((x: { day: string }) => x.day), ['America/Toronto'])
   // A rerun from the column's menu takes them as they are (enrich-run-recall.ts).
   assert.deepEqual(recallChoices(c, OPEN_ROLES.status).list!.copy, [{ from: 'Website', to: R.domain, clean: 'domain' },
-    { from: '', to: R.firstSeen, day: 'America/Toronto' }])
+    { from: '', to: R.firstSeen, day: 'America/Toronto', stamp: true }])
   assert.equal(c.enrichment.spendLimitUsd, high)
 })
 

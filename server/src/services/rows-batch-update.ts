@@ -23,8 +23,10 @@ export function batchUpdateRows(
   db.transaction(() => {
     const ids = updates.map(u => u.rowId);
     const placeholders = ids.map(() => '?').join(',');
+    // `+` keeps the planner off the (sheet_id, user_id, row_index) index: with no planner statistics (a fresh
+    // install) it walked every row of the sheet for each batch (37 ms at 200,000 rows) instead of looking ids up.
     const found = db.prepare(
-      `SELECT rowid AS rid, id FROM rows WHERE sheet_id = ? AND user_id = ? AND id IN (${placeholders})`,
+      `SELECT rowid AS rid, id FROM rows WHERE +sheet_id = ? AND +user_id = ? AND id IN (${placeholders})`,
     ).all(sheetId, userId, ...ids) as Array<{ rid: number; id: string }>;
     if (found.length !== ids.length) { fail = { fail: 'not_found' }; return; }
     const columns = new Set<string>();

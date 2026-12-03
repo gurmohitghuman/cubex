@@ -8,6 +8,7 @@ import type { AutoDedupeView } from './dedupe'
 import type { AiVisibilityView } from './ai-visibility'
 import type { HiringView } from './hiring'
 import type { SocialView } from './social'
+import type { LocalView } from './local'
 import type { SheetTestView } from './sheet-test'
 
 // A table's runs going now and paused, and the first sheet with one (the home's Runs column links to it).
@@ -110,6 +111,8 @@ export interface SheetData {
     hiring?: HiringView | null
     // A social research table's sheets: they show its guide, with Find posts, above the grid.
     social?: SocialView | null
+    // A local business table's sheets: they show its banner, with Find businesses and Research, above the grid.
+    local?: LocalView | null
     // A test of its column changes: the sheet shows read-only, its copy the test's banner.
     test?: SheetTestView | null
   }

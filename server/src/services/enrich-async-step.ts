@@ -57,6 +57,7 @@ async function startJob(
   const r = await runStep(ctx, {
     toolId: e.toolId, attempt, rowIndex: row.rowIndex, rowId, parts, sameKey: `job:${row.rowIndex}`,
     request: { ...parts, routed: false, maxCostUsd: e.maxCostPerRowUsd, stopAtFirst: false, fresh: e.fresh },
+    missStatuses: e.toolSnapshot.missStatuses,
     onRecorded: (ans, key, _attempt, rec) => {
       const jobId = ok2xx(ans.status) && !ans.meta.tregError ? jobIdOf(spec, ans.body) : null;
       if (jobId) record(key, ans.meta.callId, jobId, rec.rowMicro, ans.body);

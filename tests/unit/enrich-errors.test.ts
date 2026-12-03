@@ -144,7 +144,21 @@ check('bare 5xx without call id counts as unreachable',
 check('provider 429 retries while retries are left',
   (k => k.kind === 'retry' && k.counts === 'rate_limit')(kind(ans(429, {}, false))))
 check('provider 429 fails once retries are used', kind(ans(429, {}, false), false).kind === 'row_fail')
-check('provider 404 fails the row', kind(ans(404, { detail: 'not found' }, false)).kind === 'row_fail')
+// A relayed provider 404 is "no such record" only for a tool whose catalog entry says so (miss.status 404), and only
+// once it reached treg (a call id). Any other 404 fails the row, as before (a misbuilt request must not skip rows).
+const miss404 = (a: ReturnType<typeof ans>) => classifyCall(a, true, {}, [404])
+check('declared 404 miss with a call id reads Not found', (k => k.kind === 'row_skip' && k.message === 'Not found')(
+  miss404(ans(404, { detail: 'not found' }, false))))
+check('an undeclared tool\'s 404 still fails the row',
+  (k => k.kind === 'row_fail' && k.message.startsWith('The provider answered 404'))(
+    kind(ans(404, { detail: 'not found' }, false))))
+check('a declared 404 with no call id (never reached treg) still fails the row',
+  miss404(ans(404, { detail: 'not found' }, false, null)).kind === 'row_fail')
+// A waterfall's find or check step passes no miss statuses (services/waterfall-step-*.ts): its 404 is as on main.
+check('a waterfall step\'s 404 still fails the row', classifyCall(ans(404, {}, false), true, { kitt: 'Kitt' })
+  .kind === 'row_fail')
+check('a declared 400 miss is not honoured', classifyCall(ans(400, {}, false), true, {}, [400]).kind === 'row_fail')
+check('treg\'s own 404 still fails the run', miss404(ans(404, { detail: 'no such tool' })).kind === 'fail_run')
 check('provider {error:{message}} text is kept',
   (k => k.kind === 'row_fail' && k.message.includes('quota exceeded'))(
     kind(ans(400, { error: { message: 'quota exceeded' } }, false))))

@@ -50,3 +50,13 @@ export function roundUsd(value: number): number {
   if (value < 0.01) return Number(value.toPrecision(2));
   return Number(value.toFixed(2));
 }
+
+// The same digits, rounded up: for a high end, which a ceiling is checked against and a run's spend limit is
+// sized from, so it is never shown (or checked) as less than it could cost ($0.0149 is $0.02, never $0.01). A
+// hair over a step stays on it, so float noise (0.009000000000000001) doesn't move an exact amount up. Never -0.
+export function roundUsdUp(value: number): number {
+  if (!(value > 0)) return 0;
+  if (value >= 0.01) return Math.ceil(value * 100 - 1e-9) / 100;
+  const step = 10 ** (Math.floor(Math.log10(value)) - 1);
+  return Number((Math.ceil(value / step - 1e-9) * step).toPrecision(2));
+}

@@ -88,7 +88,7 @@ await ok('a rerun from the column\'s menu: watched though Open roles didn\'t sta
   rerun = r.ok.runId
   const config = JSON.parse(db.prepare('SELECT config FROM http_runs WHERE id = ?').pluck().get(rerun) as string)
   assert.deepEqual(config.enrichment.list.copy.find((c: { to: string }) => c.to === R.firstSeen),
-    { id: 'c2', from: '', to: R.firstSeen, day: 'America/Toronto' })
+    { id: 'c2', from: '', to: R.firstSeen, day: 'America/Toronto', stamp: true })
   await kit.idle(sid)
   assert.equal(count(), OLD, 'not before the run is over')
   over(rerun)
@@ -190,7 +190,7 @@ await ok('a v0.8.48 setup run again (the column\'s menu, auto-run): it copies as
   assert.ok('ok' in r && 'runId' in r.ok, JSON.stringify(r))
   const config = JSON.parse(db.prepare('SELECT config FROM http_runs WHERE id = ?').pluck().get(r.ok.runId) as string)
   assert.deepEqual(config.enrichment.list.copy.map(({ id: _id, ...x }: { id: string }) => x),
-    [{ from: 'Website', to: R.domain, clean: 'domain' }, { from: '', to: R.firstSeen, day: null }])
+    [{ from: 'Website', to: R.domain, clean: 'domain' }, { from: '', to: R.firstSeen, day: null, stamp: true }])
   await kit.idle(sid)
   over(r.ok.runId, 0)
   await until('its end looked at', () => !openRolesWatching(r.ok.runId))

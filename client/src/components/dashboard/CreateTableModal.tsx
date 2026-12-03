@@ -5,6 +5,7 @@ import { TrySampleButton } from '@/components/sample/TrySampleButton'
 import { AiVisibilityButton } from '@/components/ai-visibility/AiVisibilityDialog'
 import { HiringButton } from '@/components/hiring/HiringDialog'
 import { SocialButton } from '@/components/social/SocialDialog'
+import { LocalButton } from '@/components/local/LocalButton'
 
 interface CreateTableModalProps {
   isOpen: boolean
@@ -87,6 +88,10 @@ export const CreateTableModal: React.FC<CreateTableModalProps> = ({ isOpen, onCl
         <SocialButton className="w-full mt-3" />
         <p className="text-xs text-gray-500 mt-2 text-center">
           The posts on a topic that did well, why they work, and who made them.
+        </p>
+        <LocalButton className="w-full mt-3" />
+        <p className="text-xs text-gray-500 mt-2 text-center">
+          The businesses in a place from Google Maps, with their emails, socials and reviews.
         </p>
       </div>
     </Modal>

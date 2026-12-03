@@ -66,7 +66,7 @@ What the status column says:
 |---|---|
 | `✅ Found` | A provider found it. The output columns are filled. |
 | `✅ Valid`, `✅ Catch-all`, `✅ Risky` | Verified work email found an address that passed your email checks, and how the checker rated it. |
-| `⏭️ Not found` | No provider found anything. |
+| `⏭️ Not found` | No provider found anything. For a single tool whose treg catalog entry says its 404 means "no such record" (such as Crawl4AI's company lookup), a 404 from the provider reads this too, and costs nothing. Any other 404 reads `❌`. |
 | `⏭️ Budget ran out` | Max per row stopped the waterfall before a provider found it. |
 | `⏭️ No valid email found`, `⏭️ Only a catch-all address (not accepted)` | Verified work email found nothing your email checks accept. Email status (and Checked by, if you added it) is still filled; Work email isn't. |
 | `❌ …` | The row failed, with the reason. |
