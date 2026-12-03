@@ -4,6 +4,7 @@
 // copy, no em dashes, formatCost and plural.
 import type { AnswerAccess, AnswerCallStep, AnswerTriedProvider, AnswerView } from '@/utils/api'
 import { formatCost } from '../ai-modal/format'
+import { exactUsd } from '../../lib/enrich-format'
 import { plural } from '../../lib/utils'
 
 const ACCESS: Record<AnswerAccess, string> = { own: 'your own key', free: 'a free route', treg: "treg's key" }
@@ -36,11 +37,15 @@ export function costLine(v: AnswerView): string | null {
   return `${formatCost(e.costUsd)} from your treg balance for this row.`
 }
 
+// The start of a job that answers later (attempt j<N>, services/enrich-async-step.ts): its hold is read
+// against the settle step's charge, so both show to the micro-dollar.
+const jobStart = (c: AnswerCallStep) => c.step === 'call' && /^j\d/.test(c.attempt)
+
 function callCost(c: AnswerCallStep): string {
   if (c.replay) return c.originalCostUsd ? `replayed, first charged ${formatCost(c.originalCostUsd)}` : 'replayed, free'
   if (c.costUsd === null) return 'no cost reported'
   if (c.costUsd === 0) return 'free'
-  return formatCost(c.costUsd)
+  return jobStart(c) ? exactUsd(c.costUsd) : formatCost(c.costUsd)
 }
 
 const said = (c: AnswerCallStep) => c.word ?? c.verdict
@@ -74,11 +79,11 @@ export function stepText(c: AnswerCallStep, toolName: string): string {
 function settleText(c: AnswerCallStep): string {
   const held = c.originalCostUsd ?? 0
   const final = Math.max(0, held + (c.costUsd ?? 0))
-  return `Job finished: ${formatCost(final)} of the ${formatCost(held)} held`
+  return `Job finished: ${exactUsd(final)} of the ${exactUsd(held)} held`
 }
 
 export function stepCost(c: AnswerCallStep): string {
-  if (c.step === 'settle') return c.costUsd !== null && c.costUsd < 0 ? `${formatCost(-c.costUsd)} back` : callCost(c)
+  if (c.step === 'settle') return c.costUsd !== null && c.costUsd < 0 ? `${exactUsd(-c.costUsd)} back` : callCost(c)
   return [callCost(c), c.cached ? 'cached' : null, c.servedVia ? `via ${c.servedVia}` : null].filter(Boolean).join(', ')
 }
 
