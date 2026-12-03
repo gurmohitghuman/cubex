@@ -153,6 +153,8 @@ test('the app: every business in each city, from the dialog to its businesses', 
   await freshTreg(api, { asyncPolls: 1, asyncEmails: 4, asyncFileBase: receiver.url('', 'files'),
     asyncFilePath: FILES })
   receiver.on('/maps/austin.csv', csv(AUSTIN))
+  // The dashboard offers Find local businesses while it has no tables (an earlier spec may leave one).
+  for (const t of await (await api.get('/api/tables')).json()) await api.delete(`/api/tables/${t.id}`)
   await context.addCookies((await api.storageState()).cookies)
   await page.goto(`${BASE}/`)
   await page.getByTestId('local-open').click()
