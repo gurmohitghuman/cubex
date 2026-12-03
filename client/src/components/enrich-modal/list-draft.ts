@@ -33,7 +33,8 @@ export interface ListDraft {
   itemsPath?: string | null        // where the results are, when not where the catalog says
   // Kept on Edit (a template's): a copy under another name ({from: to}), keep mode, the duplicate check's other paths.
   copyAs?: Record<string, string>
-  // Kept on Edit, sent back as they were: Cubex's own copies (a cleaned domain, the day a row is added).
+  // Kept on Edit, sent back as they were: Cubex's own copies (a cleaned domain, the day a row is added, a
+  // ready-made table's stamp).
   own?: EnrichListRequest['copy']
   keep?: true
   dedupeAlso?: { path: string; also: string[] }

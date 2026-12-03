@@ -248,3 +248,7 @@ export const UPDATE_POLL_MS = 2_000;
 export const UPDATE_PROGRESS_LINES = 3;
 export const UPDATE_LATE_MS = 10 * 60_000;
 export const UPDATE_NOTE_MS = 24 * 60 * 60_000;
+// Local business tables (server lib/constants-local.ts): areas a new table starts with at most, and the businesses
+// one Maps search asks for.
+export const LOCAL_MAX_AREAS = 25;
+export const LOCAL_PER_SEARCH = 100;

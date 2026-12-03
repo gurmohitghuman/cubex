@@ -122,12 +122,17 @@ export type CandidateVerdict = 'take' | 'done' | 'waiting';
 const settled = (data: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(data).map(([k, v]) => [k, holdsRunMarker(v ?? '') ? '' : v]));
 
+// Whether the row's status cell says it ran or is running (candidateVerdict's 'done'). A row an "Only run if" kept
+// out of a run wasn't run: it goes on waiting.
+export function hasRun(data: Record<string, string>, statusColumn: string, failedCounts: boolean): boolean {
+  const status = trimBlank(data[statusColumn] ?? '');
+  return status !== '' && !isConditionNotMet(status) && !(failedCounts && status.startsWith(FAILED_MARK));
+}
+
 export function candidateVerdict(
   data: Record<string, string>, p: CandidatePlan, failedCounts: boolean,
 ): CandidateVerdict {
-  const status = trimBlank(data[p.statusColumn] ?? '');
-  // A row an "Only run if" kept out of a run wasn't run: it goes on waiting.
-  if (status !== '' && !isConditionNotMet(status) && !(failedCounts && status.startsWith(FAILED_MARK))) return 'done';
+  if (hasRun(data, p.statusColumn, failedCounts)) return 'done';
   const live = settled(data);
   if (!passesRunConditions(live, p.where, p.rule)) return 'waiting';
   // A waterfall takes a row once some step has its inputs.

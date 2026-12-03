@@ -88,7 +88,7 @@ await ok('the run: the row\'s website as the one company, the roles as titles, t
   const l = input.list!
   assert.deepEqual([l.maxItems, l.keep, l.itemsPath, l.provider], [4, true, '$.jobs', null])
   assert.deepEqual(l.copy, [{ from: 'Website', to: R.domain, clean: 'domain' },
-    { from: '', to: R.firstSeen, day: 'America/Toronto' }])
+    { from: '', to: R.firstSeen, day: 'America/Toronto', stamp: true }])
   assert.ok(!l.fields!.some(f => f.columnName === R.domain), 'Domain is the copied cell, not the index\'s')
   assert.deepEqual(l.fields!.map(f => f.columnName), [R.title, R.company, R.team, R.location, R.posted, R.link])
   assert.equal(l.dedupePath, '$.application_link')
@@ -143,7 +143,8 @@ await ok('a setup saved on v0.8.48 (recalled, or a run resumed) copies as now: D
   const old = [{ id: 'c1', from: 'Website', to: R.domain },
     { id: 'c2', from: '', to: R.firstSeen, value: '2026-11-20' }]
   assert.deepEqual(openRolesCopies(HIRING_DIRECT_TOOL_ID, true, old),
-    [{ id: 'c1', from: 'Website', to: R.domain, clean: 'domain' }, { id: 'c2', from: '', to: R.firstSeen, day: null }])
+    [{ id: 'c1', from: 'Website', to: R.domain, clean: 'domain' },
+      { id: 'c2', from: '', to: R.firstSeen, day: null, stamp: true }])
   type List = Parameters<typeof copyValues>[0]
   const upgraded = { copy: openRolesCopies(HIRING_DIRECT_TOOL_ID, true, old) } as unknown as List
   const values = copyValues(upgraded, { Website: 'https://www.Acme.com/jobs' })

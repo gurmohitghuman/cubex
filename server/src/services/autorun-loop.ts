@@ -38,6 +38,7 @@ import { rowCostOf, spendCapRefusal } from './token-spend';
 import { heldRequestInput } from '../lib/http-held-inputs';
 import { heldRuleRefusal } from '../lib/run-held-reads';
 import { columnRunHolds } from './column-run-hold';
+import { autorunReadier } from './local-searches';
 
 interface Setup { config: HTTPAPIConfig; newest: NonNullable<ReturnType<typeof newestRunOf>>; columns: string[] }
 
@@ -148,7 +149,11 @@ export async function autorunTick(id: string): Promise<void> {
     kind: e.kind, statusColumn: e.status_column, config: setup.config, columns: setup.columns,
     requestCols: requestColumns(setup.config, setup.columns), where: whereOf(e), rule: ruleOf(e),
   };
-  let picked = await pickRows(e, plan, Math.min(room.rows, AUTORUN_MAX_ROWS));
+  // A local business table's Maps search: rows added by hand get its business and country as the pick decides them.
+  const ready = autorunReadier(e, setup.config);
+  let picked = await pickRows(e, plan, Math.min(room.rows, AUTORUN_MAX_ROWS), ready);
+  const refused = ready?.lasting();
+  if (refused) { pauseEntry(e.id, 'setup', `${refused} Fix that, then turn auto-run on again.`); return; }
   if (picked.rows.length === 0) {
     db.prepare(`UPDATE autorun_columns SET watermark_row_index = ? WHERE id = ? AND watermark_row_index = ?
       AND row_generation_seen = ? AND rescan = 0`)
@@ -161,7 +166,7 @@ export async function autorunTick(id: string): Promise<void> {
     // it (picking takes nothing: the start does).
     const priced = autorunCapacity(e, prep.repriced);
     if (!('rows' in priced)) { pauseEntry(e.id, priced.reason, priced.message); return; }
-    picked = await pickRows(e, plan, Math.min(priced.rows, AUTORUN_MAX_ROWS));
+    picked = await pickRows(e, plan, Math.min(priced.rows, AUTORUN_MAX_ROWS), ready);
     if (picked.rows.length === 0) return;
     prep = await prepareAutorunRun(e, setup.newest, setup.config, plan, picked.rows.length, priced.runLimitUsd);
   }

@@ -67,6 +67,11 @@ replaced: people are fictional (Ada Lovelace, Grace Hopper), domains are `.examp
   `findymail.search.employees` (a company's people by job title) is from treg's public catalog of 2026-11-27;
   people-titles.mjs answers one made-up person per title asked, named after the website, and none (free) for a
   website naming "nobody".
+  The local business tools (Crawl4AI's Maps search, company lookup, Facebook, Instagram, Meta ads and Maps
+  reviews, Local Falcon's Maps rank, and treg's routed Maps search and reviews) are from treg's public catalog of
+  2026-12-02. local.mjs answers the Maps search with four made-up businesses an area plus one every area shares,
+  the company lookup with a made-up email and socials (a domain with "unknown" in it: its 404, relayed, free),
+  and the reviews with three a place.
 - `access/`, `account/`: as treg answered.
 - `calls/`: one live answer each (status, `X-Treg-*` headers, body), with a `note` on what it
   shows: a hit, its free replay, a repeat lookup at 10% (treg's archive), a miss, a capped miss,

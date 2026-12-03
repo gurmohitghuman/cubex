@@ -62,7 +62,8 @@ export function searchInput(direct: boolean, provider: string | null, perSearch:
     list: {
       dest: { sheetId: rolesSheetId }, provider: direct ? null : provider, maxItems: perSearch, fields: f.fields,
       copy: [
-        { from: SEARCH_COLUMNS.role, to: ROLE_COLUMNS.search }, { from: '', to: ROLE_COLUMNS.firstSeen, value: '' },
+        { from: SEARCH_COLUMNS.role, to: ROLE_COLUMNS.search },
+        { from: '', to: ROLE_COLUMNS.firstSeen, value: '', stamp: true },
       ],
       dedupePath: f.dedupePath, dedupeAlso: f.dedupeAlso, keep: true,
       ...(direct ? { itemsPath: DIRECT_ITEMS_PATH } : {}),

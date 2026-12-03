@@ -89,6 +89,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolAnnotations> = {
   hiring_signals: write('Companies hiring, their buyers and open roles (check, find_buyers, open_roles: paid)',
     true, false, true),
   social_research: write('Research social posts (find_posts is paid)', true, false, true),
+  // create and get are free; find_businesses (estimate_only false) starts a paid treg run.
+  local_businesses: write('Find local businesses (find_businesses is paid)', true, false, true),
   // add_column adds a column; add_rows lands rows like append_rows: auto-dedupe keeping the newest can replace a
   // row already there.
   stored_answers: write('Add a column or rows from stored answers', true, false),

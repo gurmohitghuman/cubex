@@ -23,9 +23,10 @@ export interface ListField { path: string; columnName: string }
 // clean 'domain', the source cell as the clean column's domain cleaner gives
 // it (lib/clean/domain.ts), so a lookup on such a column matches it exactly;
 // day (from ''), the day the row is added in that IANA time zone (null: UTC),
-// whoever started the run (services/open-roles.ts First seen).
+// whoever started the run (services/open-roles.ts First seen);
+// stamp, the copy a ready-made table writes its day with (First seen: lib/list-day-copy.ts stampDay finds it so).
 export interface ListCopy {
-  id: string; from: string; to: string; value?: string; clean?: 'domain'; day?: string | null;
+  id: string; from: string; to: string; value?: string; clean?: 'domain'; day?: string | null; stamp?: true;
 }
 
 export interface EnrichListConfig {

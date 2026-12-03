@@ -17,6 +17,7 @@ import { isWaterfall, runWaterfall } from './waterfall.mjs'
 import { aiSearchAnswer, isAiSearch } from './ai-search.mjs'
 import { isJobCount, isJobSearch, jobCountAnswer, jobSearchAnswer } from './jobs.mjs'
 import { employeesAnswer, isEmployeeSearch } from './people-titles.mjs'
+import { isLocalTool, localAnswer } from './local.mjs'
 
 const callId = () => crypto.randomBytes(16).toString('hex')
 const keys = new Map()        // Idempotency-Key → { fingerprint, answer }
@@ -54,8 +55,14 @@ function singleTool(toolId, req, body) {
   const answered = isAiSearch(toolId) ? aiSearchAnswer(toolId, body)
     : isJobCount(toolId) ? jobCountAnswer(toolId, body)
     : isJobSearch(toolId) ? jobSearchAnswer(body)
-    : isEmployeeSearch(toolId) ? employeesAnswer(body) : d.example_response ?? { ok: true }
+    : isEmployeeSearch(toolId) ? employeesAnswer(body)
+    : isLocalTool(toolId) ? localAnswer(toolId, body, req.query) : d.example_response ?? { ok: true }
   if (answered.refusal) return { status: 422, refusal: answered.refusal.detail }
+  // The provider's own error, relayed as it answered (no X-Treg-Error): a lookup's 404 miss, free.
+  if (answered.providerStatus) {
+    return { status: 200, relayStatus: answered.providerStatus, body: answered.body, costMicro: 0, servedBy: toolId,
+      single: true }
+  }
   // A job search is priced per role it answers (an empty page is free), the employee search per person.
   const per = isJobSearch(toolId) ? (nobody ? 0 : answered.jobs.length) : isEmployeeSearch(toolId) ? answered.length : 1
   return {
@@ -89,7 +96,7 @@ function answer(toolId, req) {
     headers['X-Treg-Providers-Tried'] = run.tried.join(',')
     if (run.capped) headers['X-Treg-Route-Capped'] = 'true'
   } else if (cost) stored.set(id, run.body)
-  return { status: 200, headers, body: run.body, cost: cost ?? 0 }
+  return { status: run.relayStatus ?? 200, headers, body: run.body, cost: cost ?? 0 }
 }
 
 export async function callRoute(req, url, rawBody) {

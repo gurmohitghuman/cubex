@@ -1,0 +1,328 @@
+{
+ "endpoint": {
+  "id": "treg.google.maps.reviews",
+  "provider": "treg",
+  "provider_display": "treg",
+  "name": "google.maps.reviews \u2014 routed: best of 3 providers, own keys first",
+  "summary": "The reviews Google Maps shows for one place, by place id \u2014 provider-native review rows in `reviews`",
+  "method": "POST",
+  "path": "/google.maps.reviews",
+  "scope": "",
+  "tier": "core",
+  "kind": "routed",
+  "domain": "maps",
+  "call_template": "treg call treg.google.maps.reviews --method POST --data '{\"place_id\":\"\u2026\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 0.00014,
+   "currency": "USD",
+   "per": 1,
+   "unit": "call",
+   "source": "inferred",
+   "confidence": "documented",
+   "checked": null,
+   "varies": true,
+   "note": "Not free: $0.00014\u2013$0.0035 per hit across 3 providers, 0% markup. A call also pays each provider tried before the hit that bills a miss (1 of 3 do), up to X-Treg-Route-Max-Cost (default $1); X-Treg-Route-Waterfall: 0 pays for one provider only",
+   "usd": 0.00014
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": {
+   "status": 200,
+   "means": "output.reviews == []"
+  },
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": null,
+  "added": null,
+  "docs_url": "",
+  "has_example": false,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "place_id": {
+     "type": "string",
+     "required": false,
+     "note": "identity"
+    },
+    "limit": {
+     "type": "integer",
+     "required": false,
+     "note": "filter; default 5; reviews to return; a provider that returns fewer is skipped for a bigger request"
+    },
+    "sort": {
+     "type": "string",
+     "required": false,
+     "note": "filter; newest, or the provider's relevant order when empty"
+    },
+    "cursor": {
+     "type": "string",
+     "required": false,
+     "note": "filter; the next page: the previous answer's output.next_cursor, sent with the same body otherwise. The page comes from the provider that served the first one; null there means no next page"
+    }
+   },
+   "note": "Send what you know; treg sends each provider only the fields it accepts ({place_id}). On a miss it tries the next provider, cheapest first. Options are X-Treg-Route-* headers, never body fields. The answer is {output, raw, _treg}; X-Treg-Served-By names the provider."
+  },
+  "test_request": {
+   "body": {
+    "place_id": "\u2026"
+   }
+  },
+  "routed_children": [
+   "anyapi.google.maps.reviews",
+   "crawl4ai.google.maps.reviews",
+   "litescrape.google.maps.reviews"
+  ],
+  "capability": "google.maps.reviews",
+  "capability_description": "List the Google Maps reviews of a place",
+  "platform": "google",
+  "platform_label": "Google Keyword Data",
+  "observed": {
+   "samples": 505325,
+   "decided": 500832,
+   "ok_rate": 0.9966,
+   "p50_ms": null,
+   "p95_ms": null,
+   "last_ok_days": 0,
+   "hit_rate": null,
+   "hit_samples": 0
+  }
+ },
+ "provider": {
+  "service": "treg",
+  "display_name": "treg"
+ },
+ "siblings": [
+  {
+   "id": "crawl4ai.google.maps.reviews",
+   "provider": "crawl4ai",
+   "provider_display": "Crawl4AI",
+   "name": "Reviews of a place on Google Maps",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.14,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.00014
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-10-11",
+   "params": [
+    "limit",
+    "place",
+    "sort"
+   ],
+   "observed": {
+    "samples": 1029077,
+    "decided": 1026208,
+    "ok_rate": 0.9854,
+    "p50_ms": 2157,
+    "p95_ms": 18839,
+    "last_ok_days": 0,
+    "hit_rate": 0.9363,
+    "hit_samples": 1011173
+   }
+  },
+  {
+   "id": "litescrape.google.maps.reviews",
+   "provider": "litescrape",
+   "provider_display": "Litescrape",
+   "name": "Read Google Maps reviews",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.00015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-29",
+   "params": [
+    "place_id",
+    "data_id",
+    "hl",
+    "gl",
+    "sort_by",
+    "topic_id",
+    "query",
+    "num",
+    "next_page_token",
+    "source_metadata",
+    "timeout"
+   ],
+   "observed": {
+    "samples": 1432003,
+    "decided": 1423978,
+    "ok_rate": 0.947,
+    "p50_ms": 3257,
+    "p95_ms": 12911,
+    "last_ok_days": 0,
+    "hit_rate": 0.8373,
+    "hit_samples": 1270628
+   }
+  },
+  {
+   "id": "anyapi.google.maps.reviews",
+   "provider": "anyapi",
+   "provider_display": "AnyAPI",
+   "name": "Google Maps Reviews",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.0035,
+    "currency": "USD",
+    "unit": "call",
+    "reported_charge": {
+     "path": "costUsd",
+     "unit": "usd"
+    },
+    "usd": 0.0035
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-19",
+   "params": [
+    "fields",
+    "max_items",
+    "summary",
+    "jq",
+    "language",
+    "limit",
+    "placeId",
+    "postedLimit",
+    "reviewsFilterString",
+    "sort"
+   ],
+   "observed": {
+    "samples": 101438,
+    "decided": 100044,
+    "ok_rate": 0.9984,
+    "p50_ms": 4039,
+    "p95_ms": 34397,
+    "last_ok_days": 0,
+    "hit_rate": 0.3741,
+    "hit_samples": 99851
+   }
+  }
+ ],
+ "routing": {
+  "contract": {
+   "identity": [
+    [
+     "place_id"
+    ]
+   ],
+   "output": {
+    "reviews": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     },
+     "required": true,
+     "note": "the provider's own review rows (stars, text, date, reviewer\u2026) \u2014 shapes differ per provider; raw is the same body"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "next_cursor": {
+     "type": "string"
+    }
+   },
+   "miss": "reviews == []",
+   "derive": {}
+  },
+  "plan": [
+   {
+    "endpoint_id": "crawl4ai.google.maps.reviews",
+    "accepts": [
+     [
+      "place_id"
+     ]
+    ],
+    "usd": 0.00014,
+    "cost": {
+     "type": "per_success",
+     "value": 0.14,
+     "currency": "credit",
+     "usd": 0.00014
+    },
+    "hit_rate": 0.9363,
+    "usd_per_hit": 0.00014,
+    "works": 0.9854
+   },
+   {
+    "endpoint_id": "litescrape.google.maps.reviews",
+    "accepts": [
+     [
+      "place_id"
+     ]
+    ],
+    "usd": 0.00015,
+    "cost": {
+     "type": "per_success",
+     "usd": 0.00015
+    },
+    "hit_rate": 0.8373,
+    "usd_per_hit": 0.00015,
+    "works": 0.947
+   },
+   {
+    "endpoint_id": "anyapi.google.maps.reviews",
+    "accepts": [
+     [
+      "place_id"
+     ]
+    ],
+    "usd": 0.0035,
+    "cost": {
+     "type": "per_call",
+     "usd": 0.0035
+    },
+    "hit_rate": 0.3741,
+    "usd_per_hit": 0.009355787222667736,
+    "works": 0.9984
+   }
+  ],
+  "also": [],
+  "max_cost_usd": 1.0,
+  "headers": {
+   "X-Treg-Route-Waterfall": "on by default: a miss tries the next provider; 0 = stop at the first miss",
+   "X-Treg-Route-Max-Cost": "USD ceiling for the whole call (default 1.00)",
+   "X-Treg-Route-Prefer": "provider[,\u2026], the name before an id's first dot (quickenrich), not an endpoint id",
+   "X-Treg-Route-Exclude": "provider[,\u2026], the name before an id's first dot (quickenrich), not an endpoint id",
+   "X-Treg-Route-Strict-Filters": "1 = never call a provider that cannot apply a filter you sent (answers 422, nothing charged), and leave out of output the rows whose own field clearly breaks one (_treg.strict_filtered counts them, raw keeps them; a row naming only a larger place than asked is kept, unchecked). An answer left with no row asks at most 2 more providers, each billed as usual; Max-Cost caps the total; off by default \u2014 the answer names what was ignored in X-Treg-Ignored-Filters"
+  }
+ },
+ "call_template": "treg call treg.google.maps.reviews --method POST --data '{\"place_id\":\"\u2026\"}'",
+ "example_response": {
+  "output": {
+   "reviews": [
+    {
+     "rating": 5,
+     "text": "Came the same day.",
+     "author": "Sam Example"
+    }
+   ]
+  },
+  "_treg": {
+   "outcome": "hit"
+  }
+ }
+}

@@ -36,7 +36,7 @@ export const TOOL_OUTPUTS = {
   find_enrichments: reads.findEnrichments,
   run_enrichment: enrich.runEnrichment, waterfall_column: enrich.waterfallColumn,
   ai_visibility: enrich.aiVisibility, hiring_signals: enrich.hiringSignals,
-  social_research: enrich.socialResearch,
+  social_research: enrich.socialResearch, local_businesses: enrich.localBusinesses,
   get_account: reads.getAccount,
   list_setups: setups.listSetups, manage_setup: merged.manageSetup,
   manage_run_schedule: setups.manageRunSchedule,
