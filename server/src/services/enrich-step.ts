@@ -1,3 +1,4 @@
+// Over 200 lines: one call with its retries, keys, ledger record and halts, which only hold together.
 // One step of an enrichment row: a single treg call, retried as the error
 // classifier says (lib/enrich-errors.ts), each answer written to the ledger
 // before anything else looks at it. Retries re-send the SAME Idempotency-Key,
@@ -10,9 +11,11 @@ import {
 import { classifyCall, detailOf, rateLimitWaitMs, type PauseReason } from '../lib/enrich-errors';
 import { routeCharged } from '../lib/enrich-route-failure';
 import { idempotencyKey, keyPrefix, requestFingerprint, type KeyParts } from '../lib/enrich-request';
-import { tregCall, type TregCallRequest } from '../lib/treg-call';
+import { tregCall, type TregCallAnswer, type TregCallRequest } from '../lib/treg-call';
+import { routedPending, ROUTED_PENDING } from '../lib/enrich-routed-pending';
+import { noteRoutedHold } from './enrich-async-jobs';
 import type { TregMeta } from '../lib/treg-meta';
-import { heldKeys, keysUsed, keyUsedByOtherRun, recordCall, seenCallId } from './enrich-ledger';
+import { heldKeys, keysUsed, keyUsedByOtherRun, recordCall, seenCallId, type Recorded } from './enrich-ledger';
 import { noteTregReach, tregAnswered } from './treg-reach';
 import { providerTries as triesOf } from '../lib/enrich-provider-tries';
 import { excludeWithCooldown, noteProviderTries, type Cooldown } from './enrich-providers';
@@ -36,6 +39,10 @@ export interface RunCtx {
   providerNames?: Record<string, string>; // treg's provider ids -> the names the run shows
   reuseDays?: number;                     // found answers this young are reused (0: call every row)
   rateLimitRetries?: number;              // 429 retries per call unless the call shares a count (absent: the default)
+  asyncDue?: number;                      // the soonest a waiting job is due a look (epoch ms; enrich-async-step.ts)
+  // A limit the run reached while it still follows started jobs (enrich-runner.ts): a free call about a job that
+  // reports a cost after all then pauses the run on it (enrich-async-poll.ts), so following never spends unheld.
+  atLimit?: { reason: PauseReason; message: string };
 }
 
 export type StepResult =
@@ -43,7 +50,8 @@ export type StepResult =
     kind: 'answer'; status: number; body: unknown; meta: TregMeta; costMicro: number;
     sameAsRow: number | null; oversize: boolean;
   }
-  | { kind: 'row_skip' | 'row_fail'; message: string; costMicro: number }
+  // pending: a waterfall's provider started a job that answers later (routedPending): the row ends there.
+  | { kind: 'row_skip' | 'row_fail'; message: string; costMicro: number; pending?: true }
   | { kind: 'pause'; reason: PauseReason; message: string; costMicro: number }
   | { kind: 'fail_run'; message: string; costMicro: number }
   | { kind: 'stopped'; costMicro: number };
@@ -57,6 +65,8 @@ export interface StepCall {
   // Shared only with calls of the same step: a waterfall's steps may ask the
   // same tool with other caps, so one step never gets another's answer or refusal.
   sameKey?: string;
+  // Written with each recorded call, in its ledger transaction (an async start's job record).
+  onRecorded?: (ans: TregCallAnswer, key: string, attempt: string, rec: Recorded) => void;
 }
 
 // Whose keys a call uses. An auto-run keys by its entry and the row's id, so a
@@ -134,11 +144,18 @@ async function callOnce(ctx: RunCtx, s: StepCall): Promise<StepResult> {
     const replayed = ans.meta.replay || knownCall;
     const replayedRefusal = ans.meta.tregError && replayed;
     if (ans.meta.callId || ans.meta.costMicro !== null) {
+      // A waterfall's job that answers later holds money Cubex can't follow: recorded for the settle sweep.
+      const hook = s.request.routed && routedPending(ans.status, ans.body)
+        ? (_a: TregCallAnswer, k: string, _at: string, rec: Recorded) => noteRoutedHold({
+          userId: ctx.userId, sheetId: ctx.sheetId, rowId: s.rowId, runId: ctx.runId, statusColumn: ctx.statusColumn,
+          toolId: s.toolId, fingerprint: requestFingerprint(s.parts).slice(0, 32), key: k, callId: ans.meta.callId,
+        }, rec.ledgerMicro)
+        : s.onRecorded;
       const { rowMicro } = recordCall({
         userId: ctx.userId, sheetId: ctx.sheetId, runId: ctx.runId, rowId: s.rowId, statusColumn: ctx.statusColumn,
         toolId: s.toolId, attempt, idempotencyKey: key, httpStatus: ans.status,
         tregErrorCode: ans.meta.tregError ? detailOf(ans.body).code : null, tier: tierOf(ans.body), meta: ans.meta,
-      });
+      }, undefined, hook ? rec => hook(ans, key, attempt, rec) : undefined);
       // A replay of a charge this step counted is that same charge. One it
       // didn't (a resume: an earlier worker's call) is what the row cost.
       if (rowMicro > 0 && !(ans.meta.replay && counted.has(key))) {
@@ -194,6 +211,10 @@ async function callOnce(ctx: RunCtx, s: StepCall): Promise<StepResult> {
     }
     switch (verdict.kind) {
       case 'ok':
+        // Never a final answer, never stored or reused, and no other provider after it.
+        if (s.request.routed && routedPending(ans.status, ans.body)) {
+          return { kind: 'row_fail', message: ROUTED_PENDING, costMicro: rowCost, pending: true };
+        }
         return {
           kind: 'answer', status: ans.status as number, body: ans.body, meta: ans.meta, costMicro: rowCost,
           sameAsRow: null, oversize: !!ans.oversize,

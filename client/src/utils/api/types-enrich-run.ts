@@ -86,6 +86,8 @@ export interface EnrichRunStatus {
   // The newest rows (highest row numbers first).
   latest: EnrichRowResult[]
   list?: EnrichListProgress | null
+  // A tool that answers later: rows whose job is still going (or whose results are on their way).
+  waitingForResults?: number
 }
 
 export interface EnrichRowCounts { total: number; notEnriched: number; noResult: number; failed: number }

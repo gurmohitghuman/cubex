@@ -5,6 +5,8 @@
 // AI steps, previews and AI helpers) and ONLY EVER GOES UP: an undo, rows,
 // columns or a sheet deleted, the trash purged, a figure that went down or a
 // usage record gone never give spend back; nothing but the triggers writes it.
+// The one fall: a treg job's settled charge below the hold it counted
+// (migration 078's trigger; enrich-async-ledger.test.ts covers it).
 // Over 200 lines: one script over one token's spend; split, each part would rebuild it.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -201,7 +203,7 @@ const USAGE_EXCEPTION = {
   file: 'setup-version-write.ts', statement: /^DELETE\s+FROM\s+run_usage\s+WHERE\s+run_id\s*=\s*\?$/i,
 }
 
-await ok('nothing but migration 042\'s triggers writes token_spend, and no code deletes or edits run_usage', () => {
+await ok('nothing but the triggers of 042 and 078 writes token_spend, and no code deletes or edits run_usage', () => {
   const root = path.resolve('server/src')
   const files: string[] = []
   const walk = (dir: string) => fs.readdirSync(dir, { withFileTypes: true }).forEach(e => {
@@ -232,6 +234,11 @@ await ok('nothing but migration 042\'s triggers writes token_spend, and no code 
     assert.ok([...`${other} setup_only`.matchAll(usage)].some(m => !excused(there, src, m[0])), other)
   }
   assert.ok(!excused(path.join(root, 'services', 'usage.ts'), src, 'DELETE FROM run_usage WHERE run_id = ?'))
+  // Among the migrations, only 042 (the sums) and 078 (a settled job's charge below its hold) write it.
+  const migrations = path.join(root, 'db', 'migrations')
+  const writers = fs.readdirSync(migrations).filter(f => f.endsWith('.sql')
+    && writes.test(fs.readFileSync(path.join(migrations, f), 'utf8')))
+  assert.deepEqual(writers, ['042_token_spend.sql', '078_enrichment_async_jobs.sql'])
 })
 
 done()

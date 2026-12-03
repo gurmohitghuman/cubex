@@ -9,6 +9,7 @@ import { inputTemplates, isEnrichmentConfig, type EnrichRunConfig } from '../lib
 import { jsonPath } from '../lib/sql-rows';
 import { getSheetColumns } from '../lib/sql-helpers';
 import { runSpentMicro } from './enrich-ledger';
+import { waitingJobs } from './enrich-async-jobs';
 import { reusedRows } from './enrich-reuse';
 import { dailyLimitView, type DailyLimitView } from './treg-key';
 import { resumeCapRefusal, resumeRun, type ControlOutcome } from './run-lifecycle';
@@ -37,6 +38,8 @@ export interface EnrichRunStatus {
   // A list job: where its rows go, how many it added, and results still on the
   // way (being added, waiting for fields to be picked, waiting for room).
   list: EnrichListProgress | null;
+  // A tool that answers later: rows whose job is still going (or whose results are on their way).
+  waitingForResults: number;
 }
 
 export interface EnrichListProgress {
@@ -149,6 +152,7 @@ export function enrichRunStatus(runId: string, userId: string): EnrichRunStatus 
     dailyLimit: dailyLimitView(userId),
     latest: latestRows(row, userId, config),
     list: listProgress(row, config, userId),
+    waitingForResults: e.async ? waitingJobs(runId, userId) : 0,
   };
 }
 

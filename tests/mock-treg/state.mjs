@@ -47,6 +47,17 @@ const defaults = () => ({
   aiAlsoNames: {},
   // Set when a call reached an async provider (Cubex must exclude those).
   asyncCalled: false,
+  // Tools that answer later (async-jobs.mjs): checks before a job ends, how it ends, the rows of its file, where
+  // the file link points, and settled-charge reads that answer pending first.
+  asyncPolls: 1,
+  asyncOutcome: 'completed',
+  asyncEmails: 5,
+  asyncFileBase: null,
+  asyncFilePath: null,
+  asyncSettlePending: 0,
+  // The inline one (async-tasks.mjs): checks before a task ends, and how it ends (COMPLETED or FAILED).
+  taskPolls: 1,
+  taskOutcome: 'COMPLETED',
 })
 
 export const state = defaults()

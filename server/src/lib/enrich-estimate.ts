@@ -45,6 +45,12 @@ export function enabledProviders(tool: EnrichTool, pick: ProviderPick = {}): Too
   return [[...usable].sort((a, b) => rank(a) - rank(b))[0]];
 }
 
+// What treg holds for one call to a single tool: what it can cost as below, or a usage-settled price's most when
+// more (ToolPrice.holdUsd). The per-row most and the estimate's high count this; the low counts the price.
+function singleCallHold(tool: EnrichTool, limit: number | null): number {
+  return Math.max(singleCallCost(tool, limit), tool.price.holdUsd ?? 0);
+}
+
 // One call to a single tool: its price, times the results it asks for when
 // it bills per result, as treg holds them: `limit` (the results the call
 // asks for), else the tool's own default (its catalog's reserve rule: 1 for
@@ -91,14 +97,17 @@ export function reservedRows(tool: EnrichTool, sent: string | undefined): number
 // with no rule, or another kind of tool. A per-row most under it is turned
 // down at treg on every row ("Over the per-row budget"), so a start refuses it.
 export function knownCallHold(tool: EnrichTool, sent: string | undefined, listLimit: number | null): number | null {
-  if (tool.kind !== 'single' || tool.price.type !== 'per_result') return null;
-  if (listLimit !== null) return round6(singleCallCost(tool, listLimit));
+  if (tool.kind !== 'single') return null;
+  // A usage-settled price's most is known whatever is sent.
+  const most = tool.price.holdUsd ?? null;
+  if (tool.price.type !== 'per_result') return most === null ? null : round6(singleCallHold(tool, null));
+  if (listLimit !== null) return round6(singleCallHold(tool, listLimit));
   const r = tool.price.reserve;
-  if (!r) return null;
+  if (!r) return most;
   const none = sent === undefined || sent.trim() === '';
   // Nothing sent and no readable default: what treg holds isn't known, so nothing is refused on a guess.
-  if (none && r.default === null) return null;
-  return none || WHOLE.test(sent!.trim()) ? round6(singleCallCost(tool, reservedRows(tool, sent))) : null;
+  if (none && r.default === null) return most;
+  return none || WHOLE.test(sent!.trim()) ? round6(singleCallHold(tool, reservedRows(tool, sent))) : most;
 }
 
 // A waterfall whose plan is known but leaves no provider a row can reach
@@ -111,7 +120,7 @@ export function noProviderCanRun(tool: EnrichTool, opts: ProviderPick = {}): boo
 
 // Waterfall: every provider that bills a miss, plus the dearest one that only
 // charges on a hit (a miss-billing provider is already in the sum), capped at
-// treg's own $1 waterfall default. A single tool's default is simply its price.
+// treg's own $1 waterfall default. A single tool's default is what treg holds for one call (its price, or more).
 // A waterfall with no provider to run costs nothing; one whose plan the catalog
 // didn't list falls back to its list price.
 export function defaultMaxCostPerRow(tool: EnrichTool, opts: ProviderPick = {}): number {
@@ -122,7 +131,7 @@ export function defaultMaxCostPerRow(tool: EnrichTool, opts: ProviderPick = {}):
     const dearestOnHit = enabled.filter(p => !billsMisses(p)).reduce((m, p) => Math.max(m, p.usd ?? 0), 0);
     return round6(Math.min(misses + dearestOnHit, ENRICH_MAX_DEFAULT_ROW_CAP_USD));
   }
-  return round6(singleCallCost(tool, opts.limit ?? null));
+  return round6(singleCallHold(tool, opts.limit ?? null));
 }
 
 // The verified work email loop's checks: an email to check, none of the run's

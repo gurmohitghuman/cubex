@@ -15,6 +15,7 @@ import { confirmMessage, quotedLimit } from './RunButtons'
 import { useChainedAutorun } from './useChainedAutorun'
 import { CHAIN_LOADING } from './chain-copy'
 import { ListTestPanel } from './ListTestPanel'
+import { waitingLine } from './waiting-line'
 
 interface Props {
   sheetId: string
@@ -42,6 +43,8 @@ function doneLine(s: NonNullable<EnrichRunControls['status']>): string {
 }
 
 function headline(s: NonNullable<EnrichRunControls['status']>): string {
+  const waiting = waitingLine(s)
+  if (waiting) return waiting
   if (s.status === 'pending') return s.totalRows > 0 ? 'Starting the test rows…' : 'Getting the test rows ready…'
   if (s.status === 'running') return `Running on ${plural(s.totalRows, 'row')}…`
   if (s.status === 'paused') return 'The test run is paused.'

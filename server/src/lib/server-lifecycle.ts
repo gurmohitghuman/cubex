@@ -16,6 +16,7 @@ import { startSetupCallLoop } from '../services/setup-call';
 import { startRunScheduleLoop } from '../services/run-schedule-fire';
 import { startDerivedFollow } from '../services/derived-follow';
 import { startListDrainLoop } from '../services/enrich-list-drain';
+import { startAsyncSweepLoop } from '../services/enrich-async-sweep';
 import { startAnswerPruneLoop } from '../services/answer-prune';
 import { resumeAgePrunes } from '../services/answer-prune-age';
 import { startLookupLoop } from '../services/lookup-host';
@@ -59,6 +60,8 @@ let stopping = false;
 export const startBackground = (recovered?: RecoveredRuns) => {
   // List results journaled before a restart are added as rows (services/enrich-list-drain.ts).
   startListDrainLoop();
+  // Holds of jobs that answer later no run follows to the end are settled (services/enrich-async-sweep.ts).
+  startAsyncSweepLoop();
   // Stored answers: older answers of rows enriched again, and an unfinished
   // "Prune details older than 90 days" (services/answer-prune*.ts).
   startAnswerPruneLoop();

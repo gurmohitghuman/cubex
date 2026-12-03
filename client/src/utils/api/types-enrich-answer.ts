@@ -7,7 +7,7 @@ export type AnswerAccess = 'own' | 'free' | 'treg'
 
 export interface AnswerCallStep {
   attempt: string
-  step: 'guess' | 'find' | 'check' | 'call'
+  step: 'guess' | 'find' | 'check' | 'call' | 'settle'  // settle: a job's final charge against its hold
   toolId: string
   callId: string | null
   costUsd: number | null

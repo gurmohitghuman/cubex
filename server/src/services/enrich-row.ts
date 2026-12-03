@@ -7,14 +7,13 @@
 import { buildRequest, idempotencyKey, type BuiltRequest } from '../lib/enrich-request';
 import { readTregMeta } from '../lib/treg-meta';
 import { inputTemplates, type EnrichRunConfig } from '../lib/enrich-run-config';
-import { answerCells, listAnswerCells, missingCells, verdictCells } from '../lib/enrich-outcome';
+import { missingCells, verdictCells } from '../lib/enrich-outcome';
 import { copyValues } from '../lib/enrich-list';
 import type { TregMeta } from '../lib/treg-meta';
 import { failedCell, type RowCells } from '../lib/enrich-cells';
 import { trimAnswer } from '../lib/answer-trim';
 import {
   answerPathsOf, freshBody, reusableAnswer, reusedEmailCells, reuseKeyOf, rowParts, wholeFor, withNotes,
-  type ReusedFrom,
 } from '../lib/enrich-reuse-key';
 import { keyScope, runStep, type RunCtx, type StepResult } from './enrich-step';
 import { verifiedEmailRow } from './enrich-verified-email';
@@ -23,44 +22,19 @@ import { recordCall } from './enrich-ledger';
 import { findReusable, reuseSince } from './enrich-reuse';
 import { openRolesCopies } from '../lib/hiring/open-roles-input';
 import { writeEnrichmentResult } from './enrich-row-write';
+import { answered, type RowResult } from './enrich-row-result';
+import { asyncRow, type AsyncRowOut } from './enrich-async-step';
+import { jobRowCost, keepForRerun, markDelivered } from './enrich-async-jobs';
+
+export type { RowResult } from './enrich-row-result';
 import type { HTTPRunRow } from './http-runner-status';
 import type { RowStamp } from '../lib/run-inputs/stamp';
 
 // stamp: what the row's result is made from (lib/run-inputs), written with it.
 export interface EnrichRow { rowIndex: number; rowId: string | null; data: Record<string, string>; stamp?: RowStamp }
 
-// What a row produced: cells to write, or nothing (the run stopped). A list
-// job's results (items) are journaled with them, to become rows elsewhere.
-// copied: the answer of another row of this run; reused: an earlier run's.
-// answered: a list job's call answered (results or none), so the row's
-// earlier rows are replaced, by nothing when it had none.
-export interface RowResult {
-  cells: RowCells; stored: unknown; costMicro: number; items?: unknown[]; answered?: boolean; copied?: boolean;
-  reused?: boolean;
-}
-
 // A reused answer's headers: nothing was called, so nothing was charged.
 const REUSED_META: TregMeta = { ...readTregMeta({}), costMicro: 0 };
-
-// An answer as the row's cells: outputs, or a list job's results.
-function answered(
-  config: EnrichRunConfig, routed: boolean, body: unknown, meta: TregMeta, sameAsRow: number | null,
-  costMicro: number, reusedFrom: ReusedFrom | null = null,
-): RowResult {
-  const e = config.enrichment;
-  const copied = sameAsRow !== null;
-  if (e.list) {
-    const { cells, items, answered: did } = listAnswerCells({
-      routed, body, meta, providerNames: e.providerNames, list: e.list, mapping: config.responseMapping, sameAsRow,
-      reusedFrom,
-    });
-    return { cells, stored: trimAnswer(cells.answer, routed), costMicro, items, answered: did, copied };
-  }
-  const cells = answerCells({
-    routed, body, meta, providerNames: e.providerNames, mapping: config.responseMapping, sameAsRow, reusedFrom,
-  });
-  return { cells, stored: trimAnswer(cells.answer, routed), costMicro, copied };
-}
 
 // A found answer to the same lookup an earlier run stored, read into this
 // row's cells at $0 (null: none young enough, reuse is off for the run, or the
@@ -139,40 +113,56 @@ async function singleStep(
 }
 
 // freeOnly: only a row that costs nothing runs (a found answer to reuse, or
-// inputs missing); any other is left ⏳ (a limit stopped the run, enrich-runner.ts).
-// Returns whether the row's result was written.
+// inputs missing; a job already started, which is free to follow); any other
+// is left ⏳ (a limit stopped the run, enrich-runner.ts). Returns whether the
+// row's result was written, or 'waiting': its job (a tool that answers later)
+// is still going and ctx.asyncDue says when to look again.
 export async function processEnrichmentRow(
   ctx: RunCtx, run: HTTPRunRow, config: EnrichRunConfig, row: EnrichRow, columns: string[], generation: number,
   freeOnly = false, ring?: string,
-): Promise<boolean> {
+): Promise<boolean | 'waiting'> {
   // A row its run's ring of waits fails calls nothing (services/run-input-gate.ts).
   const req = ring ? { cells: failedCells(ring) } : rowRequest(config, row, columns);
+  const e = config.enrichment;
   let result: RowResult | null;
+  let job: Exclude<AsyncRowOut, { waiting: number } | null> | null = null;
   if ('cells' in req) result = { cells: req.cells, stored: undefined, costMicro: 0 };
-  else result = reusedRow(ctx, config, req.built) ?? (freeOnly ? null : config.enrichment.email
-    ? await verifiedEmailRow(ctx, config, row, req.built) : await singleStep(ctx, config, row, req.built));
+  else if (e.async) {
+    // A job's results are never reused from another run: its stored answer holds only the first of them.
+    const out = await asyncRow(ctx, run, config, row, req.built, freeOnly);
+    if (out && 'waiting' in out) {
+      ctx.asyncDue = Math.min(ctx.asyncDue ?? Infinity, out.waiting);
+      return 'waiting';
+    }
+    job = out;
+    result = out?.result ?? null;
+  } else {
+    result = reusedRow(ctx, config, req.built) ?? (freeOnly ? null : e.email
+      ? await verifiedEmailRow(ctx, config, row, req.built) : await singleStep(ctx, config, row, req.built));
+  }
   if (!result) return false;
   // A found answer this row's own calls bought may be reused by later runs.
-  const e = config.enrichment;
   const how = { list: !!e.list, routed: e.kind === 'waterfall' || !!e.email, mapped: config.responseMapping.length > 0 };
-  const reuseKey = 'built' in req && !result.reused && !result.copied && reusableAnswer(result, how)
+  const reuseKey = 'built' in req && !e.async && !result.reused && !result.copied && reusableAnswer(result, how)
     ? reuseKeyOf(config, req.built) : null;
   const request = 'built' in req
-    ? {
-      toolId: config.enrichment.toolId, method: req.built.method, path: req.built.path, query: req.built.query,
-      body: req.built.body,
-    }
-    : { toolId: config.enrichment.toolId };
-  const list = config.enrichment.list;
+    ? { toolId: e.toolId, method: req.built.method, path: req.built.path, query: req.built.query, body: req.built.body }
+    : { toolId: e.toolId };
+  const list = e.list;
+  const jobId = job?.jobId;
   return writeEnrichmentResult({
     run, generation, rowIndex: row.rowIndex, cells: result.cells, stored: result.stored,
     mapping: config.responseMapping, costMicro: result.costMicro, request, reuseKey, reused: !!result.reused,
     stamp: row.stamp,
+    ...(job?.staged ? { staged: { read: job.staged } } : {}),
+    ...(jobId && job?.after ? {
+      also: () => (job?.after === 'delivered' ? markDelivered(run.user_id, jobId) : keepForRerun(run.user_id, jobId)),
+    } : {}),
+    ...(jobId ? { costNow: () => jobRowCost(run.user_id, jobId, run.id) } : {}),
     ...(list && result.items && (result.items.length || result.answered)
       // A run saved on v0.8.48 (resumed since) copies as an Open roles run does now (lib/hiring/open-roles-input.ts).
       ? { list: { items: result.items, rowId: row.rowId,
-        copy: copyValues({ ...list, copy: openRolesCopies(config.enrichment.toolId, list.keep, list.copy) },
-          row.data) } }
+        copy: copyValues({ ...list, copy: openRolesCopies(e.toolId, list.keep, list.copy) }, row.data) } }
       : {}),
   });
 }

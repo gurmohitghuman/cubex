@@ -4,7 +4,7 @@
 // or an output the tool no longer has is refused here, so cells never quietly
 // turn empty). Prices and the default caps come from the same functions as the
 // drawer's estimate, so the run spends what the estimate said it could.
-import { ENRICH_FEATURED, ENRICH_VERIFY_TOOL_ID, TREG_BASE_URL } from '../lib/constants';
+import { ENRICH_ASYNC_MAX_ROWS, ENRICH_FEATURED, ENRICH_VERIFY_TOOL_ID, TREG_BASE_URL } from '../lib/constants';
 import { toolTitle } from '../lib/enrich-tool-label';
 import {
   defaultEmailLoopCap, defaultMaxCostPerRow, dialOf, knownCallHold, noProviderCanRun, reservedRows, verifyPick,
@@ -23,7 +23,11 @@ import { getTool } from './enrich-catalog';
 import { listRowPrices, planListRun, type ListPlan } from './enrich-list-build';
 import type { RunFail } from './run-shared';
 import { jsonTemplateColumns } from '../lib/enrich-template';
+import { asyncRunOf } from '../lib/enrich-async-build';
 
+// A job's results per row (a tool that answers later): the rows its dial asks for, else its most.
+const asyncMaxItems = (tool: EnrichTool, dial: string | undefined): number =>
+  Math.min(reservedRows(tool, dial) ?? tool.price.reserve?.max ?? ENRICH_ASYNC_MAX_ROWS, ENRICH_ASYNC_MAX_ROWS);
 const EMAIL_KEYS = new Set(['email', 'email_status', 'found_by', 'checked_by']);
 const bad = (message: string): RunFail => ({ fail: 'bad_request', message });
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -92,7 +96,9 @@ export async function buildEnrichmentConfig(
     return bad(gone ? `${found.message} Pick another tool.` : found.message);
   }
   const tool = found.ok;
-  if (!input.list && tool.kind === 'waterfall' && tool.list) {
+  // A waterfall that lists, or a job whose results come as a file, only adds rows. A job that answers later with its
+  // results in its answer may fill the row instead, as a tool that answers at once does.
+  if (!input.list && tool.list && (tool.kind === 'waterfall' || tool.async?.file)) {
     return bad('This job adds its results as rows. Pick the sheet they go to.');
   }
   // A job that adds rows may also fill columns of the row that asked, from the
@@ -127,6 +133,9 @@ export async function buildEnrichmentConfig(
     // The page size is the list's results per row (treg's "price dial").
     if (list.limitInput) templates[list.limitInput] = String(input.list.maxItems);
   }
+  // A tool that answers later: its hold input fixed, its results inputs checked (lib/enrich-async-build.ts).
+  const later = asyncRunOf(tool, templates, input.resultsInputs);
+  if ('why' in later) return bad(later.why);
   const given = Object.keys(templates);
   const missing = missingInputs(requestToolOf(tool), new Set(given));
   if (missing) return bad(`Pick columns for ${missing}.`);
@@ -193,7 +202,7 @@ export async function buildEnrichmentConfig(
     ...(list && input.list ? {
       list: {
         destSheetId: '', itemsPath: list.itemsPath, ...(list.itemsPath !== tool.list?.path ? { itemsNamed: true } : {}),
-        provider: list.provider, maxItems: input.list.maxItems,
+        provider: list.provider, maxItems: tool.async ? asyncMaxItems(tool, dial) : input.list.maxItems,
         fields: input.list.fields, copy: [],
         dedupe: input.list.dedupePath ? {
           path: input.list.dedupePath, ...(input.list.dedupeAlso?.length ? { also: input.list.dedupeAlso } : {}),
@@ -201,6 +210,7 @@ export async function buildEnrichmentConfig(
         ...(input.list.keep ? { keep: true as const } : {}),
       },
     } : {}),
+    ...(later.async ? { async: later.async } : {}),
     cleanDomains: input.cleanDomains, fresh: input.fresh, ...(input.noReuse ? { noReuse: true } : {}),
     ...(typeof input.rateLimitRetries === 'number' ? { rateLimitRetries: input.rateLimitRetries } : {}),
     maxCostPerRowUsd: cap, spendLimitUsd: spendLimit,

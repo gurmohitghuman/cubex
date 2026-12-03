@@ -29,7 +29,8 @@ export interface RowCells {
   reason: string | null;            // http_results.error_message
 }
 
-const MAX_REASON_CELL = 120;
+// A row's reason as its cell: cut past this many characters (texts Cubex writes itself fit it).
+export const MAX_REASON_CELL = 120;
 
 export function failedCell(message: string): string {
   const one = message.replace(/\s+/g, ' ').trim();

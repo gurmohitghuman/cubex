@@ -47,6 +47,8 @@ const said = (c: AnswerCallStep) => c.word ?? c.verdict
 
 // One line per call, from the ledger and Cubex's own notes.
 export function stepText(c: AnswerCallStep, toolName: string): string {
+  // A job that answers later: what it finally cost, against what treg held when it started.
+  if (c.step === 'settle') return settleText(c)
   const label = { guess: 'Guess check', find: 'Find', check: 'Check', call: toolName }[c.step]
   if (c.tregError) return `${label}: treg refused the call${c.tregError !== '1' ? ` (${c.tregError})` : ''}`
   if (c.httpStatus !== null && (c.httpStatus < 200 || c.httpStatus > 299)) {
@@ -69,7 +71,14 @@ export function stepText(c: AnswerCallStep, toolName: string): string {
   return c.servedBy ? `${toolName}: answered by ${c.servedBy}` : `${toolName}: answered`
 }
 
+function settleText(c: AnswerCallStep): string {
+  const held = c.originalCostUsd ?? 0
+  const final = Math.max(0, held + (c.costUsd ?? 0))
+  return `Job finished: ${formatCost(final)} of the ${formatCost(held)} held`
+}
+
 export function stepCost(c: AnswerCallStep): string {
+  if (c.step === 'settle') return c.costUsd !== null && c.costUsd < 0 ? `${formatCost(-c.costUsd)} back` : callCost(c)
   return [callCost(c), c.cached ? 'cached' : null, c.servedVia ? `via ${c.servedVia}` : null].filter(Boolean).join(', ')
 }
 

@@ -109,10 +109,19 @@ function readAnswerNow(
   }
   const e = run.enrichment?.enrichment;
   if (e) {
-    const ledger = db.prepare(`SELECT attempt, tool_id, call_id, cost_micro, original_cost_micro, http_status,
-        treg_error, served_by, served_via, tier, cache_hit, replay, created_at
-      FROM enrichment_calls WHERE run_id = ? AND row_id = ? AND +user_id = ?
-      ORDER BY created_at, rowid LIMIT ?`).all(run.id, row.id, userId, LEDGER_MAX) as LedgerRow[];
+    // A tool that answers later: the calls about the row's job too (its start and settled charge may be another
+    // run's, a run that picked the job up; its status and results asks are keyed by the job).
+    const job = e.async ? db.prepare(`SELECT id, idempotency_key FROM enrichment_async_jobs
+      WHERE run_id = ? AND row_id = ? AND user_id = ? ORDER BY started_at DESC, rowid DESC LIMIT 1`)
+      .get(run.id, row.id, userId) as { id: string; idempotency_key: string } | undefined : undefined;
+    const cols = `attempt, tool_id, call_id, cost_micro, original_cost_micro, http_status, treg_error, served_by,
+      served_via, tier, cache_hit, replay, created_at`;
+    const ledger = (job
+      ? db.prepare(`SELECT ${cols} FROM enrichment_calls WHERE row_id = ? AND +user_id = ?
+          AND (run_id = ? OR idempotency_key = ? OR idempotency_key LIKE ?) ORDER BY created_at, rowid LIMIT ?`)
+        .all(row.id, userId, run.id, job.idempotency_key, `cbx1:${job.id}:%`, LEDGER_MAX)
+      : db.prepare(`SELECT ${cols} FROM enrichment_calls WHERE run_id = ? AND row_id = ? AND +user_id = ?
+          ORDER BY created_at, rowid LIMIT ?`).all(run.id, row.id, userId, LEDGER_MAX)) as LedgerRow[];
     const body = stored.body;
     const cubex = isObj(body) && isObj(body._cubex) ? body._cubex : {};
     const reused = reusedInfo(userId, cubex.reused_from);

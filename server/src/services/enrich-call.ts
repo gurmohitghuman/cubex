@@ -87,6 +87,7 @@ export async function callEnrichment(c: TokenCaller, input: EnrichCallInput): Pr
       message: found.message };
   }
   const tool = found.ok;
+  if (tool.async) return bad('This tool answers later (it starts a job): use run_enrichment on a sheet.');
   if (tool.list) {
     return bad('This tool adds rows (a list job), which a call can\'t hold: use run_enrichment on a sheet.');
   }

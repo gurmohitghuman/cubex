@@ -4,6 +4,7 @@
 export * from './constants-ai';
 // Enrichment (treg.to) constants, same split.
 export * from './constants-enrich';
+export * from './constants-enrich-async';
 // Clean data and formula columns, same split.
 export * from './constants-clean';
 export * from './constants-formula';

@@ -1,0 +1,66 @@
+{
+  "endpoint": {
+    "id": "apollo.people.phone.validate.result",
+    "provider": "apollo",
+    "provider_display": "Apollo.io",
+    "name": "Get a completed Apollo phone validation",
+    "summary": "Read the result of a phone validation this team started.",
+    "method": "GET",
+    "path": "/webhook_result/{request_id}",
+    "kind": "utility",
+    "cost": {
+      "type": "free",
+      "value": 0,
+      "currency": "USD",
+      "unit": "call",
+      "usd": 0.0
+    },
+    "async": null,
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "pathParams": {
+        "request_id": {
+          "type": "string",
+          "required": true,
+          "example": "7000000000000000001"
+        }
+      },
+      "note": "A pending result answers 404 result_pending with retry_after_seconds."
+    },
+    "capability": "people.phone.verify",
+    "capability_description": "Validate and format a phone number",
+    "platform": "people",
+    "platform_label": "People & contact data",
+    "observed": {
+      "samples": 15,
+      "ok_rate": 1.0,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "request_id": "7000000000000000001",
+    "webhook_status": "skipped",
+    "webhook_result": {
+      "action": "phone_verifier",
+      "action_type": "tool",
+      "status": "success",
+      "credits_consumed": 8,
+      "total_requested_enrichments": 1,
+      "total_failures": 0,
+      "results": [
+        {
+          "id": "example-record-id",
+          "phone": "+12025550143",
+          "validation_status": "not_validated",
+          "validator": "example",
+          "data_sources": []
+        }
+      ]
+    }
+  }
+}

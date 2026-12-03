@@ -62,6 +62,12 @@ export function testEnv(env, { testDir, port, tregBase, receiverPort }) {
     // A run parked behind a paused run looks again after 2 s here (30 s in production, lib/run-park.ts), so a
     // spec that resumes the paused one doesn't wait out the rest.
     RUN_PARK_PAUSED_MS: env.RUN_PARK_PAUSED_MS || '2000',
+    // Jobs of tools that answer later are checked every half second to a second here (15 s to 10 min in
+    // production, held to the tool's own interval). A charge treg hasn't settled by delivery is asked about
+    // again by the settle sweep two minutes later, which no spec waits for.
+    ENRICH_ASYNC_FIRST_CHECK_MS: env.ENRICH_ASYNC_FIRST_CHECK_MS || '500',
+    ENRICH_ASYNC_MIN_CHECK_MS: env.ENRICH_ASYNC_MIN_CHECK_MS || '500',
+    ENRICH_ASYNC_MAX_CHECK_MS: env.ENRICH_ASYNC_MAX_CHECK_MS || '1000',
     // Specs reach a receiver they start on 127.0.0.1 through the real outbound path (SSRF guard
     // included) via names under .cubex-e2e.invalid (tests/e2e/net-shim.cjs).
     E2E_RECEIVER_PORT: receiverPort,

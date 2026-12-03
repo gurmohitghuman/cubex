@@ -70,6 +70,7 @@ export async function buildEnrichmentStep(
     return gone ? bad(message) : { fail: 'upstream', message };
   }
   const tool = found.ok;
+  if (tool.async) return bad(`${where}: ${tool.name} answers later; a step needs a tool that answers at once.`);
   if (tool.list) return bad(`${where}: ${tool.name} adds rows to a sheet; a step needs a tool that finds one value.`);
   const mapped = mapInputs(where, tool, choices.inputs, new Set(inputKeys));
   if ('fail' in mapped) return mapped;

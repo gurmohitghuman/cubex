@@ -35,6 +35,8 @@ export interface EnrichToolCard {
   observed: EnrichToolObserved
   childCount: number | null
   needsOwnKey: boolean
+  // Starts a job and answers once it ends: each job adds every result it returns (no results per row to pick).
+  answersLater?: true
   title: string
   blurb: string
   preset?: 'verified_email'

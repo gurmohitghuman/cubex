@@ -145,14 +145,16 @@ export function releasedCells(
 ): void {
   if (!run.column) return;
   const path = jsonPath(run.column);
-  const counts = db.prepare(`SELECT DISTINCT item_count FROM enrichment_list_items
+  // A results file's parts each say the file's whole count (total).
+  const count = 'COALESCE(part_total, item_count)';
+  const counts = db.prepare(`SELECT DISTINCT ${count} FROM enrichment_list_items
     WHERE run_id = ? AND status = 'pending' AND wait_reason = 'fields' AND user_id = ?`)
     .pluck().all(run.id, userId) as number[];
   const written: string[] = [];
   for (const n of counts) {
     const cell = cellFor(n);
     const all = JSON.stringify(db.prepare(`SELECT source_row_id FROM enrichment_list_items
-      WHERE run_id = ? AND status = 'pending' AND wait_reason = 'fields' AND user_id = ? AND item_count = ?`)
+      WHERE run_id = ? AND status = 'pending' AND wait_reason = 'fields' AND user_id = ? AND ${count} = ?`)
       .pluck().all(run.id, userId, n));
     db.prepare(`UPDATE http_results SET extracted_fields = json_set(COALESCE(extracted_fields, '{}'), ?, ?),
         updated_at = datetime('now')
@@ -161,7 +163,7 @@ export function releasedCells(
       .run(path, cell, userId, run.id, all, run.sheet_id, userId);
     const own = db.prepare(`SELECT li.source_row_id FROM enrichment_list_items li
       WHERE li.run_id = ? AND li.status = 'pending' AND li.wait_reason = 'fields' AND li.user_id = ?
-        AND li.item_count = ? AND NOT EXISTS (SELECT 1 FROM enrichment_list_items o
+        AND ${count} = ? AND NOT EXISTS (SELECT 1 FROM enrichment_list_items o
           JOIN http_runs orun ON orun.id = o.run_id
           WHERE o.source_row_id = li.source_row_id AND o.status = 'pending' AND o.rowid > li.rowid
             AND orun.sheet_id = ? AND orun.master_column_name = ?)`)
@@ -184,7 +186,7 @@ export function releasedCells(
 export function waitForRoom(journalId: string): void {
   db.transaction(() => {
     const j = db.prepare(`SELECT li.id, li.user_id, li.run_id, li.source_sheet_id, li.source_row_id,
-        li.item_count AS n, s.name, r.master_column_name AS col
+        COALESCE(li.part_total, li.item_count) AS n, s.name, r.master_column_name AS col
       FROM enrichment_list_items li JOIN sheets s ON s.id = li.dest_sheet_id JOIN http_runs r ON r.id = li.run_id
       WHERE li.id = ? AND li.status = 'pending' AND li.wait_reason IS NULL`).get(journalId) as
       (JournalRef & { n: number; name: string; col: string | null }) | undefined;

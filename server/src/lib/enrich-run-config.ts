@@ -10,6 +10,7 @@ import type { EmailStrategy } from './enrich-email-status';
 import type { EnrichTool } from './enrich-tool';
 import type { HTTPAPIConfig } from './http-request-template';
 import type { EnrichListConfig } from './enrich-list';
+import type { AsyncTool } from './enrich-async-tool';
 import {
   ENRICH_DEFAULT_CONCURRENCY, ENRICH_PROVIDER_RATE_RETRIES, ENRICH_PROVIDER_RATE_RETRIES_MAX, HTTP_MAX_CONCURRENCY,
 } from './constants';
@@ -73,6 +74,8 @@ export interface EnrichmentBlock {
   answerFields?: string[];
   // A list job: each result becomes a row in another sheet (lib/enrich-list.ts).
   list?: EnrichListConfig;
+  // A tool that answers later (async): how each row's job is followed, frozen at start (lib/enrich-async-tool.ts).
+  async?: AsyncTool;
 }
 
 export type EnrichRunConfig = HTTPAPIConfig & { enrichment: EnrichmentBlock };

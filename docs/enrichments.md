@@ -140,6 +140,28 @@ When you run a column that other auto-runs read, the run's confirm lists them be
 
 Anyone who has this sheet's webhook URL can now add rows that spend your treg balance and send leads to Smartlead, up to the caps you set. Treat the URL like a password.
 
+## Tools that answer later
+
+Some treg tools start a job instead of answering at once. **Start a Google Maps lead scrape with emails** is one: every Google Maps business of a category in a country, states or cities, with emails, phones, websites, addresses and ratings. Cubex runs these like any job that adds rows, one job per row:
+
+1. **Each row starts a job.** treg holds the most the job can cost when it starts (for a Maps scrape, `total_limit` leads at $0.0019 each) and the row shows `⏳ Processing...`. While its jobs run, the run steps aside so other runs can go, and the drawer says "1 row waiting for the provider's results".
+2. **Cubex checks each job now and then**, as often as the tool asks (every minute for a Maps scrape). The checks are free.
+3. **When a job ends**, Cubex reads what treg finally charged (for a Maps scrape, the leads with an email it delivered) from treg's record of the call, and the run's cost and the daily limit count that from then on instead of the hold. A failed job costs nothing. If treg hasn't settled the charge yet, Cubex asks again in the background, less often each time, and corrects the run's cost, the daily limit and the access token's spend once it has. These asks are free too.
+4. **The results become rows** in the sheet you picked. Run on a few rows first, pick the fields to keep, then run the rest, as in [People at companies into a new sheet](#people-at-companies-into-a-new-sheet). One job's file can add up to 100,000 rows; they are added a few thousand at a time. A tool whose results come in its answer instead (such as an AI search answer) fills the row's columns, like any tool.
+
+Good to know:
+
+- **Stopping never stops a job.** Pausing or cancelling a run leaves its jobs running at the provider, since they are paid for. A later run of the same row with the same inputs (a resume, a rerun, auto-run) picks the job up again instead of starting a new one, however long ago it started. Past its time limit (a day for a Maps scrape) it asks about the job first: one that finished adds its results, while one still running, or one treg can't find, has been given up, so it ends and a new job starts (charged again). A rerun after the results came starts and pays for a new job.
+- **The hold counts at once.** Until a job ends, the daily limit and the run limit count its whole hold. When a limit is reached, no new job starts, and the jobs already started are still followed to the end.
+- **`total_limit` is a fixed number for the run**, not a column: it sets each job's hold, so Cubex needs it before the run starts. "Results per row" doesn't apply to these tools; this input decides how many results a job returns.
+- **The results file comes from the provider's file host**, not treg: a link treg gives, valid for 15 minutes (for Maps scrapes, Cloudflare R2 storage). Cubex downloads it with the same checks as HTTP API columns (no private or local addresses, no redirects) and without your treg key, up to 200 MB in 10 minutes.
+- **A job that runs past its time limit** (a day for a Maps scrape) fails its row, and treg releases its hold.
+- **When Cubex can't get an answer about a job** five times in a row, the row fails and says so. Rerun it to ask again: the job is kept, at no new charge. When the answers say the job can't be found anymore (treg or the provider forgot it), the row says that instead: a rerun starts a new job, which is charged again. Past its time limit, the job ends instead.
+- **If treg can't say what a job finally cost**, Cubex keeps counting the hold: it may count too much, never too little.
+- **A charge settled by usage is held at its most.** Some tools charge by the usage the provider reports, such as the add-ons a ChatGPT search used. treg holds the most one call can cost when it starts (the price's fallback or its worst case, from treg's catalog) and gives the rest back once the provider reports it, so the estimate's high and the max per row count that most. Some tools that answer at once are priced this way too.
+- **Only results Cubex can read are offered.** A tool that answers later is listed when its results come in its answer or as a CSV file. One whose results come as a zip, a spreadsheet file or a page link isn't offered.
+- Tools that answer later can't be a step of a waterfall column.
+
 ## Only run if
 
 **Only run if** runs the enrichment only on rows that pass a rule. You'll find it under **Rows and limits**, in the **AI Column** and **HTTP API** drawers, and in the auto-run settings.
@@ -271,7 +293,7 @@ Try asking:
 
 ## Privacy and your data
 
-- **What goes where.** Enrichment calls go only to treg.to, and only once you've saved a treg key. Each call sends the values of the columns you mapped as inputs for that row, nothing else from the sheet. treg and the providers it routes to process those values. Opening **Enrichment** also reads treg's catalog, including what you type in its search box, with no row data.
+- **What goes where.** Enrichment calls go only to treg.to, and only once you've saved a treg key. The one exception is the results file of a [tool that answers later](#tools-that-answer-later), downloaded from the link treg gives, with nothing from your sheet and without your key. Each call sends the values of the columns you mapped as inputs for that row, nothing else from the sheet. treg and the providers it routes to process those values. Opening **Enrichment** also reads treg's catalog, including what you type in its search box, with no row data.
 - **What treg keeps.** treg can keep requests and answers to serve repeat lookups. Cubex has no setting that stops it. Read treg's [privacy policy](https://treg.to/privacy) and [terms](https://treg.to/terms) before you send personal data.
 - **Attribution.** Every call says it comes from Cubex (an `X-Treg-Client: cubex` header), so treg can see the traffic is from Cubex.
 - **Your key.** The treg key is stored encrypted with the `.encryption-key` file in Cubex's data directory and is never shown again. If that file is lost, you enter the key again.
@@ -289,7 +311,7 @@ Try asking:
 - **Runs share the daily limit.** Before rows start, Cubex sets aside the most they can cost, so enrichments running at the same moment can't pass the limit together. A run that finds the rest of the day set aside waits for the other runs' rows to finish, then goes on or pauses at the limit.
 - **Your treg balance** as Cubex shows it includes amounts on hold for calls in flight, and can lag behind treg.
 - **Unconfirmed calls.** If treg doesn't confirm a call (it keeps saying the first call with that key is still running), the run waits up to 15 minutes, then pauses: "treg hasn't confirmed a call for 15 minutes. Resume later to ask again; a call it finished is never charged twice." An auto-run asks again about every 20 minutes. Meanwhile the column counts as busy: renaming or deleting it, sorting the sheet, or another run on it waits.
-- **Internet access.** Enrichments need outbound access to treg.to.
+- **Internet access.** Enrichments need outbound access to treg.to, and tools that answer later with a file also to the provider's file host.
 
 ## Troubleshooting
 

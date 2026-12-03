@@ -14,6 +14,7 @@
 // (a found answer to reuse, an input missing) still runs when a limit stops the rest.
 // An auto-run run cancels itself at those stops instead (services/autorun-stop.ts).
 import { db } from '../lib/db';
+import { SIDEQUEST_POLL_MS } from '../lib/constants';
 import { runRows, countRunRows, type RunRow } from '../lib/run-rows';
 import { limitReached, rowsThatFit, UNCAPPED_BILLED_NOTE } from '../lib/enrich-estimate';
 import type { PauseReason } from '../lib/enrich-errors';
@@ -25,6 +26,8 @@ import { runSpentMicro } from './enrich-ledger';
 import { getReuseDays } from './enrich-reuse';
 import { dropHold, heldMicro, releaseRow, setRunHold } from './enrich-holds';
 import { processEnrichmentRow } from './enrich-row';
+import { followJobRows, jobRows } from './enrich-async-rows';
+import { hasUnfinishedRow } from '../lib/run-placeholders';
 import { requestInputGate } from './run-input-gate';
 import { GatedRows } from './run-gated-rows';
 import type { RunParked } from '../lib/run-park';
@@ -149,13 +152,19 @@ export async function processEnrichmentRun(
   let slotFreed: (() => void) | null = null;
   const rowSettled = () => new Promise<void>(resolve => { slotFreed = resolve; });
   // A row a limit stopped that costs nothing runs anyway, with no hold (it calls nothing).
-  const freeRow = async (row: RunRow): Promise<boolean> => {
+  // A row whose job (a tool that answers later) is still going counts as handled, not done.
+  const freeRow = async (row: RunRow): Promise<boolean | 'no_key'> => {
+    // Following a started job asks treg (free): the key is read here too, as a row that calls reads it.
+    if (config.enrichment.async) ctx.token = getTregToken(run.user_id) ?? '';
+    if (config.enrichment.async && !ctx.token) return 'no_key';
     const columns = getSheetColumns(run.sheet_id, run.user_id, false);
     const written = await processEnrichmentRow(ctx, run, config, row, columns, generation, true)
       .catch(error => { console.error(`Enrichment run ${run.id} row error:`, redactError(error)); return false; });
-    if (written && !ctx.halt && !ctx.stopped()) progress.run(++completed, run.id);
-    return written;
+    if (written === true && !ctx.halt && !ctx.stopped()) progress.run(++completed, run.id);
+    return written !== false;
   };
+  // A limit that stops new jobs from starting while started ones are still followed (enrich-async-step.ts).
+  let limited: { reason: PauseReason; message: string } | null = null;
   let ended: { reason: PauseReason; message: string } | null = null;
   const poll = setInterval(() => { if (ctx.stopped()) wake.abort(); }, STOP_POLL_MS);
   // A row waits before it is sized and its money held while a column its inputs read is held by another run;
@@ -165,8 +174,11 @@ export async function processEnrichmentRun(
   const start = (row: RunRow, rowMicro: number, columns: string[], ring?: string): void => {
     // A row that threw keeps its ⏳ and no result, so the finalize fails the
     // run with "Some rows could not be processed" (a rerun retries them).
+    let waiting = false;
     const done: Promise<void> = processEnrichmentRow(ctx, run, config, row, columns, generation, false, ring)
-      .then(() => {}, error => { console.error(`Enrichment run ${run.id} row error:`, redactError(error)); })
+      .then(r => { waiting = r === 'waiting'; }, error => {
+        console.error(`Enrichment run ${run.id} row error:`, redactError(error));
+      })
       .finally(() => {
         releaseRow(run.id, generation, rowMicro);
         out.delete(done);
@@ -177,7 +189,7 @@ export async function processEnrichmentRun(
         // thread dies on an unhandled rejection); a missed count is fixed
         // by the next one, and a resume recounts.
         try {
-          if (!ctx.halt && !ctx.stopped()) progress.run(++completed, run.id);
+          if (!waiting && !ctx.halt && !ctx.stopped()) progress.run(++completed, run.id);
         } catch (error) { console.error(`Enrichment run ${run.id} progress error:`, redactError(error)); }
       });
     out.add(done);
@@ -200,7 +212,11 @@ export async function processEnrichmentRun(
         allowed = holdRows(run, config, generation, concurrency - out.size, out.size);
       }
       if ('reason' in allowed) {
-        if (FREE_THROUGH.has(allowed.reason) && await freeRow(first.row)) continue;
+        // Jobs already started are still followed (free); a row that would start one waits for the limit. From
+        // here on only rows with a job are visited (below), not every ⏳ row of the sheet.
+        if (config.enrichment.async && FREE_THROUGH.has(allowed.reason)) { limited = allowed; break; }
+        const free = FREE_THROUGH.has(allowed.reason) ? await freeRow(first.row) : false;
+        if (free === true) continue;
         ended = allowed;
         break;
       }
@@ -224,6 +240,15 @@ export async function processEnrichmentRun(
       const columns = getSheetColumns(run.sheet_id, run.user_id, false);
       for (const row of batch) start(row, rowMicro, columns);
     }
+    if (limited) {
+      // Rows still out finish first: a row is never followed twice at once. A free call that reports a cost from
+      // here on pauses the run at this limit (enrich-async-poll.ts).
+      await Promise.allSettled([...out]);
+      ctx.atLimit = limited;
+      const noKey = await followJobRows(jobRows(run, config, targets), concurrency,
+        async row => await freeRow(row) === 'no_key', () => ctx.stopped() || !!ctx.halt);
+      if (noKey) ended = { reason: 'no_key', message: NO_KEY };
+    }
   } finally {
     await Promise.allSettled([...out]);
     clearInterval(poll);
@@ -235,7 +260,21 @@ export async function processEnrichmentRun(
     return;
   }
   if (ctx.stopped()) return;
+  // A limit pauses the run once no started job is left to follow, and only while a row is left to start one: a
+  // run whose last jobs just ended is done (the limit stopped only the re-hold of rows that already had a job).
+  // Settled charges below their holds may have made room meanwhile: then the run goes on after a short park.
+  if (!ended && limited && ctx.asyncDue === undefined && masterCol && hasUnfinishedRow({
+    resultsTable: 'http_results', runId: run.id, sheetId: run.sheet_id, userId: run.user_id,
+    placeholderColumn: masterCol, targetRows: targets ?? undefined,
+  })) {
+    const now = holdRows(run, config, generation, 1, 0);
+    dropHold(run.id, generation);
+    if ('reason' in now) ended = now;
+    else return { parkMs: 3 * SIDEQUEST_POLL_MS };
+  }
   if (ended) { await stop(ended.reason, ended.message); return; }
-  // Its rows wait for a run that can't go on in a job slot: the run parks (lib/run-park.ts).
-  if (gate.parked !== null) return { parkMs: gate.parked };
+  // Its rows wait for a run that can't go on in a job slot, or for jobs that answer later: the run parks
+  // (lib/run-park.ts) until the soonest is due a look.
+  const due = ctx.asyncDue === undefined ? null : Math.max(ctx.asyncDue - Date.now(), 3 * SIDEQUEST_POLL_MS);
+  if (gate.parked !== null || due !== null) return { parkMs: Math.min(gate.parked ?? Infinity, due ?? Infinity) };
 }

@@ -3,6 +3,10 @@
 // still counts what it cost. Today's counter (enrich_daily_spend) moves in the
 // same transaction, so the daily limit is one row read and always equals the
 // ledger's sum for the day. Runs in worker threads too (a plain DB write).
+// The free status and results calls about a job that answers later skip the
+// ledger (services/enrich-async-poll.ts): one is recorded only if it reports
+// a cost after all. The job's hold is its start's row here, and its settled
+// charge one correction row (services/enrich-async-settle.ts).
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
 import type { TregMeta } from '../lib/treg-meta';
@@ -14,6 +18,9 @@ export interface LedgerCall {
   tregErrorCode: string | null; tier: string | null; meta: TregMeta;
 }
 
+const rowMicroOf = (c: LedgerCall, ledgerMicro: number): number =>
+  (c.meta.replay ? (c.meta.originalCostMicro ?? ledgerMicro) : ledgerMicro);
+
 export interface Recorded {
   ledgerMicro: number;   // what this call adds to the ledger, the day and the run
   rowMicro: number;      // what the row's answer cost (a replay counts its first charge)
@@ -22,8 +29,10 @@ export interface Recorded {
 // Writes the call and moves today's counter and the run's spend with it. A
 // replay is free, unless the ledger never saw the first charge for its key
 // (the answer was lost to a restart, a timeout or a reset): then treg billed
-// it once and this is where that charge is recorded.
-export function recordCall(c: LedgerCall, now = nowDate()): Recorded {
+// it once and this is where that charge is recorded. A negative cost is a job's
+// settled charge under its hold (services/enrich-async-settle.ts): it moves
+// both back. also: written in the same transaction (an async start's job record).
+export function recordCall(c: LedgerCall, now = nowDate(), also?: (r: Recorded) => void): Recorded {
   const day = utcDay(now);
   // ISO with a space, like datetime('now'), so string comparisons agree.
   const at = now.toISOString().replace('T', ' ').slice(0, 19);
@@ -51,7 +60,7 @@ export function recordCall(c: LedgerCall, now = nowDate()): Recorded {
       c.meta.tregError ? (c.tregErrorCode ?? '1') : null, c.meta.servedBy, c.meta.servedVia, c.tier,
       c.meta.cacheHit ? 1 : 0, c.meta.replay ? 1 : 0, at,
     );
-    if (ledgerMicro > 0) {
+    if (ledgerMicro !== 0) {
       db.prepare(`
         INSERT INTO enrich_daily_spend (user_id, day, spent_micro) VALUES (?, ?, ?)
         ON CONFLICT(user_id, day) DO UPDATE SET spent_micro = spent_micro + excluded.spent_micro
@@ -59,9 +68,9 @@ export function recordCall(c: LedgerCall, now = nowDate()): Recorded {
       db.prepare('UPDATE http_runs SET spent_micro = spent_micro + ? WHERE id = ? AND user_id = ?')
         .run(ledgerMicro, c.runId, c.userId);
     }
+    also?.({ ledgerMicro, rowMicro: rowMicroOf(c, ledgerMicro) });
   }).immediate();
-  const rowMicro = c.meta.replay ? (c.meta.originalCostMicro ?? ledgerMicro) : ledgerMicro;
-  return { ledgerMicro, rowMicro };
+  return { ledgerMicro, rowMicro: rowMicroOf(c, ledgerMicro) };
 }
 
 // What a run has spent so far (migration 012's counter, moved with the ledger).

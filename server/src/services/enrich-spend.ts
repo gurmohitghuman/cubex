@@ -59,7 +59,8 @@ const stamp = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice
 // other requests in between: 90 days can hold millions of calls.
 export async function enrichSpend(userId: string, days: number): Promise<EnrichSpend> {
   const day = db.prepare(`
-    SELECT sheet_id, status_column, COALESCE(SUM(cost_micro), 0) AS micro, COUNT(*) AS calls
+    SELECT sheet_id, status_column, COALESCE(SUM(cost_micro), 0) AS micro,
+      SUM(attempt <> 's1') AS calls
     FROM enrichment_calls WHERE user_id = ? AND created_at >= ? AND created_at < ?
     GROUP BY sheet_id, status_column
   `);

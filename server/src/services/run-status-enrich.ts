@@ -14,6 +14,7 @@ import { listProgress } from './enrich-run-status';
 import { dailyLimitOf } from './enrich-agent-shared';
 import { runProviders } from './enrich-providers';
 import { reusedRows } from './enrich-reuse';
+import { waitingJobs } from './enrich-async-jobs';
 
 export interface EnrichRunRow {
   id: string; config: string | null; spent_micro: number | null; pause_reason: string | null;
@@ -26,6 +27,12 @@ export function enrichConfigOf(raw: string | null): EnrichRunConfig | null {
 
 // The enrichment block of a run summary (null: a plain HTTP run). full: the
 // list progress and the daily limit too (one run's status, not a list of runs).
+const waitingPart = (n: number) => ({
+  waiting_for_results: n,
+  ...(n > 0 ? { waiting_note: `${n} ${n === 1 ? 'row' : 'rows'} waiting for the provider's results; Cubex checks `
+    + 'on them now and then.' } : {}),
+});
+
 export function enrichSummaryPart(r: EnrichRunRow, userId: string, full: boolean): Record<string, unknown> {
   const config = enrichConfigOf(r.config);
   if (!config) return {};
@@ -41,6 +48,8 @@ export function enrichSummaryPart(r: EnrichRunRow, userId: string, full: boolean
       pause_reason: r.pause_reason, skipped_rows_missing_inputs: r.skipped_rows ?? 0, test_rows: e.rows.test,
       // Rows filled from an earlier run's found answer at $0; fresh: every row called again.
       reused_rows: reusedRows(r.id, userId), fresh: e.fresh,
+      // A tool that answers later: rows whose job is still going, or whose results are on their way.
+      ...(e.async ? waitingPart(waitingJobs(r.id, userId)) : {}),
       ...(e.list ? {
         list: {
           destination_sheet_id: r.dest_sheet_id, results_per_row: e.list.maxItems,

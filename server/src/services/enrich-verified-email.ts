@@ -28,6 +28,7 @@ export async function verifiedEmailRow(
   const loop = e.email!;
   const budget = e.maxCostPerRowUsd === null ? null : Math.round(e.maxCostPerRowUsd * 1e6);
   let spent = 0, finds = 0, repeats = 0, budgetHit = false;
+  let pending: string | null = null;
   let lastAnswer: unknown = null;
   let best: Judged | null = null;
   const judged = new Map<string, Judged>();
@@ -50,6 +51,7 @@ export async function verifiedEmailRow(
     });
     spent += r.costMicro;
     if ((r.kind === 'row_skip' || r.kind === 'row_fail') && /per-row budget/i.test(r.message)) budgetHit = true;
+    if (r.kind === 'row_fail' && r.pending) pending = r.message;
     return r;
   };
   const check = async (attempt: string, email: string, foundBy: string | null): Promise<Judged | 'stop' | null> => {
@@ -90,7 +92,7 @@ export async function verifiedEmailRow(
     if (j) keep(j);
   }
   // 2. Find, check, find again without the providers already tried.
-  while (finds < ENRICH_VERIFY_MAX_FINDS && !budgetHit) {
+  while (finds < ENRICH_VERIFY_MAX_FINDS && !budgetHit && !pending) {
     finds++;
     const exclude = [...tried].sort();
     const prefer = e.route.prefer.filter(p => !tried.has(p));
@@ -126,6 +128,8 @@ export async function verifiedEmailRow(
     if (j) keep(j);
   }
   const b = best as Judged | null;
+  // A provider that answers later: the row ends there, failed, whatever was kept.
+  if (pending) return { cells: verdictCells('row_fail', pending), stored: undefined, costMicro: spent };
   if (b) {
     return done({
       status: 'completed', statusCell: rejectedCell(b.verdict), fill: 'cubex', reason: null,

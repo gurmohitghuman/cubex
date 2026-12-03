@@ -7,6 +7,7 @@ import { RunResultRows } from './RunResultRows'
 import { PausedNotice } from './PausedNotice'
 import { runActive, type EnrichRunControls } from './useEnrichRun'
 import { reusedRunLine } from './reuse-copy'
+import { waitingLine } from './waiting-line'
 
 interface Props {
   run: EnrichRunControls
@@ -35,6 +36,8 @@ function listLine(s: EnrichRunStatus): string | null {
 }
 
 function headline(s: EnrichRunStatus): string {
+  const waiting = waitingLine(s)
+  if (waiting) return waiting
   if (s.status === 'pending' && s.totalRows === 0) return 'Getting the rows ready…'
   if (s.status === 'completed') {
     return s.totalRows === 0

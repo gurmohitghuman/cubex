@@ -7,6 +7,7 @@ import { summarizeTool, normalizeTool, hiddenReason, type ToolSummary, type Enri
 import { plainText, toolTitle } from '../lib/enrich-tool-label';
 import { jobMatches } from '../lib/enrich-job-match';
 import { searchOrder } from '../lib/enrich-search-order';
+import { withAsync } from './enrich-catalog-async';
 
 export type CatalogFailure = { fail: 'unreachable' | 'not_found' | 'hidden' | 'upstream'; message: string };
 
@@ -66,10 +67,18 @@ export async function searchTools(query: string): Promise<{ ok: ListedTool[] } |
     .slice(0, Math.max(0, ENRICH_SEARCH_RESULTS - lead.length));
   const lists = await listJobs(sorted);
   for (const t of lead) if (t.list && t.capability) lists.add(t.capability);
+  // A tool that answers later is shown only once its status and results tools check out (their details are cached).
+  const later = new Map((await Promise.all(sorted.filter(t => t.answersLater)
+    .map(async t => [t.id, await getTool(t.id)] as const))));
+  const shownTools = sorted.filter(t => !later.has(t.id) || 'ok' in later.get(t.id)!);
+  const addsOf = (t: ToolSummary) => {
+    const found = later.get(t.id);
+    return found && 'ok' in found ? listsRows(found.ok) : lists.has(t.capability ?? '');
+  };
   return {
     ok: [
-      ...lead.map(t => listed(summaryOf(t), t.list !== null)),
-      ...sorted.map(t => listed(t, lists.has(t.capability ?? ''))),
+      ...lead.map(t => listed(summaryOf(t), listsRows(t))),
+      ...shownTools.map(t => listed(t, addsOf(t))),
     ],
   };
 }
@@ -87,6 +96,10 @@ export async function getTool(toolId: string): Promise<{ ok: EnrichTool } | Cata
   if (reason) return { fail: 'hidden', message: `This tool can't run in a sheet (${reason}).` };
   const tool = normalizeTool(res.body);
   if (!tool) return { fail: 'not_found', message: `No tool "${toolId}" in treg's catalog.` };
+  if (ep?.async) {
+    const later = await withAsync(tool, ep.async);
+    if ('fail' in later) return later;
+  }
   if (tool.providers) {
     const names = await providerNames();
     tool.providers = tool.providers.map(p => ({ ...p, name: names[p.provider] ?? p.provider }));
@@ -94,11 +107,18 @@ export async function getTool(toolId: string): Promise<{ ok: EnrichTool } | Cata
   return { ok: tool };
 }
 
+// Whether a listed tool adds rows, as addsRows says for one read in full: a job that answers later only with a
+// results file (one whose results come in its answer fills the row), any other tool when it has a list.
+const listsRows = (t: EnrichTool): boolean => (t.async ? !!t.async.file && t.list !== null : t.list !== null);
+
 // Whether a tool adds its results as rows: a waterfall whose contract answers
-// with a list, or a single tool of such a job (treg lists the job's waterfall,
-// treg.<capability>, among the tool's siblings) whose example has a list.
+// with a list, a job that answers later with a results file, or a single tool
+// of such a job (treg lists the job's waterfall, treg.<capability>, among the
+// tool's siblings) whose example has a list. A job that answers later with its
+// results in its answer reads as a tool that answers at once.
 export async function addsRows(tool: EnrichTool): Promise<boolean> {
   if (!tool.list) return false;
+  if (tool.async?.file) return true;
   if (tool.kind === 'waterfall') return true;
   if (!tool.waterfallId) return false;
   const job = await getTool(tool.waterfallId);
@@ -112,6 +132,7 @@ function summaryOf(t: EnrichTool): ToolSummary {
     kind: t.kind, capability: t.capability, capabilityDescription: t.capabilityDescription,
     platformLabel: t.platformLabel,
     price: t.price, observed: t.observed, childCount: t.childCount, needsOwnKey: t.needsOwnKey,
+    ...(t.answersLater ? { answersLater: true as const } : {}),
   };
 }
 
@@ -120,7 +141,7 @@ function summaryOf(t: EnrichTool): ToolSummary {
 export async function featuredTools(): Promise<{ ok: ListedTool[] } | CatalogFailure> {
   const reads = await Promise.all(ENRICH_FEATURED.map(job => getTool(job.id)));
   if (reads.every(r => 'fail' in r && r.fail === 'unreachable')) return unreachable();
-  return { ok: reads.flatMap(r => ('ok' in r ? [listed(summaryOf(r.ok), r.ok.list !== null)] : [])) };
+  return { ok: reads.flatMap(r => ('ok' in r ? [listed(summaryOf(r.ok), listsRows(r.ok))] : [])) };
 }
 
 // One tool as the drawer's card, for "Edit enrichment" (a column's tool opened

@@ -1,0 +1,114 @@
+{
+  "endpoint": {
+    "id": "cloro.ai-search.chatgpt.scrape.task",
+    "provider": "cloro",
+    "provider_display": "cloro",
+    "name": "Queue a ChatGPT answer scrape, read it when ready",
+    "summary": "Queues a live ChatGPT answer scrape and returns a task id at once; poll cloro.ai-search.task.status for the answer text, sources and entities.",
+    "method": "POST",
+    "path": "/v1/async/task",
+    "kind": "data",
+    "cost": {
+      "type": "per_success",
+      "value": 5,
+      "fallback": {
+        "value": 13,
+        "note": "every add-on, state and 5 prompts"
+      },
+      "currency": "credit",
+      "per": 1,
+      "unit": "call",
+      "settle": "usage",
+      "usage": {
+        "path": "credits.creditsCharged",
+        "unit": "credit"
+      },
+      "source": "observed",
+      "source_url": "https://cloro.dev/docs/guides/making-requests/async.md",
+      "checked": "2026-11-04",
+      "confidence": "verified",
+      "note": "Any of include.rawResponse, searchQueries, ads or shopping adds 2 credits once; payload.state adds 2; each prompt after the first adds 1. A FAILED task is free; an answer that is ChatGPT's own refusal is billed.",
+      "usd": 0.002
+    },
+    "async": {
+      "id_from": "task.id",
+      "poll": {
+        "endpoint": "cloro.ai-search.task.status",
+        "param": {
+          "in": "pathParams",
+          "name": "taskId"
+        }
+      },
+      "status": {
+        "path": "task.status",
+        "progress": [
+          "QUEUED",
+          "PROCESSING"
+        ],
+        "success": [
+          "COMPLETED"
+        ],
+        "failure": [
+          "FAILED"
+        ]
+      },
+      "result": {
+        "path": "response"
+      },
+      "interval": 10
+    },
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "body": {
+        "taskType": {
+          "type": "string",
+          "required": true,
+          "enum": [
+            "CHATGPT"
+          ],
+          "example": "CHATGPT"
+        },
+        "payload": {
+          "type": "object",
+          "required": true,
+          "note": "the body of cloro.ai-search.chatgpt.scrape: prompt (a string, or an array of up to 5 for a multi-turn conversation) and country are required",
+          "example": {
+            "prompt": "best running shoes for flat feet",
+            "country": "US"
+          }
+        }
+      },
+      "bodyType": "json"
+    },
+    "capability": "ai-search.chatgpt.scrape.task",
+    "capability_description": "Queue a live ChatGPT answer scrape and read it when it is ready",
+    "platform": "ai-search",
+    "platform_label": "AI Visibility / AEO",
+    "observed": {
+      "samples": 24116,
+      "ok_rate": 0.9987,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "success": true,
+    "task": {
+      "id": "0b6f2c1e-4a7d-4e55-9b0a-5c2d8e1f7a31",
+      "taskType": "CHATGPT",
+      "status": "QUEUED",
+      "priority": 1,
+      "createdAt": "2026-11-04T08:48:52.531Z",
+      "latencyMs": null,
+      "idempotencyKey": null
+    },
+    "credits": {
+      "creditsToCharge": 5,
+      "creditsCharged": null
+    }
+  }
+}
