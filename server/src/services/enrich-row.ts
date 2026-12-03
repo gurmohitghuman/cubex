@@ -21,7 +21,7 @@ import { verifiedEmailRow } from './enrich-verified-email';
 import { recoverPaidAnswer } from './enrich-recover';
 import { recordCall } from './enrich-ledger';
 import { findReusable, reuseSince } from './enrich-reuse';
-import { openRolesCopies } from '../lib/hiring/open-roles-input';
+import { listCopiesNow } from '../lib/list-day-copy';
 import { writeEnrichmentResult } from './enrich-row-write';
 import type { HTTPRunRow } from './http-runner-status';
 import type { RowStamp } from '../lib/run-inputs/stamp';
@@ -124,6 +124,7 @@ async function singleStep(
   const r: StepResult = await runStep(ctx, {
     toolId: e.toolId, attempt: 't1', rowIndex: row.rowIndex, rowId: row.rowId, parts,
     request: { ...parts, routed, maxCostUsd: e.maxCostPerRowUsd, stopAtFirst: route.stopAtFirst, fresh: e.fresh },
+    missStatuses: e.toolSnapshot.missStatuses,
   });
   if (r.kind === 'answer') {
     if (r.oversize) {
@@ -169,9 +170,10 @@ export async function processEnrichmentRow(
     mapping: config.responseMapping, costMicro: result.costMicro, request, reuseKey, reused: !!result.reused,
     stamp: row.stamp,
     ...(list && result.items && (result.items.length || result.answered)
-      // A run saved on v0.8.48 (resumed since) copies as an Open roles run does now (lib/hiring/open-roles-input.ts).
+      // An Open roles or Social research run saved before (resumed since) copies as one does now
+      // (lib/list-day-copy.ts).
       ? { list: { items: result.items, rowId: row.rowId,
-        copy: copyValues({ ...list, copy: openRolesCopies(config.enrichment.toolId, list.keep, list.copy) },
+        copy: copyValues({ ...list, copy: listCopiesNow(config.enrichment.toolId, list.keep, list.copy) },
           row.data) } }
       : {}),
   });

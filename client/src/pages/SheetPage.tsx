@@ -10,6 +10,7 @@ import { SheetSampleGuide } from '@/components/sample/SampleGuide'
 import { SheetAiVisibilityGuide } from '@/components/ai-visibility/AiVisibilityGuide'
 import { SheetHiringBanner } from '@/components/hiring/HiringBanner'
 import { SheetSocialBanner } from '@/components/social/SocialBanner'
+import { SheetLocalBanner } from '@/components/local/LocalBanner'
 import { SheetTestBanner } from '@/components/sheet-test/SheetTestBanner'
 import { useSheetTest } from '@/hooks/sheet/useSheetTest'
 import { SheetSetupDialogs } from '@/components/setups/SheetSetupDialogs'
@@ -198,6 +199,8 @@ export const SheetPage: React.FC = () => {
   // A "(Data)" cell's sources: the dialog keeps its own state, so opening it leaves the page and the grid alone.
   const sources = useRef<SourcesDialogHandle>(null)
   const openSources = useCallback((cell: SourcesCell) => sources.current?.open(cell), [])
+  const { setShowRunColumns } = modals
+  const openRunColumns = useCallback(() => setShowRunColumns(true), [setShowRunColumns])
   const view = useSheetView({
     activeSheet, sheetData, emptyFilter, openSources,
     reloadSheet: () => loadSheetDataRef.current(activeSheet?.id ?? ''),
@@ -335,6 +338,8 @@ export const SheetPage: React.FC = () => {
       <SheetHiringBanner sheetData={sheetData}
         onChanged={() => { if (activeSheet) void silentReloadRef.current(activeSheet.id) }} />
       <SheetSocialBanner sheetData={sheetData}
+        onChanged={() => { if (activeSheet) void silentReloadRef.current(activeSheet.id) }} />
+      <SheetLocalBanner sheetData={sheetData} onResearch={openRunColumns}
         onChanged={() => { if (activeSheet) void silentReloadRef.current(activeSheet.id) }} />
       <SheetTestBanner sheetData={sheetData} activeSheetId={activeSheet?.id ?? null} controls={sheetTest} />
       <SheetGridArea

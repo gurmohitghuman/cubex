@@ -155,7 +155,7 @@ export function openRolesInput(o: OpenRolesOptions, rolesSheetId: string, timeZo
       // column; First seen: the day the role is added, whoever starts the run (lib/enrich-list.ts copies).
       copy: [
         { from: o.websiteColumn, to: ROLE_COLUMNS.domain, clean: 'domain' },
-        { from: '', to: ROLE_COLUMNS.firstSeen, day: timeZone },
+        { from: '', to: ROLE_COLUMNS.firstSeen, day: timeZone, stamp: true },
       ],
       dedupePath: f.dedupePath, dedupeAlso: f.dedupeAlso, keep: true,
     },
@@ -168,7 +168,7 @@ export function openRolesInput(o: OpenRolesOptions, rolesSheetId: string, timeZo
 // the setup kept none), so every run adds roles the count's domain column matches. Known by its shape: the hiring job
 // index, roles kept, and a column copied into Domain (a hiring check copies none). Any other list job's copies as they
 // were.
-type CopyLike = { from: string; to: string; value?: string; clean?: 'domain'; day?: string | null };
+type CopyLike = { from: string; to: string; value?: string; clean?: 'domain'; day?: string | null; stamp?: true };
 export function openRolesCopies<T extends CopyLike>(toolId: string, keep: boolean | undefined, copy: T[]): T[] {
   if (toolId !== HIRING_DIRECT_TOOL_ID || !keep) return copy;
   if (!copy.some(c => c.to === ROLE_COLUMNS.domain && c.from)) return copy;
@@ -176,6 +176,6 @@ export function openRolesCopies<T extends CopyLike>(toolId: string, keep: boolea
     if (c.to === ROLE_COLUMNS.domain && c.from && !c.clean) return { ...c, clean: 'domain' as const };
     if (c.to !== ROLE_COLUMNS.firstSeen || c.from || c.day !== undefined) return c;
     const { value: _fixed, ...rest } = c;
-    return { ...rest, day: null } as T;
+    return { ...rest, day: null, stamp: true } as T;
   });
 }

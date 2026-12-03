@@ -83,3 +83,19 @@ export function seedVerdict(
   // A value the tool can't take still runs: its row shows why (❌).
   return !built.ok && 'missing' in built ? 'missing' : 'run';
 }
+
+// Cells a row gets before seeding judges it (a local business table's Maps search: services/local-searches.ts),
+// written only into the rows the run takes, with their ⏳ (lib/ready-cells.ts). refusal: why the slice's cells can't
+// be written now (the run fails with it), or null.
+type Cells = Record<string, string>;
+export interface SeedReadier {
+  cells(data: Cells): Cells | null;
+  refusal(fills: Map<number, Cells>): string | null;
+}
+
+// A row's ready cells, when the run's status check lets it through (they never change that check).
+export function readyCells(ready: SeedReadier | undefined, p: SeedPlan<EnrichRunConfig | WaterfallRunConfig>,
+  data: Cells, stale: boolean): Cells | null {
+  if (!ready || (p.statusColumn !== null && !statusMatches(data[p.statusColumn], p.status, stale))) return null;
+  return ready.cells(data);
+}

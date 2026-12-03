@@ -32,6 +32,8 @@ function slimEndpoint(ep: unknown, withInput: boolean): unknown {
     cost: pick(ep.cost, ['type', 'unit', 'usd', 'varies', 'note', 'reserve']),
     observed: pick(ep.observed, ['ok_rate', 'hit_rate', 'samples', 'hit_samples']),
     input: withInput ? ep.input : pick(ep.input, ['bodyType']),
+    // A tool's "no such record" answer (its status), for the run's snapshot (lib/enrich-tool.ts missStatuses).
+    ...(withInput && isObj(ep.miss) ? { miss: pick(ep.miss, ['status']) } : {}),
   };
 }
 

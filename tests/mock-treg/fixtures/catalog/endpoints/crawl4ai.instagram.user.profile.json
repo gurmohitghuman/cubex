@@ -1,0 +1,241 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.instagram.user.profile",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "Profile of an Instagram account",
+  "summary": "Get one public Instagram account: full name, bio, external link and bio links, follower and post counts and verified flag.",
+  "method": "POST",
+  "path": "/recipes/instagram-profile",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "user",
+  "call_template": "treg call crawl4ai.instagram.user.profile --method POST --data '{\"username\":\"nasa\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 0.84,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/recipes",
+   "checked": "2026-11-16",
+   "confidence": "verified",
+   "note": "treg's account price: 0.84 credits a call whatever pages the run fetched, second-source records included; a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00084
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-11",
+  "added": "2026-10-11",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "full_profile": {
+     "type": "boolean",
+     "required": false,
+     "note": "default false",
+     "example": false
+    },
+    "username": {
+     "type": "string",
+     "required": true,
+     "note": "the account: @name or an instagram.com URL",
+     "example": "nasa"
+    }
+   }
+  },
+  "body_allowlist": true,
+  "test_request": {
+   "body": {
+    "username": "nasa"
+   }
+  },
+  "capability": "instagram.user.profile",
+  "capability_description": "Get a user's public profile",
+  "platform": "instagram",
+  "platform_label": "Instagram",
+  "observed": {
+   "samples": 943676,
+   "decided": 942485,
+   "ok_rate": 0.9145,
+   "p50_ms": 1375,
+   "p95_ms": 14362,
+   "last_ok_days": 0,
+   "hit_rate": 0.8856,
+   "hit_samples": 861848
+  }
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.instagram.user.profile",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "instagram.user.profile \u2014 routed: best of 12 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00084,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.00084
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "username",
+    "user_id"
+   ],
+   "observed": {
+    "samples": 591985,
+    "decided": 590048,
+    "ok_rate": 0.9966,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "serpapi.x.instagram-profile",
+   "provider": "serpapi",
+   "provider_display": "SerpApi",
+   "name": "Public Instagram profile by username \u2014 bio, followers",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "engine",
+    "profile_id",
+    "next_page_token"
+   ],
+   "observed": {
+    "samples": 3532,
+    "decided": 3529,
+    "ok_rate": 1.0,
+    "p50_ms": 1364,
+    "p95_ms": 5034,
+    "last_ok_days": 0,
+    "hit_rate": 0.0565,
+    "hit_samples": 3399
+   }
+  },
+  {
+   "id": "tikhub.x.instagram-v1-fetch-user-info-by-id-v2",
+   "provider": "tikhub",
+   "provider_display": "TikHub",
+   "name": "Instagram profile by user id",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.001,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.001
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "user_id"
+   ],
+   "observed": {
+    "samples": 32898,
+    "decided": 32362,
+    "ok_rate": 0.9999,
+    "p50_ms": 1482,
+    "p95_ms": 4346,
+    "last_ok_days": 0,
+    "hit_rate": 0.9974,
+    "hit_samples": 32359
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.instagram.user.profile --method POST --data '{\"username\":\"nasa\"}'",
+ "example_response": {
+  "meta": {
+   "blocked": [],
+   "elapsed_ms": 0,
+   "from_cache": false,
+   "llm_calls": 0,
+   "pages_fetched": 1,
+   "partial": false,
+   "warnings": []
+  },
+  "recipe": "instagram-profile",
+  "rows": [
+   {
+    "biography": "Plumbing for homes and shops.",
+    "category": null,
+    "external_url": "https://www.harbourplumbing.example",
+    "followers": 1800,
+    "following": 90,
+    "full_name": "Harbour Plumbing Example",
+    "is_private": false,
+    "is_verified": false,
+    "posts": 140,
+    "user_id": "100000000000201",
+    "username": "harbourplumbingexample"
+   }
+  ],
+  "usage": {
+   "boxes": [
+    "gate"
+   ],
+   "cache": "miss",
+   "engine": "recipe",
+   "lines": [
+    {
+     "about": "the call",
+     "boxes": [
+      "gate"
+     ],
+     "cache": "miss",
+     "call": "recipes",
+     "engine": "gate",
+     "units": 1
+    }
+   ],
+   "units": 1
+  },
+  "version": 1
+ }
+}

@@ -134,9 +134,11 @@ function tregRefusal(a: CallAnswer, left: RetriesLeft, names: Record<string, str
   return { kind: 'row_fail', message: text || `treg answered ${s}.` };
 }
 
-// names: provider ids -> the names the run shows, for a waterfall's failure message.
+// names: provider ids -> the names the run shows, for a waterfall's failure message. missStatuses: the tool's
+// stored snapshot's (lib/enrich-request.ts RequestTool), the statuses its catalog entry says mean "no such record".
 export function classifyCall(
   a: CallAnswer, retriesLeft: boolean | RetriesLeft, names: Record<string, string> = {},
+  missStatuses: readonly number[] = [],
 ): CallVerdict {
   const left = typeof retriesLeft === 'boolean' ? { provider: retriesLeft, rateLimit: retriesLeft } : retriesLeft;
   if (a.status === null) return { kind: 'retry', afterMs: ENRICH_UNREACHABLE_RETRY_MS, counts: 'unreachable' };
@@ -147,6 +149,10 @@ export function classifyCall(
   }
   if (a.tregError) return tregRefusal(a, left, names);
   if (a.status >= 200 && a.status < 300) return { kind: 'ok' };
+  // A 404 that reached treg (a call id) without treg's header is the provider's own answer, relayed. When the tool's
+  // catalog entry says its 404 means "no such record" (Crawl4AI's company lookup for a domain it doesn't know,
+  // free), it's an answer. Any other 404 stays a failure: a misbuilt request would otherwise skip every row.
+  if (a.status === 404 && a.callId && missStatuses.includes(404)) return { kind: 'row_skip', message: 'Not found' };
   // A 5xx with neither a call id nor treg's header never reached treg's code.
   if (a.status >= 500 && !a.callId) return { kind: 'retry', afterMs: ENRICH_UNREACHABLE_RETRY_MS, counts: 'unreachable' };
   if (a.status === 429 && left.rateLimit) {

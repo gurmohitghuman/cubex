@@ -50,7 +50,7 @@ export const COLUMN_WORDS = {
   [POST_COLUMNS.postedAt]: 'When it was posted, as the platform gave it.',
   [POST_COLUMNS.posted]: 'The day it was posted (worked out from Posted at).',
   [POST_COLUMNS.search]: 'The search words that found it.',
-  [POST_COLUMNS.firstSeen]: 'The day of the Find posts that first found it.',
+  [POST_COLUMNS.firstSeen]: 'The day a search first found it.',
   [STEP_COLUMNS.transcriptText]: 'What is said in the video.',
   [STEP_COLUMNS.hook]: 'How the post grabs attention in its first seconds.',
   [STEP_COLUMNS.tension]: 'What keeps people watching.',

@@ -23,6 +23,7 @@ import { registerEnrichTools } from './tools-enrich';
 import { registerAiVisibilityTool } from './tools-ai-visibility';
 import { registerHiringTool } from './tools-hiring';
 import { registerSocialTool } from './tools-social';
+import { registerLocalTool } from './tools-local';
 import { registerWaterfallTools } from './tools-waterfall';
 import { registerEnrichManageTools } from './tools-enrich-manage';
 import { registerAccountTool } from './tools-account';
@@ -105,6 +106,7 @@ export function registerAllTools(server: McpServer, ctx: McpAuthCtx) {
   registerAiVisibilityTool(server, ctx);
   registerHiringTool(server, ctx);
   registerSocialTool(server, ctx);
+  registerLocalTool(server, ctx);
   registerAccountTool(server, ctx);
   registerToolGuideTool(server, ctx);
   registerTrashTools(server, ctx);

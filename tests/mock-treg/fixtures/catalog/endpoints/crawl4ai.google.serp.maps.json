@@ -1,0 +1,288 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.google.serp.maps",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "Google Maps local business search by keyword, category\u2026",
+  "summary": "Search Google Maps for places, in Google's order, with category, address, map point, rating, phone, website and hours.",
+  "method": "POST",
+  "path": "/recipes/google-maps-places",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "serp",
+  "call_template": "treg call crawl4ai.google.serp.maps --method POST --data '{\"query\":\"coffee\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 0.23,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/recipes",
+   "checked": "2026-11-12",
+   "confidence": "verified",
+   "note": "treg's account price: 0.23 credits a call whatever pages the run fetched, second-source records included; a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00023
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-11",
+  "added": "2026-10-11",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "limit": {
+     "type": "integer",
+     "required": false,
+     "note": "at most 100; default 20"
+    },
+    "location": {
+     "type": "string",
+     "required": false,
+     "note": "the city or area, like Austin, TX; leave it empty to name the place in `query`",
+     "example": "Austin, TX"
+    },
+    "query": {
+     "type": "string",
+     "required": true,
+     "note": "what you would type in Google Maps, like coffee",
+     "example": "coffee"
+    }
+   }
+  },
+  "body_allowlist": true,
+  "test_request": {
+   "body": {
+    "query": "coffee"
+   }
+  },
+  "capability": "google.serp.maps",
+  "capability_description": "Get Google Maps results for a keyword and location",
+  "platform": "google",
+  "platform_label": "Google Keyword Data",
+  "observed": {
+   "samples": 11305098,
+   "decided": 11301549,
+   "ok_rate": 0.9844,
+   "p50_ms": 1847,
+   "p95_ms": 13721,
+   "last_ok_days": 0,
+   "hit_rate": 0.9333,
+   "hit_samples": 11123736
+  }
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.google.serp.maps",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "google.serp.maps \u2014 routed: best of 5 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00023,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.00023
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "q",
+    "country",
+    "language"
+   ],
+   "observed": {
+    "samples": 4046799,
+    "decided": 4035971,
+    "ok_rate": 0.9962,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "serpapi.x.google-maps",
+   "provider": "serpapi",
+   "provider_display": "SerpApi",
+   "name": "Google Maps place results for a query \u2014 rating, address",
+   "scope": "",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-07-28",
+   "params": [
+    "engine",
+    "type",
+    "q",
+    "ll",
+    "start",
+    "place_id"
+   ],
+   "observed": {
+    "samples": 60569,
+    "decided": 45052,
+    "ok_rate": 0.9999,
+    "p50_ms": 953,
+    "p95_ms": 2838,
+    "last_ok_days": 0,
+    "hit_rate": 0.9998,
+    "hit_samples": 41688
+   }
+  },
+  {
+   "id": "serper.google.serp.maps",
+   "provider": "serper",
+   "provider_display": "Serper",
+   "name": "Search Google Maps",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 3,
+    "currency": "credit",
+    "per": 1,
+    "unit": "call",
+    "reported_charge": {
+     "path": "credits",
+     "unit": "credit"
+    },
+    "usd": 0.003
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-24",
+   "params": [
+    "q",
+    "ll",
+    "placeId",
+    "cid",
+    "hl",
+    "page"
+   ],
+   "observed": {
+    "samples": 208121,
+    "decided": 206856,
+    "ok_rate": 0.9999,
+    "p50_ms": 1029,
+    "p95_ms": 2071,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.google.serp.maps --method POST --data '{\"query\":\"coffee\"}'",
+ "example_response": {
+  "meta": {
+   "blocked": [],
+   "elapsed_ms": 0,
+   "from_cache": false,
+   "llm_calls": 0,
+   "pages_fetched": 1,
+   "partial": false,
+   "warnings": []
+  },
+  "recipe": "google-maps-places",
+  "usage": {
+   "boxes": [
+    "gate"
+   ],
+   "cache": "miss",
+   "engine": "recipe",
+   "lines": [
+    {
+     "about": "the call",
+     "boxes": [
+      "gate"
+     ],
+     "cache": "miss",
+     "call": "recipes",
+     "engine": "gate",
+     "units": 1
+    }
+   ],
+   "units": 1
+  },
+  "version": 1,
+  "rows": [
+   {
+    "address": "1 Harbour St, Sampletown",
+    "categories": [
+     "Plumber"
+    ],
+    "category": "Plumber",
+    "cid": "100000000000001",
+    "hours": {
+     "Monday": "7 AM-5 PM"
+    },
+    "latitude": -33.86,
+    "longitude": 151.2,
+    "name": "Harbour Plumbing Example",
+    "phone": "+61 2 0000 0001",
+    "place_id": "ChIJmockplace000001",
+    "position": 1,
+    "rating": 4.8,
+    "review_count": 120,
+    "url": "https://www.google.com/maps/place/?q=place_id:ChIJmockplace000001",
+    "website": "https://www.harbourplumbing.example/"
+   },
+   {
+    "address": "2 Bay Rd, Sampletown",
+    "categories": [
+     "Plumber"
+    ],
+    "category": "Plumber",
+    "cid": "100000000000002",
+    "hours": {
+     "Monday": "8 AM-4 PM"
+    },
+    "latitude": -33.87,
+    "longitude": 151.21,
+    "name": "Bay Drains Example",
+    "phone": null,
+    "place_id": "ChIJmockplace000002",
+    "position": 2,
+    "rating": 4.1,
+    "review_count": 9,
+    "url": "https://www.google.com/maps/place/?q=place_id:ChIJmockplace000002",
+    "website": null
+   }
+  ]
+ }
+}

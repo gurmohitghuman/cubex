@@ -1,9 +1,9 @@
-// Every dialog stays inside the window (components/Modal.tsx): the hiring, AI visibility, social and auto-run
-// dialogs, opened as a person opens them (treg is the harness's mock), at a short window and at a laptop's usual page
-// height: the box inside the window, its main button in view without scrolling (helpers-dialogs-fit.ts). The sheet's
-// dialogs are in dialogs-fit-window.spec.ts.
+// Every dialog stays inside the window (components/Modal.tsx): the hiring, AI visibility, social, local and
+// auto-run dialogs, opened as a person opens them (treg is the harness's mock), at a short window and at a laptop's
+// usual page height: the box inside the window, its main button in view without scrolling (helpers-dialogs-fit.ts).
+// The sheet's dialogs are in dialogs-fit-window.spec.ts.
 import { test, expect, type Page, type APIRequestContext } from '@playwright/test'
-import { authedApi, BASE } from './helpers'
+import { authedApi, BASE, getSheet } from './helpers'
 import { freshTreg, startRun, verifiedEmailRun, waitRun, seedCsv } from './helpers-enrich'
 import { seedViaWebhook } from './helpers-autorun'
 import { companiesCsv, waitAdded } from './helpers-list'
@@ -153,4 +153,44 @@ test('Social find-posts confirm', async ({ page, context }) => {
   const confirm = page.getByTestId('social-find-confirm')
   await expect(confirm).toContainText('Searches 1 search on TikTok', { timeout: 30_000 })
   await expectFits(page, 'social-find-confirm', confirm, confirm.getByTestId('social-find-go'))
+})
+
+async function openLocal(page: Page, api: APIRequestContext, context: { addCookies: (c: any) => Promise<void> }) {
+  await freshTreg(api)
+  await clearTables(api)
+  await login(api, context)
+  await page.goto(`${BASE}/`)
+  await page.getByTestId('local-open').click()
+  const dialog = page.getByTestId('local-dialog')
+  await expect(dialog).toContainText(/Maps rank · \$[\d.]+ a business/, { timeout: 15_000 })
+  await dialog.getByLabel('What kind of business').fill('plumbers')
+  await dialog.getByLabel('Where').fill('Sydney')
+  for (const s of ['Facebook page', 'Google reviews', 'Maps rank']) {
+    await dialog.getByRole('checkbox', { name: s }).check()
+  }
+  await expect(dialog.getByTestId('local-cost')).toContainText('costs at most')
+  return dialog
+}
+
+test('Find local businesses', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  const dialog = await openLocal(page, await authedApi(), context)
+  await expectFits(page, 'local', dialog, [dialog.getByTestId('local-create'), dialog.getByTestId('local-cost')])
+})
+
+test('Find businesses confirm', async ({ page, context }) => {
+  test.setTimeout(120_000)
+  const api = await authedApi()
+  const dialog = await openLocal(page, api, context)
+  await dialog.getByTestId('local-create').click()
+  // The press started the first search; Find businesses prices the next one once it has added its businesses.
+  const banner = page.getByTestId('local-banner')
+  await expect(banner).toBeVisible({ timeout: 30_000 })
+  const sheetId = new URL(page.url()).pathname.split('/').pop()!
+  await until(async () => (await getSheet(api, sheetId)).data.rows.length, n => n === 5, 'businesses found')
+  await banner.getByTestId('local-find').click()
+  const confirm = page.getByTestId('local-find-confirm')
+  await expect(confirm).toContainText('Searches Google Maps for 1 area', { timeout: 30_000 })
+  await expectFits(page, 'local-find-confirm', confirm, confirm.getByTestId('local-find-go'))
+  await clearTables(api)
 })

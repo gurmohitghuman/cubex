@@ -61,6 +61,7 @@ export function destColumns(
   const copy = input.copy.map((c, i) => ({
     id: `c${i + 1}`, from: c.from, to: names[i], ...(c.value !== undefined ? { value: c.value } : {}),
     ...(c.clean ? { clean: c.clean } : {}), ...(c.day !== undefined ? { day: c.day } : {}),
+    ...(c.stamp ? { stamp: true as const } : {}),
   }));
   const fields = input.fields
     ? input.fields.map((f, i) => ({ path: f.path, columnName: names[input.copy.length + i] })) : null;

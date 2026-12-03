@@ -1,0 +1,266 @@
+{
+ "endpoint": {
+  "id": "crawl4ai.google.maps.reviews",
+  "provider": "crawl4ai",
+  "provider_display": "Crawl4AI",
+  "name": "Reviews of a place on Google Maps",
+  "summary": "List the reviews Google Maps shows for one place with stars, text, date, reviewer, likes and the owner's reply.",
+  "method": "POST",
+  "path": "/recipes/google-maps-reviews",
+  "scope": "any_account",
+  "tier": "core",
+  "kind": "data",
+  "domain": "maps",
+  "call_template": "treg call crawl4ai.google.maps.reviews --method POST --data '{\"place\":\"ChIJG-gJw2vKRIYROWi2uwOp8QE\"}'",
+  "cost": {
+   "type": "per_success",
+   "value": 0.14,
+   "currency": "credit",
+   "per": 1,
+   "unit": "call",
+   "source": "observed",
+   "source_url": "https://api.crawl4ai.com/recipes",
+   "checked": "2026-11-16",
+   "confidence": "verified",
+   "note": "treg's account price: 0.14 credits a call whatever pages the run fetched, second-source records included; a reply with no rows, a refused input and a failed run are free. The x-c4-cost header settles the actual charge.",
+   "usd": 0.00014
+  },
+  "async": null,
+  "platform_eligible": true,
+  "platform_blocked": null,
+  "miss": null,
+  "status": null,
+  "status_note": null,
+  "superseded_by": null,
+  "verified": "2026-10-11",
+  "added": "2026-10-11",
+  "docs_url": "https://crawl4ai.com/llms.txt",
+  "has_example": true,
+  "input": {
+   "bodyType": "json",
+   "body": {
+    "limit": {
+     "type": "integer",
+     "required": false,
+     "note": "past the first 5 to 8 reviews, an owner reply carries no date; default 5, at most 100"
+    },
+    "place": {
+     "type": "string",
+     "required": true,
+     "note": "the place's Google Maps link, its place id (ChIJ...) or its cid (the number in a maps?cid= link)",
+     "example": "ChIJG-gJw2vKRIYROWi2uwOp8QE"
+    },
+    "sort": {
+     "type": "string",
+     "required": false,
+     "note": "relevant (Google's order) or newest; default relevant",
+     "example": "newest"
+    }
+   }
+  },
+  "body_allowlist": true,
+  "test_request": {
+   "body": {
+    "place": "ChIJG-gJw2vKRIYROWi2uwOp8QE"
+   }
+  },
+  "capability": "google.maps.reviews",
+  "capability_description": "List the Google Maps reviews of a place",
+  "platform": "google",
+  "platform_label": "Google Keyword Data",
+  "observed": {
+   "samples": 1029272,
+   "decided": 1026403,
+   "ok_rate": 0.9854,
+   "p50_ms": 2157,
+   "p95_ms": 18839,
+   "last_ok_days": 0,
+   "hit_rate": 0.9363,
+   "hit_samples": 1011368
+  }
+ },
+ "provider": {
+  "service": "crawl4ai",
+  "display_name": "Crawl4AI",
+  "limits": "Prepaid credits, 1 credit = $0.001 at the $10 pack. A page already in Crawl4AI's archive costs half; the effort a page needed sets the rest (x0.5 archived, x1 light/standard, x2 browser, x4 the site fought back). Every priced answer carries its exact charge in x-c4-cost (credits) and the running balance in x-c4-balance; a batch line carries \"cost\" and the stream ends with a {\"summary\": {\"cost\": \u2026}} line; a finished job reports usage.cost. Blocked (403), unreachable (502) and fleet-busy (503) answers are not charged. Out of credit answers 402 no_credit, the account's own monthly cap 402 spend_cap, the plan's monthly allowance 402 plan_cap; per-plan pace limits answer 429 with X-RateLimit-* headers. GET /v1/billing/balance trails the per-call header by about a minute.",
+  "pricing_url": "https://api.crawl4ai.com/v1/prices",
+  "docs": "https://api.crawl4ai.com/docs"
+ },
+ "siblings": [
+  {
+   "id": "treg.google.maps.reviews",
+   "provider": "treg",
+   "provider_display": "treg",
+   "name": "google.maps.reviews \u2014 routed: best of 3 providers, own keys first",
+   "scope": "",
+   "kind": "routed",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00014,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "varies": true,
+    "usd": 0.00014
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": null,
+   "params": [
+    "place_id",
+    "limit",
+    "sort",
+    "cursor"
+   ],
+   "observed": {
+    "samples": 505363,
+    "decided": 500870,
+    "ok_rate": 0.9966,
+    "p50_ms": null,
+    "p95_ms": null,
+    "last_ok_days": 0,
+    "hit_rate": null,
+    "hit_samples": 0
+   }
+  },
+  {
+   "id": "litescrape.google.maps.reviews",
+   "provider": "litescrape",
+   "provider_display": "Litescrape",
+   "name": "Read Google Maps reviews",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_success",
+    "value": 0.00015,
+    "currency": "USD",
+    "per": 1,
+    "unit": "call",
+    "usd": 0.00015
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-29",
+   "params": [
+    "place_id",
+    "data_id",
+    "hl",
+    "gl",
+    "sort_by",
+    "topic_id",
+    "query",
+    "num",
+    "next_page_token",
+    "source_metadata",
+    "timeout"
+   ],
+   "observed": {
+    "samples": 1432021,
+    "decided": 1423996,
+    "ok_rate": 0.947,
+    "p50_ms": 3257,
+    "p95_ms": 12911,
+    "last_ok_days": 0,
+    "hit_rate": 0.8373,
+    "hit_samples": 1270645
+   }
+  },
+  {
+   "id": "anyapi.google.maps.reviews",
+   "provider": "anyapi",
+   "provider_display": "AnyAPI",
+   "name": "Google Maps Reviews",
+   "scope": "any_account",
+   "kind": "data",
+   "cost": {
+    "type": "per_call",
+    "value": 0.0035,
+    "currency": "USD",
+    "unit": "call",
+    "reported_charge": {
+     "path": "costUsd",
+     "unit": "usd"
+    },
+    "usd": 0.0035
+   },
+   "platform_eligible": true,
+   "status": null,
+   "status_note": null,
+   "superseded_by": null,
+   "verified": "2026-09-19",
+   "params": [
+    "fields",
+    "max_items",
+    "summary",
+    "jq",
+    "language",
+    "limit",
+    "placeId",
+    "postedLimit",
+    "reviewsFilterString",
+    "sort"
+   ],
+   "observed": {
+    "samples": 101443,
+    "decided": 100049,
+    "ok_rate": 0.9984,
+    "p50_ms": 4039,
+    "p95_ms": 34397,
+    "last_ok_days": 0,
+    "hit_rate": 0.374,
+    "hit_samples": 99856
+   }
+  }
+ ],
+ "call_template": "treg call crawl4ai.google.maps.reviews --method POST --data '{\"place\":\"ChIJG-gJw2vKRIYROWi2uwOp8QE\"}'",
+ "example_response": {
+  "meta": {
+   "blocked": [],
+   "elapsed_ms": 0,
+   "from_cache": false,
+   "llm_calls": 0,
+   "pages_fetched": 1,
+   "partial": false,
+   "warnings": []
+  },
+  "recipe": "google-maps-reviews",
+  "usage": {
+   "boxes": [
+    "gate"
+   ],
+   "cache": "miss",
+   "engine": "recipe",
+   "lines": [
+    {
+     "about": "the call",
+     "boxes": [
+      "gate"
+     ],
+     "cache": "miss",
+     "call": "recipes",
+     "engine": "gate",
+     "units": 1
+    }
+   ],
+   "units": 1
+  },
+  "version": 1,
+  "rows": [
+   {
+    "author": "Sam Example",
+    "date": "2026-11-28T10:00:00Z",
+    "likes": 0,
+    "owner_reply": "Thanks, Sam!",
+    "place_id": "ChIJmockplace000001",
+    "rating": 5,
+    "review_id": "mockreview000001",
+    "text": "Came the same day and fixed the leak.",
+    "url": "https://www.google.com/maps/reviews/mockreview000001"
+   }
+  ]
+ }
+}

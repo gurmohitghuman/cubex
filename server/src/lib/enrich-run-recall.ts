@@ -61,7 +61,8 @@ function recallList(config: EnrichRunConfig): ListInput | null {
     dest: { sheetId: l.destSheetId }, provider: l.provider, maxItems: l.maxItems,
     fields: l.fields?.length ? l.fields.map(f => ({ ...f })) : null,
     copy: l.copy.map(c => ({ from: c.from, to: c.to, ...(c.value !== undefined ? { value: c.value } : {}),
-      ...(c.clean ? { clean: c.clean } : {}), ...(c.day !== undefined ? { day: c.day } : {}) })),
+      ...(c.clean ? { clean: c.clean } : {}), ...(c.day !== undefined ? { day: c.day } : {}),
+      ...(c.stamp ? { stamp: true as const } : {}) })),
     dedupePath: l.dedupe?.path ?? null, ...(l.dedupe?.also?.length ? { dedupeAlso: [...l.dedupe.also] } : {}),
     ...(l.keep ? { keep: true } : {}), ...(l.itemsNamed ? { itemsPath: l.itemsPath } : {}),
   };

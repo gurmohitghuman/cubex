@@ -46,8 +46,9 @@ function recallList(built: ListDraft | null | undefined, r: EnrichRecalledChoice
   // A run that adds rows from a list the catalog doesn't name (itemsPath) is
   // rebuilt from the run alone: the tool reads as one that adds none.
   if (!l || (!built && !l.itemsPath)) return built ?? null
-  // Cubex's own copies (cleaned, or the day a row is added) go back as they were, out of the lists a person edits.
-  const own = l.copy.filter(c => c.clean !== undefined || c.day !== undefined)
+  // Cubex's own copies (cleaned, the day a row is added, a table's stamp) go back as they were, out of the lists a
+  // person edits.
+  const own = l.copy.filter(c => c.clean !== undefined || c.day !== undefined || c.stamp)
   const plain = l.copy.filter(c => !own.includes(c))
   const renamed = plain.filter(c => c.value === undefined && c.to !== c.from)
   return {

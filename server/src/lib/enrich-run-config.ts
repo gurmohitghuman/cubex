@@ -112,6 +112,7 @@ export function requestToolOf(tool: EnrichTool): RequestTool {
   return {
     id: tool.id, method: tool.method, inputs: tool.inputs, identitySets: tool.identitySets,
     derive: tool.derive, queryArrayEncoding: tool.queryArrayEncoding,
+    ...((tool.missStatuses ?? []).includes(404) ? { missStatuses: [404] } : {}),
   };
 }
 

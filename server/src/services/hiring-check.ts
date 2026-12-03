@@ -17,6 +17,7 @@ import { dayIn } from '../lib/ai-visibility/check';
 import { nowDate } from '../lib/clock';
 import { micro, moneyUp } from '../lib/cost-ceiling';
 import { recallChoices, rerunInput } from '../lib/enrich-run-recall';
+import { stampDay } from '../lib/list-day-copy';
 import {
   HIRING_DIRECT_PROVIDER, HIRING_DIRECT_TOOL_ID, ROLE_COLUMNS, SEARCH_COLUMNS, isHiringSearchTool,
 } from '../lib/hiring/names';
@@ -147,9 +148,10 @@ export async function startHiringCheck(
   if (!id) return { fail: 'conflict', message: 'A check of this table is still going.' };
   const input = rerunInput(recalled, ALL, est.highUsd);
   const list = input.list!;
-  // First seen: this check's day, in every role it adds.
-  const copy = list.copy.filter(c => !(c.from === '' && c.to === ROLE_COLUMNS.firstSeen));
-  input.list = { ...list, copy: [...copy, { from: '', to: ROLE_COLUMNS.firstSeen, value: plan.label }], keep: true };
+  // First seen: this check's day, in every role it adds (its column found by its mark, or on a table made before it
+  // by its shape, so a renamed First seen keeps its name: lib/list-day-copy.ts).
+  const job = { toolId: input.toolId, keep: true };
+  input.list = { ...list, copy: stampDay(list.copy, ROLE_COLUMNS.firstSeen, { value: plan.label }, job), keep: true };
   const started = await startEnrichmentRun(userId, rec.searches_sheet_id!, { ...input, noReuse: true })
     .catch((error: Error): RunFail => ({ fail: 'upstream', message: error.message }));
   if ('fail' in started) {

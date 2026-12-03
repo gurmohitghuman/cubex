@@ -1,12 +1,13 @@
 // A social research table's runs as their starts take them, built against
 // treg's catalog before the table is made (services/social-create.ts): each
-// platform's search (a list into its Posts sheet, kept, First seen set by each
-// Find posts), and the steps chosen on its Posts sheet: the transcript, the
+// platform's search (a list into its Posts sheet, kept, First seen the day each
+// post is added), and the steps chosen on its Posts sheet: the transcript, the
 // creator and their recent posts (one answer a row) and comments (a list into
 // Comments, kept). None of them runs here. A platform whose search Cubex can't add rows from now
 // (addsRows) is refused with the platforms that can.
 import type { EnrichRunConfig } from '../lib/enrich-run-config';
 import type { EnrichRunInput, InputBinding } from '../lib/enrich-run-input';
+import type { ListCopyInput } from '../lib/enrich-list-input';
 import {
   COMMENT_COLUMNS as C, POST_COLUMNS as P, SEARCH_COLUMNS, STEP_COLUMNS as S, foundColumn,
 } from '../lib/social/names';
@@ -23,7 +24,7 @@ export interface PlatformRuns {
 }
 
 const ALL = { mode: 'all' as const, status: 'any' as const, test: null, rowIndexes: null };
-const bind = (inputs: Record<string, string>): Record<string, InputBinding> =>
+export const bind = (inputs: Record<string, string>): Record<string, InputBinding> =>
   Object.fromEntries(Object.entries(inputs).map(([k, column]) => [k, { column }]));
 
 function base(toolId: string, columnName: string, inputs: Record<string, InputBinding>, runIf: string | null):
@@ -36,8 +37,9 @@ function base(toolId: string, columnName: string, inputs: Record<string, InputBi
 }
 
 // A list into another sheet (its id filled at create), the source row's `from` column copied into each row.
-function listInput(spec: ListSpec, columnName: string, inputs: Record<string, InputBinding>, perSource: number,
-  copy: Array<{ from: string; to: string; value?: string }>, runIf: string | null): EnrichRunInput {
+// Shared with local business tables (services/local-steps.ts).
+export function listInput(spec: ListSpec, columnName: string, inputs: Record<string, InputBinding>, perSource: number,
+  copy: ListCopyInput[], runIf: string | null): EnrichRunInput {
   return {
     ...base(spec.toolId, columnName, inputs, runIf), fresh: true,
     list: {
@@ -47,7 +49,7 @@ function listInput(spec: ListSpec, columnName: string, inputs: Record<string, In
   };
 }
 
-function stepInput(tool: StepTool, columnName: string, runIf: string): EnrichRunInput {
+export function stepInput(tool: StepTool, columnName: string, runIf: string): EnrichRunInput {
   const values = Object.fromEntries(Object.entries(tool.values ?? {}).map(([k, value]) => [k, { value }]));
   return {
     ...base(tool.toolId, columnName, { ...bind(tool.inputs), ...values }, runIf),
@@ -56,7 +58,7 @@ function stepInput(tool: StepTool, columnName: string, runIf: string): EnrichRun
   };
 }
 
-async function built(input: EnrichRunInput, columns: string[], what: string): Promise<BuiltRun | RunFail> {
+export async function built(input: EnrichRunInput, columns: string[], what: string): Promise<BuiltRun | RunFail> {
   const config = await buildEnrichmentConfig(input, columns, 1);
   if ('fail' in config) return { fail: config.fail, message: `${what}: ${config.message}` };
   return { input, config: config.ok };
@@ -79,7 +81,7 @@ export async function buildSocialRuns(input: SocialInput, postColumns: Record<Pl
     const searchCols = [SEARCH_COLUMNS.words];
     const search = await built(listInput(spec.search, foundColumn(spec.label),
       { [spec.search.query]: { column: SEARCH_COLUMNS.words } }, input.perSearch,
-      [{ from: SEARCH_COLUMNS.words, to: P.search }, { from: '', to: P.firstSeen, value: '' }],
+      [{ from: SEARCH_COLUMNS.words, to: P.search }, { from: '', to: P.firstSeen, day: null, stamp: true }],
       `{{${SEARCH_COLUMNS.words}}} is not empty`), searchCols, `The ${spec.label} search`);
     if ('fail' in search) return search;
     const cols = postColumns[platform];

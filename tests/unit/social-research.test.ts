@@ -7,9 +7,9 @@
 //     the AI steps), Comments with its reaction tag, a Top posts view made active where there are filters, the
 //     record, one History line; nothing paid called and no run;
 //   - Find posts' estimate: free, each platform priced; a start under its most is refused with the estimate now
-//     and starts nothing; at its most, one run per platform keeping the posts found before, First seen this day,
-//     each run's spend limit its platform's most, and the Top posts view's day moved; a platform still searching
-//     refuses the next one;
+//     and starts nothing; at its most, one run per platform keeping the posts found before, First seen the day
+//     each is added, each run's spend limit its platform's most, and the Top posts view's day moved; a platform
+//     still searching refuses the next one;
 //   - the AI steps read only columns their sheet has (the breakdown without the transcript step reads no
 //     Transcript text) and take a post's words as data; Find posts finds a renamed search column by what fills
 //     it; the table is found by any of its sheets, and not once it's in the trash.
@@ -146,7 +146,7 @@ await ok('a start under its most is refused with the estimate now, and starts no
 db.prepare(`UPDATE sheets SET column_filters = replace(column_filters, ?, '2020-01-01'),
   row_filter = replace(row_filter, ?, '2020-01-01') WHERE id = ?`).run(day(7), day(7), t.postsSheets.tiktok!)
 assert.match(JSON.stringify(view(t.postsSheets.tiktok!)), /2020-01-01/)
-await ok('at its most: a run per platform, keeping the posts found before, First seen this day', async () => {
+await ok('at its most: a run per platform, keeping the posts found before, First seen each post\'s day', async () => {
   const out = await startFindPosts(uid, loadSocial(uid, t.id)!, { maxCostUsd: high, timeZone: 'UTC' })
   assert.ok('ok' in out, JSON.stringify(out))
   assert.equal(out.ok.day, day(0))
@@ -156,7 +156,8 @@ await ok('at its most: a run per platform, keeping the posts found before, First
     .all(t.searchesSheetId).map(c => JSON.parse(c as string).enrichment)
   for (const e of configs) {
     assert.equal(e.list.keep, true)
-    assert.ok(e.list.copy.some((c: { to: string; value?: string }) => c.to === 'First seen' && c.value === day(0)))
+    assert.ok(e.list.copy.some((c: { from: string; to: string; day?: string; value?: string }) => c.from === ''
+      && c.to === 'First seen' && c.day === 'UTC' && c.value === undefined))
     assert.ok(typeof e.spendLimitUsd === 'number' && e.spendLimitUsd > 0)
   }
   const moved = JSON.stringify(view(t.postsSheets.tiktok!))

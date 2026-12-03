@@ -21,6 +21,9 @@ export interface RequestTool {
   identitySets: string[][] | null;
   derive: Record<string, string> | null;
   queryArrayEncoding: string | null;
+  // [404] when the catalog says the provider's 404 means "no such record" (the only miss status honoured: a 400
+  // miss can't be told from a request error). Absent from older stored snapshots: their 404s stay failures.
+  missStatuses?: number[];
 }
 
 export type BuiltRequest =

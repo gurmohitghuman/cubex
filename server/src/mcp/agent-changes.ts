@@ -42,6 +42,29 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     version: 'v0.8.55',
     changes: [
       {
+        change: 'added',
+        tools: ['local_businesses'],
+        summary: 'local_businesses makes a table of the businesses Google Maps finds in one or more areas (up to 100 '
+          + 'each), with research steps set up and not run; find_businesses searches (paid).',
+        details: 'Steps: contacts, Facebook, Instagram, live Meta ads, Google reviews, Maps rank; run them with '
+          + 'run_columns on Businesses. find_businesses is an estimate unless estimate_only is false, then needs its '
+          + 'high_usd as max_cost_usd.',
+      },
+      {
+        change: 'changed',
+        tools: ['social_research'],
+        summary: 'A Posts sheet\'s First seen is the day each post is added, whatever starts the search: a rerun, a '
+          + 'schedule or auto-run of a search column writes it too, no longer an empty or older day.',
+      },
+      {
+        change: 'server',
+        summary: 'A tool whose treg catalog entry says its 404 means "no such record" (such as '
+          + 'crawl4ai.companies.enrich) reads "⏭️ Not found" on a 404, free, no longer "❌ The provider '
+          + 'answered 404".',
+        details: 'From the next run of any column using such a tool, reruns, auto-run and schedules included; a run '
+          + 'resumed after the update keeps ❌. Any other 404 still reads ❌, and treg\'s own 404s still fail the run.',
+      },
+      {
         change: 'server',
         summary: 'Estimate high ends now round up, never to the nearest, so max_cost_usd = high_usd + row_most_usd '
           + 'always covers the run (for run_ai_column, estimated_cost_usd.high + row_most_usd).',
