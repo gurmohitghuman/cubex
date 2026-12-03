@@ -1,9 +1,11 @@
 import React from 'react'
 import { SETUP_KIND_LABEL, type StepEstimate } from '@/utils/api/setups'
 import type { EstimateState } from './useUseSetupForm'
+import { moneyUp } from '@/lib/enrich-format'
 
-const usd = (n: number) => (n < 0.01 && n > 0 ? '<$0.01' : `$${n.toFixed(2)}`)
-const range = (low: number, high: number) => (low === high ? usd(low) : `${usd(low)} to ${usd(high)}`)
+// Rounded up as the server rounds a high end (moneyUp), so the Total typed as Max cost is never under the figure the
+// server checks: $0.0009, never "<$0.01"; $0.015, never $0.01.
+const range = (low: number, high: number) => (low === high ? moneyUp(high) : `${moneyUp(low)} to ${moneyUp(high)}`)
 
 function costOf(s: StepEstimate): string {
   if (s.mode === 'again' && s.rows === 0) return 'Nothing to run'

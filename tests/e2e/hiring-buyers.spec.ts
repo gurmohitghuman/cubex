@@ -134,8 +134,9 @@ test('the app: Find buyers… opens at once on the roles\' titles and the cost, 
   // The cost shows as it opens, and adds nothing to the sheet.
   await expect(dialog.getByTestId('column-run-estimate')).toContainText('Buyer search')
   await expect(dialog.getByTestId('hiring-buyers-cost')).toContainText('never more')
-  // One person a company: its most is Findymail's price for one, $0.0198.
-  await expect(dialog.getByTestId('column-run-estimate-row').first()).toContainText('$0.10')
+  // One person a company: its most is Findymail's price for one, $0.0198, so $0.099 for the five (shown rounded up,
+  // never to the nearest cent).
+  await expect(dialog.getByTestId('column-run-estimate-row').first()).toContainText('$0.099')
   await expect(page.getByText(/9 columns/i).first()).toBeVisible()
   // Catch-all emails are off at first (only addresses the check confirms are kept).
   await expect(dialog.getByTestId('hiring-buyers-catch-all')).not.toBeChecked()

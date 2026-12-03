@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import ceilingMod from '../../server/src/lib/cost-ceiling'
 import startMod from '../../server/src/services/run-start-ceiling'
 import ledgerMod from '../../server/src/lib/run-idempotency'
-const { ceilingArgsOf, ceilingProblem, ceilingView, money, moneyUp, usdLimitOf, CAMEL } =
+const { ceilingArgsOf, ceilingProblem, ceilingView, money, moneyUp, usdLimitOf, CAMEL, roundUsd, roundUsdUp } =
   ceilingMod as typeof import('../../server/src/lib/cost-ceiling')
 const { aiCeilingFigures, aiRunLimitsOf, aiRunRequestHash } =
   startMod as typeof import('../../server/src/services/run-start-ceiling')
@@ -18,6 +18,21 @@ const { runRequestHash } = ledgerMod as typeof import('../../server/src/lib/run-
 
 const ok = (label: string) => console.log('ok  ', label)
 const c = (maxCostUsd: number | null, allowUnpriced = false) => ({ maxCostUsd, allowUnpriced })
+
+// --- Four decimals: a high end rounds up --------------------------------------------
+// Six calls at $0.00014 are $0.00084: to the nearest that showed $0.0008, and the step's spend limit stopped it one
+// row short (a paid check, 2026-12-02). Up, it is $0.0009, never less than the cost.
+assert.equal(roundUsdUp(6 * 0.00014), 0.0009)
+assert.equal(roundUsd(6 * 0.00014), 0.0008)
+// Float noise doesn't push an exact amount up a step: 7 x $0.0001 is 0.0007000000000000001 in floats.
+assert.equal(roundUsdUp(7 * 0.0001), 0.0007)
+assert.equal(roundUsdUp(0.1 + 0.2), 0.3)
+assert.equal(roundUsdUp(0), 0)
+assert.equal(roundUsdUp(0.04606), 0.0461)
+for (const usd of [0.00001, 0.000231, 0.0069, 0.03841, 1.23456, 12.0000001]) {
+  assert.ok(roundUsdUp(usd) >= usd - 1e-12, `${usd}`)
+}
+ok('a high end rounds up to four decimals, never below the cost; a low end to the nearest')
 
 // --- The rule -------------------------------------------------------------------
 assert.equal(ceilingProblem({ highUsd: 0.5, unpriced: [] }, c(1)), null)

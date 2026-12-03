@@ -2,7 +2,9 @@
 // reruns over REST and MCP): the column's newest setup recalled
 // (services/waterfall-column.ts) and started on the rows asked for: the ones
 // not run yet, the ones without a result, the failed ones, chosen rows, or
-// all of them. With estimateOnly, the confirm's figures (a pure read).
+// all of them. With estimateOnly, the confirm's figures (a pure read);
+// ignoreRule (a column run's estimate) counts them as if its "Only run if"
+// passed on every row, and is read by the estimate only, never by a start.
 import { ENRICH_ROWS_STATUSES, ENRICH_ROWS_STATUS_WORDS, type EnrichRowsStatus } from '../lib/enrich-run-config';
 import type { WaterfallRunInput } from '../lib/waterfall/input';
 import { newestWaterfallRun, recallInput } from './waterfall-column';
@@ -31,13 +33,14 @@ export function rerunInput(base: WaterfallRunInput, r: WaterfallRerun): Waterfal
 }
 
 export async function rerunWaterfallColumn(
-  userId: string, sheetId: string, r: WaterfallRerun, opts: { estimateOnly: boolean; hasSecretsScope: boolean },
+  userId: string, sheetId: string, r: WaterfallRerun,
+  opts: { estimateOnly: boolean; hasSecretsScope: boolean; ignoreRule?: boolean },
 ): Promise<{ ok: { estimate: WaterfallEstimate } | { started: WaterfallStarted } } | RunFail> {
   const run = newestWaterfallRun(sheetId, userId, r.column);
   if (!run) return { fail: 'not_found', message: `"${r.column}" isn't a waterfall column.` };
   const input = rerunInput(recallInput(run.config, r.column), r);
   if (opts.estimateOnly) {
-    const est = await estimateWaterfall(userId, sheetId, input);
+    const est = await estimateWaterfall(userId, sheetId, opts.ignoreRule ? { ...input, runIf: null } : input);
     return 'fail' in est ? est : { ok: { estimate: est.ok } };
   }
   const out = await startWaterfallRun(userId, sheetId, input, { hasSecretsScope: opts.hasSecretsScope });

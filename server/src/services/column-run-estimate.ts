@@ -1,13 +1,16 @@
 // What a column run could cost, column by column, before anything starts (a
 // pure read; services/column-run.ts). Each column is priced as its column
 // menu prices a rerun (run-controls-estimate.ts): on the rows its mode picks
-// among the chosen ones, with its own newest setup. A column after another
-// chosen column, in an out-of-date mode, may take more rows than are out of
-// date now (the earlier run can change what it reads): priced at most, over
-// its own rows plus the rows those earlier columns take, at its price for
-// every row in scope. A column whose "Only run if" reads a column the run
-// changes is counted on the rows its rule passes now, and says so (its run's
-// spend limit still holds it to the ceiling).
+// among the chosen ones, with its own newest setup. Once the columns it waits
+// for have run, a column can take more rows than it would now: in an
+// out-of-date mode the earlier runs can change what it reads, and an "Only run
+// if" reading a column another chosen column changes (or a clean, formula or
+// lookup column worked out from one) can pass on rows it keeps out now. Such a
+// column is priced at most (at_most): on its own rows plus the rows those
+// earlier columns take, never more than it could take at all (every row in
+// scope; with such a rule, as if it passed on each), at its price for those
+// rows, rounded up. So max_cost_usd = high_usd + row_most_usd lets every column
+// finish when its rows cost what the estimate says.
 import { db } from '../lib/db';
 import { estimateRunControl, type RunControlEstimate } from './run-controls-estimate';
 import { ROWS } from './column-run-step';
@@ -16,7 +19,7 @@ import type { ColumnRunPlanned } from './column-run-plan';
 import type { RunFail } from './run-shared';
 import type { RunKind } from './run-controls-column';
 import type { SetupCeiling } from './setup-ceiling';
-import type { CeilingFigures } from '../lib/cost-ceiling';
+import { microUsdUp, roundUsd as round, roundUsdUp as roundUp, type CeilingFigures } from '../lib/cost-ceiling';
 
 export interface ColumnEstimate {
   column: string; kind: RunKind; layer: number; rows: number;
@@ -37,8 +40,8 @@ export interface ColumnRunEstimate {
 }
 
 const STALE: ReadonlySet<ColumnRunMode> = new Set(['out_of_date', 'empty_or_out_of_date']);
-const round = (n: number) => Math.round(n * 1e4) / 1e4;
 const notes = (...parts: Array<string | null | false>) => parts.filter(Boolean).join(' ') || null;
+const count = (n: number) => n.toLocaleString('en-US');
 
 // layer: 1-based, as get_run (action setup) shows it and a setup's estimate does.
 const zero = (c: { column: string; kind: RunKind; layer: number }): ColumnEstimate => ({
@@ -51,10 +54,24 @@ function viewOf(c: { column: string; layer: number }, e: RunControlEstimate): Co
   return {
     column: c.column, kind: e.kind, layer: c.layer + 1, rows: e.rows,
     low_usd: http || e.lowUsd === null ? null : round(e.lowUsd),
-    high_usd: http || e.highUsd === null ? null : round(e.highUsd),
+    high_usd: http || e.highUsd === null ? null : roundUp(e.highUsd),
     // An HTTP API column's note only says it sends a request a row with no price: sends_requests says that.
     row_most_usd: e.rowMostUsd ?? null, sends_requests: http, at_most: false, note: http ? null : e.note,
   };
+}
+
+// What `rows` of the rows a wider estimate counts could cost, rounded up: an enrichment's rows reusing a found answer
+// cost nothing there, so all of `rows` may be among the others (null: no price, or an HTTP API's requests).
+function highFor(wide: RunControlEstimate, rows: number): number | null {
+  if (wide.highUsd === null || wide.kind === 'http') return null;
+  const paid = wide.rows - wide.reusedRows;
+  return paid > 0 ? roundUp(wide.highUsd * Math.min(rows, paid) / paid) : 0;
+}
+
+function atMostNote(stale: boolean, rule: boolean, earlier: number, rows: number): string {
+  const reads = `the columns before it may change what it reads on up to ${count(earlier)} rows`;
+  const gate = `its "Only run if" reads columns this run changes, so it may take up to ${count(rows)} rows`;
+  return `At most: ${stale && rule ? `${reads}, and ${gate}` : stale ? reads : gate}.`;
 }
 
 // within: the chosen rows' places (null: every row of the sheet).
@@ -65,9 +82,11 @@ export async function estimateColumnRun(
     ?? db.prepare('SELECT COUNT(*) FROM rows WHERE sheet_id = ? AND user_id = ?').pluck()
       .get(sheetId, userId) as number;
   const out: ColumnEstimate[] = [];
-  const price = async (i: number, rows: typeof ROWS[ColumnRunMode]) => {
+  // ignoreRule: as if its "Only run if" passed on every row (an estimate's option only).
+  const price = async (i: number, rows: typeof ROWS[ColumnRunMode], ignoreRule = false) => {
     const c = plan.columns[i];
-    return estimateRunControl(userId, sheetId, { kind: c.kind, main: c.column }, { rows, within }, null);
+    return estimateRunControl(userId, sheetId, { kind: c.kind, main: c.column }, { rows, within }, null,
+      { ignoreRule });
   };
   // Each column after the ones it waits for (layer order), so their rows are known.
   const order = plan.columns.map((_, i) => i).sort((a, b) => plan.columns[a].layer - plan.columns[b].layer);
@@ -84,21 +103,24 @@ export async function estimateColumnRun(
     });
     walk(i);
     const earlier = [...before].reduce((sum, k) => sum + (rowsOf.get(k) ?? 0), 0);
-    if (STALE.has(mode) && earlier > 0 && est.rows < inScope) {
-      const all = await price(i, 'all');
-      if ('fail' in all && !all.nothingToRun) return all;
-      if ('ok' in all && all.ok.rows > est.rows) {
-        const rows = Math.min(all.ok.rows, est.rows + earlier);
-        const share = rows / all.ok.rows;
-        const high = all.ok.highUsd === null || est.sends_requests ? null : round(all.ok.highUsd * share);
-        est = { ...est, rows, high_usd: high, row_most_usd: all.ok.rowMostUsd ?? est.row_most_usd, at_most: true,
-          note: notes(`At most: the columns before it may change what it reads on up to ${earlier.toLocaleString(
-            'en-US')} rows.`, est.note) };
+    // Rows it may take once those have run: in an out-of-date mode, any row in scope; with a rule reading what
+    // another chosen column changes (not its own columns: its rows are picked before it writes), any row its
+    // mode picks, as if the rule passed on each.
+    const mine = new Set(plan.writes[i]);
+    const stale = STALE.has(mode) && est.rows < inScope;
+    const rule = c.ruleReads.some(r => !mine.has(r) && plan.changes.includes(r));
+    if (earlier > 0 && (stale || rule)) {
+      const wide = await price(i, stale ? 'all' : ROWS[mode], rule);
+      if ('fail' in wide && !wide.nothingToRun) return wide;
+      if ('ok' in wide && wide.ok.rows > est.rows) {
+        const rows = Math.min(wide.ok.rows, est.rows + earlier);
+        // A column with no row now: the wider estimate's own note (no price, a fetch fee), from $0 at the low end.
+        const base = est.rows > 0 ? est : { ...viewOf(c, wide.ok), low_usd: est.sends_requests ? null : 0 };
+        est = {
+          ...base, rows, high_usd: highFor(wide.ok, rows), row_most_usd: wide.ok.rowMostUsd ?? est.row_most_usd,
+          at_most: true, note: notes(atMostNote(stale, rule, earlier, rows), base.note),
+        };
       }
-    }
-    if (c.ruleReads.some(r => plan.changes.includes(r))) {
-      est = { ...est, note: notes(est.note, 'Its "Only run if" reads columns this run changes: it may take more '
-        + 'rows than this, up to its spend limit.') };
     }
     rowsOf.set(i, est.rows);
     out[i] = est;
@@ -108,8 +130,8 @@ export async function estimateColumnRun(
     ok: {
       rows_in_scope: inScope,
       low_usd: round(priced.reduce((s, c) => s + (c.low_usd ?? 0), 0)),
-      high_usd: round(priced.reduce((s, c) => s + (c.high_usd ?? 0), 0)),
-      row_most_usd: round(priced.reduce((s, c) => s + (c.row_most_usd ?? 0), 0)),
+      high_usd: roundUp(priced.reduce((s, c) => s + (c.high_usd ?? 0), 0)),
+      row_most_usd: microUsdUp(priced.reduce((s, c) => s + (c.row_most_usd ?? 0), 0)),
       unpriced: out.filter(c => c.rows > 0 && !c.sends_requests && c.high_usd === null).map(c => c.column),
       columns: out,
     },
