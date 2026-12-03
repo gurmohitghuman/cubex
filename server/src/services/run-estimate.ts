@@ -10,7 +10,7 @@ import { FETCH_NO_SITE_NOTE, fetchFindsNoSite } from '../lib/ai-web-tools';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { modelProblem } from '../lib/ai-model-check';
 import { fetchModels } from '../lib/openrouter';
-import { parseTokenPrice, estimateTokens, average, rowCostUsd, roundUsd } from '../lib/ai-cost';
+import { parseTokenPrice, estimateTokens, average, rowCostUsd, roundUsd, roundUsdUp } from '../lib/ai-cost';
 import { priceModelId, rowPricesOf } from '../lib/ai-spend-limit';
 import { rowMostUsd } from './run-estimate-most';
 import { buildMultiOutputInstruction, type OutputColumnSpec } from '../lib/ai-multi-output';
@@ -183,8 +183,12 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
     pricingAvailable = true;
     basis = 'measured';
   }
-  const perRow = row ? { low: roundUsd(row.low), high: roundUsd(row.high) } : null;
-  const cost = row ? { low: roundUsd(row.low * count), high: roundUsd(row.high * count) } : null;
+  // A low end to the nearest, a high end up: the high end is what max_cost_usd is checked against and what a column
+  // run's or a setup's step limit is sized from, so the figure shown and the figure checked are one number, never
+  // less than the run could cost (lib/ai-cost.ts roundUsdUp).
+  const range = (r: Range, n = 1): Range => ({ low: roundUsd(r.low * n), high: roundUsdUp(r.high * n) });
+  const perRow = row ? range(row) : null;
+  const cost = row ? range(row, count) : null;
 
   const notes: string[] = ['Estimate only — actual cost depends on real token usage.'];
   if (out.basis === 'heuristic-no-history') {
@@ -218,7 +222,7 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
       estimated_cost_usd: cost,
       per_row_usd: perRow,
       row_most_usd: rowMost,
-      web_fees_usd: fees ? { low: roundUsd(fees.low * count), high: roundUsd(fees.high * count) } : null,
+      web_fees_usd: fees ? range(fees, count) : null,
       web_search: webSearchEstimate(w),
       basis,
       ...(inFlight ? { in_flight: inFlight } : {}),

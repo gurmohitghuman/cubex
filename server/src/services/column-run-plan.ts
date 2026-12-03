@@ -31,7 +31,8 @@ export interface PlannedColumn {
   between: string[];  // clean, formula and lookup columns it reads its earlier columns through
   ruleReads: string[]; // the columns its "Only run if" reads
 }
-export interface ColumnRunPlanned { columns: PlannedColumn[]; changes: string[] }
+// writes: every column each one's run writes (main first), in the columns' order.
+export interface ColumnRunPlanned { columns: PlannedColumn[]; changes: string[]; writes: string[][] }
 
 const quoted = (names: string[]) => names.map(n => `"${n}"`).join(', ');
 const NOT_RUN: Partial<Record<string, string>> = {
@@ -90,7 +91,7 @@ export function liveColumnClash(sheetId: string, userId: string, mains: string[]
 export function planColumnRun(
   userId: string, sheetId: string, input: Pick<ColumnRunInput, 'columns' | 'rowIds' | 'where'>,
   caller: { hasSecretsScope: boolean },
-): { ok: ColumnRunPlanned & { writes: string[][] } } | RunFail {
+): { ok: ColumnRunPlanned } | RunFail {
   const bad = (message: string): RunFail => ({ fail: 'bad_request', message });
   const columns = getSheetColumns(sheetId, userId, false);
   const kinds = sheetColumnKinds(sheetId, userId);

@@ -7,6 +7,7 @@ import { loadSchedule } from './run-schedule-store';
 import { eachFiringSheet } from './run-schedule-fire';
 import { runColumns, type ColumnRunOutcome } from './column-run';
 import type { RunFail } from './run-shared';
+import { microUsdUp, roundUsd as round, roundUsdUp as roundUp } from '../lib/cost-ceiling';
 
 // A column run's estimate, with what a ceiling adds (column-run.ts).
 export type SheetFiringEstimate = Extract<ColumnRunOutcome, { ok: { estimate: unknown } }>['ok']['estimate'];
@@ -16,11 +17,11 @@ export interface FiringEstimate {
   sheets: Array<{ sheet_id: string; estimate: SheetFiringEstimate }>;
   // Their price, summed (an HTTP API column's requests and a column with no known price are not in it).
   low_usd: number; high_usd: number;
+  // Their row_most_usd, summed: a max_cost_usd of high_usd plus this covers every sheet's run.
+  row_most_usd: number;
   // What wouldn't start now, and why: over max_cost_usd, a column gone, the sheet in the trash.
   problems: string[];
 }
-
-const round = (n: number) => Math.round(n * 1e4) / 1e4;
 
 export async function estimateScheduleFiring(userId: string, id: string, caller: { hasSecretsScope: boolean })
   : Promise<{ ok: FiringEstimate } | RunFail> {
@@ -40,7 +41,8 @@ export async function estimateScheduleFiring(userId: string, id: string, caller:
     ok: {
       sheets, problems,
       low_usd: round(sheets.reduce((n, x) => n + x.estimate.low_usd, 0)),
-      high_usd: round(sheets.reduce((n, x) => n + x.estimate.high_usd, 0)),
+      high_usd: roundUp(sheets.reduce((n, x) => n + x.estimate.high_usd, 0)),
+      row_most_usd: microUsdUp(sheets.reduce((n, x) => n + x.estimate.row_most_usd, 0)),
     },
   };
 }

@@ -40,17 +40,24 @@ function targetSheets(s: ScheduleRow): string[] {
 }
 
 type Run = Omit<ColumnRunInput, 'estimateOnly' | 'maxCostUsd'>;
+const SPENT = 'The firing\'s max_cost_usd went to the sheets before it.';
 // A sheet's share of a table firing's max_cost_usd: what max_cost_usd is checked against in its estimate (the high
-// end, and one row's most for each AI column), out of what is left; a millionth of a dollar when it needs nothing now.
+// end, and one row's most for each AI column), out of what is left, and need, the micro-dollars it takes from what
+// is left: just that, so a max_cost_usd equal to the sheets' estimates summed covers every sheet. One that needs
+// nothing now runs under a millionth of a dollar (a ceiling is more than $0) and takes nothing.
 async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, secrets: boolean)
-  : Promise<{ usd: number } | { error: string }> {
-  const est = await runColumns(s.user_id, sheetId, { ...run, estimateOnly: true, maxCostUsd: left },
+  : Promise<{ usd: number; need: number } | { error: string }> {
+  const est = await runColumns(s.user_id, sheetId, { ...run, estimateOnly: true, maxCostUsd: Math.max(left, 1e-6) },
     { hasSecretsScope: secrets });
   if ('fail' in est) return { error: est.message };
   if (!('estimate' in est.ok)) return { error: 'It couldn\'t be priced.' };
   const e = est.ok.estimate;
-  if (e.over_ceiling) return { error: e.ceiling_problem ?? 'It could cost more than what is left of max_cost_usd.' };
-  return { usd: Math.min(left, Math.max(1, micro(e.high_usd) + micro(e.row_most_usd) + 1) / 1e6) };
+  const need = micro(e.high_usd) + micro(e.row_most_usd);
+  if (e.over_ceiling) {
+    return { error: left <= 0 && need > 0 ? SPENT
+      : e.ceiling_problem ?? 'It could cost more than what is left of max_cost_usd.' };
+  }
+  return { usd: Math.max(1, need) / 1e6, need };
 }
 
 // One sheet of a firing: its column run, the most it may spend (a table's share of max_cost_usd), and said, which
@@ -81,15 +88,16 @@ export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boo
     const run: Run = { columns, mode: s.rows, rowIds: null, where: null, allowUnpriced: s.allow_unpriced === 1,
       webhookId: null };
     let max = left;
+    let need = 0;
     if (shared) {
-      if (left! <= 0) { said('The firing\'s max_cost_usd went to the sheets before it.'); continue; }
       const share = await runAs(actor, () => shareOf(s, sheetId, run, left!, secrets));
       if ('error' in share) { said(share.error); continue; }
       max = share.usd;
+      need = share.need;
     }
     if (!await go({ sheetId, run, max, said })) continue;
     went++;
-    if (shared) left = (micro(left!) - micro(max!)) / 1e6;
+    if (shared) left = (micro(left!) - need) / 1e6;
   }
   if (s.table_id && went === 0 && errors.length === 0) {
     errors.push(named ? 'No sheet of the table has these columns.' : 'No sheet of the table has a run column.');

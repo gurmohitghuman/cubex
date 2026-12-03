@@ -4,6 +4,9 @@
 // take, with the column's own settings: an AI column renders its prompt over
 // them (services/run-estimate.ts), an HTTP API column has no price (only its
 // rows), an enrichment and a waterfall quote their own estimate and run limit.
+// ignoreRule (a column run's estimate, column-run-estimate.ts): priced as if its
+// "Only run if" passed on every row, for a rule reading what the run changes.
+// An estimate's option only: nothing here starts a run.
 import { db } from '../lib/db';
 import { existingRowIndexes } from '../lib/run-rows';
 import type { OutputColumnSpec } from '../lib/ai-multi-output';
@@ -34,6 +37,7 @@ export interface RunControlEstimate {
   note: string | null;
 }
 type Outcome = { ok: RunControlEstimate } | RunFail;
+export interface EstimateOptions { ignoreRule?: boolean }
 
 interface AiSettings {
   prompt: string; system_prompt: string | null; model: string | null; use_openrouter_web_search: number;
@@ -57,7 +61,9 @@ async function rerunRows(sheetId: string, userId: string, main: string, t: RunTa
   return resolveRerunTargets(sheetId, userId, main, modeOf(t), scopeOf(t));
 }
 
-async function estimateAi(userId: string, sheetId: string, main: string, t: RunTarget): Promise<Outcome> {
+async function estimateAi(
+  userId: string, sheetId: string, main: string, t: RunTarget, o: EstimateOptions,
+): Promise<Outcome> {
   const run = latestAi(sheetId, userId, main);
   if (!run) return { fail: 'not_found', message: 'No AI run found for this column' };
   const targets = await rerunRows(sheetId, userId, main, t);
@@ -66,7 +72,8 @@ async function estimateAi(userId: string, sheetId: string, main: string, t: RunT
     sheetId, prompt: run.prompt, systemPrompt: run.system_prompt ?? undefined, model: run.model ?? undefined,
     useOpenRouterWebSearch: !!run.use_openrouter_web_search, useWebFetch: !!run.use_web_fetch,
     outputColumns: run.output_columns ? JSON.parse(run.output_columns) as OutputColumnSpec[] : undefined,
-    maxChars: run.max_chars, targetRowIndexes: targets ?? undefined, runIf: run.run_if, concurrency: run.concurrency,
+    maxChars: run.max_chars, targetRowIndexes: targets ?? undefined, runIf: o.ignoreRule ? null : run.run_if,
+    concurrency: run.concurrency,
     search: run.use_openrouter_web_search ? {
       engine: (run.web_search_engine ?? 'auto') as SearchEngine, mode: run.web_search_mode,
       maxPerRow: run.web_search_max_per_row,
@@ -86,13 +93,16 @@ async function estimateAi(userId: string, sheetId: string, main: string, t: RunT
   };
 }
 
-async function estimateHttp(userId: string, sheetId: string, main: string, t: RunTarget): Promise<Outcome> {
+async function estimateHttp(
+  userId: string, sheetId: string, main: string, t: RunTarget, o: EstimateOptions,
+): Promise<Outcome> {
   const config = db.prepare(`SELECT config FROM http_runs WHERE sheet_id = ? AND user_id = ? AND master_column_name = ?
     ORDER BY created_at DESC, rowid DESC LIMIT 1`).pluck().get(sheetId, userId, main) as string | undefined;
   if (!config) return { fail: 'not_found', message: 'No HTTP run found for this column' };
   const targets = await rerunRows(sheetId, userId, main, t);
   if (targets?.length === 0) return NOTHING;
-  const est = await estimateHttpRun(userId, sheetId, targets ?? undefined, (JSON.parse(config) as HTTPAPIConfig).runIf);
+  const rule = o.ignoreRule ? null : (JSON.parse(config) as HTTPAPIConfig).runIf;
+  const est = await estimateHttpRun(userId, sheetId, targets ?? undefined, rule);
   if ('fail' in est) return est.fail === 'no_rows' ? NOTHING : { fail: est.fail, message: est.message };
   return {
     ok: {
@@ -104,14 +114,15 @@ async function estimateHttp(userId: string, sheetId: string, main: string, t: Ru
 
 export async function estimateRunControl(
   userId: string, sheetId: string, col: RunColumn, t: RunTarget, rowGeneration: number | null,
+  o: EstimateOptions = {},
 ): Promise<Outcome> {
-  if (col.kind === 'ai') return estimateAi(userId, sheetId, col.main, t);
-  if (col.kind === 'http') return estimateHttp(userId, sheetId, col.main, t);
+  if (col.kind === 'ai') return estimateAi(userId, sheetId, col.main, t, o);
+  if (col.kind === 'http') return estimateHttp(userId, sheetId, col.main, t, o);
   const rows = enrichRowsOf(t);
   if (col.kind === 'enrichment') {
     const out = await rerunEnrichmentColumn(userId, sheetId, {
       column: col.main, rows, estimateOnly: true, spendLimitUsd: null, rowGeneration,
-    });
+    }, { ignoreRule: o.ignoreRule });
     if ('fail' in out) return out;
     if (!('estimate' in out.ok)) return { fail: 'bad_request', message: 'It couldn\'t be priced.' };
     const e = out.ok.estimate;
@@ -126,7 +137,7 @@ export async function estimateRunControl(
   const out = await rerunWaterfallColumn(userId, sheetId, {
     column: col.main, status: rows.status, rowIndexes: rows.rowIndexes, test: null, rowGeneration, fresh: false,
     noReuse: false, spendLimitUsd: null,
-  }, { estimateOnly: true, hasSecretsScope: true });
+  }, { estimateOnly: true, hasSecretsScope: true, ignoreRule: o.ignoreRule });
   if ('fail' in out) return out;
   if (!('estimate' in out.ok)) return { fail: 'bad_request', message: 'It couldn\'t be priced.' };
   const e = out.ok.estimate;

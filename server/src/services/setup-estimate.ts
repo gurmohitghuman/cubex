@@ -4,7 +4,8 @@
 // a row and cost nothing here; clean and formula steps are free. A later step
 // can't see the values earlier steps will write: an AI prompt reading them is
 // priced as if each held a few words (so a long value makes it cost more),
-// and a rule reading them is left out (so every row counts). An AI step also
+// and a rule reading them (or a clean, formula or lookup column of the sheet
+// worked out from them) is left out, so every row counts. An AI step also
 // says one row's most (row_most_usd), which its run's spend limit keeps room
 // for: a ceiling must cover that on top of the high ends. A step carrying
 // a column of the sheet on is priced on the rows it hasn't done, with the
@@ -22,6 +23,8 @@ import type { EstimateRowsFrom } from './run-estimate-rows';
 import { fixedInputs } from '../lib/enrich-estimate-input';
 import { estimateEnrichment } from './enrich-setup';
 import { estimateAgain } from './setup-estimate-again';
+import { microUsdUp, roundUsd, roundUsdUp } from '../lib/cost-ceiling';
+import { derivedGraph } from '../lib/derived-loops';
 
 export interface StepEstimate {
   column: string; kind: StepKind; layer: number; mode: StepMode;
@@ -42,20 +45,38 @@ export interface SetupEstimate {
 }
 
 const EARLIER_VALUE = 'a value an earlier step writes';
-export const round = (n: number) => Math.round(n * 1e4) / 1e4;
+// A low end to the nearest, a high end up (lib/cost-ceiling.ts says why).
+export const round = roundUsd;
+export const roundUp = roundUsdUp;
 // Rounded up, so the room kept is never less than the run's spend limit asks for.
 export const rowMostOf = (e: { row_most_usd: number | null }) =>
-  (e.row_most_usd === null ? null : Math.ceil(e.row_most_usd * 1e6 - 1e-6) / 1e6);
+  (e.row_most_usd === null ? null : microUsdUp(e.row_most_usd));
 
-// A rule reading a column the setup writes (made new, or carried on) is left out: those values will change.
+// What a setup changes: the columns its steps write, and the sheet's clean, formula and lookup columns worked out
+// from them (they follow on their own). A call's items have no sheet: only what the steps write.
+function changedBy(userId: string, sheetId: string | null, made: string[]): string[] {
+  if (sheetId === null) return made;
+  const out = new Set(made);
+  const derived = derivedGraph(sheetId, userId);
+  for (let grew = true; grew;) {
+    grew = false;
+    for (const [column, inputs] of derived) {
+      if (!out.has(column) && inputs.some(c => out.has(c))) { out.add(column); grew = true; }
+    }
+  }
+  return [...out];
+}
+
+// A rule reading a column the setup changes (made new, carried on, or worked out from one) is left out: those
+// values will change.
 export async function aiEstimate(
   userId: string, from: EstimateRowsFrom, s: AiStep, sheetColumns: string[], made: string[],
-  rowIndexes: number[] | null,
+  rowIndexes: number[] | null, changes: string[] = made,
 ) {
   const later = columnLookup(made);
   const prompt = s.prompt.replace(COLUMN_REF_PATTERN, (full, token: string) =>
     (later.prompt(token) !== undefined ? EARLIER_VALUE : full));
-  const ruleOk = !s.runIf || ruleColumns(s.runIf).every(c => sheetColumns.includes(c) && !made.includes(c));
+  const ruleOk = !s.runIf || ruleColumns(s.runIf).every(c => sheetColumns.includes(c) && !changes.includes(c));
   return estimateAiRun(userId, {
     ...from, prompt, systemPrompt: s.systemPrompt ?? undefined, model: s.model ?? undefined,
     useOpenRouterWebSearch: s.webSearch, useWebFetch: s.webFetch, outputColumns: s.outputColumns ?? undefined,
@@ -73,13 +94,14 @@ export async function estimateSetup(
   const made = plan.spec.steps.flatMap(stepColumns);
   const steps: StepEstimate[] = [];
   const { sheetId } = from;
+  const changes = changedBy(userId, sheetId, made);
   for (const [i, s] of plan.spec.steps.entries()) {
     const base = { column: mainColumn(s), kind: s.kind, layer: plan.layers[i] + 1, mode: plan.modes[i], rows,
       note: null, low_usd: null, high_usd: null, row_most_usd: null, sends_requests: false, free: false };
     const own = plan.modes[i] === 'again' ? existing.find(c => c.columns[0] === base.column)?.step : undefined;
     // Carrying a column on needs the sheet that has it (a call's items have none: every step is new there).
     if (own && sheetId !== null) {
-      steps.push(await estimateAgain(userId, sheetId, own, base, { sheetColumns, made, rowIndexes }));
+      steps.push(await estimateAgain(userId, sheetId, own, base, { sheetColumns, made, changes, rowIndexes }));
       continue;
     }
     if (s.kind === 'clean' || s.kind === 'formula') { steps.push({ ...base, free: true }); continue; }
@@ -95,24 +117,24 @@ export async function estimateSetup(
       });
       if (!('ok' in out)) steps.push({ ...base, note: out.message });
       else if (!out.ok.priceKnown) steps.push({ ...base, note: 'Billed by the provider on your own key.' });
-      else steps.push({ ...base, low_usd: round(out.ok.estimate.lowUsd), high_usd: round(out.ok.estimate.highUsd) });
+      else steps.push({ ...base, low_usd: round(out.ok.estimate.lowUsd), high_usd: roundUp(out.ok.estimate.highUsd) });
       continue;
     }
-    const out = await aiEstimate(userId, from, s, sheetColumns, made, rowIndexes);
+    const out = await aiEstimate(userId, from, s, sheetColumns, made, rowIndexes, changes);
     if ('fail' in out) { steps.push({ ...base, note: out.message }); continue; }
     const cost = out.ok.estimated_cost_usd;
     steps.push({
       ...base, rows: out.ok.rows_to_process, low_usd: cost ? round(cost.low) : null,
-      high_usd: cost ? round(cost.high) : null, row_most_usd: cost ? rowMostOf(out.ok) : null,
+      high_usd: cost ? roundUp(cost.high) : null, row_most_usd: cost ? rowMostOf(out.ok) : null,
       note: [cost ? null : 'No price is known for its model.', out.fetchNote].filter(Boolean).join(' ') || null,
     });
   }
   const priced = steps.filter(s => s.low_usd !== null);
   return {
     rows, steps,
-    row_most_usd: Math.ceil(priced.reduce((n, s) => n + (s.row_most_usd ?? 0), 0) * 1e6 - 1e-6) / 1e6,
+    row_most_usd: microUsdUp(priced.reduce((n, s) => n + (s.row_most_usd ?? 0), 0)),
     low_usd: round(priced.reduce((n, s) => n + s.low_usd!, 0)),
-    high_usd: round(priced.reduce((n, s) => n + s.high_usd!, 0)),
+    high_usd: roundUp(priced.reduce((n, s) => n + s.high_usd!, 0)),
     unpriced: steps.filter(s => s.low_usd === null && !s.free && !s.sends_requests).map(s => s.column),
   };
 }

@@ -2,7 +2,9 @@
 // AI column on a priced model (OpenRouter's model list from a stand-in): a sheet's schedule is priced as run_columns'
 // estimate_only prices the same columns and rows; one over its max_cost_usd says why it wouldn't start, as its
 // firing would; a table's schedule shares its max_cost_usd in sheet order, so a sheet left without room is named
-// in problems and not priced; an HTTP API column is its requests with no price; and nothing starts or is written.
+// in problems and not priced, and one whose max_cost_usd is its estimate's high_usd plus row_most_usd prices every
+// sheet (a sheet that needs nothing takes nothing from it); an HTTP API column is its requests with no price; and
+// nothing starts or is written.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
@@ -25,6 +27,7 @@ const { runMigrations } = await import('../../server/src/db/migrate')
 const store = await import('../../server/src/services/run-schedule-store')
 const { estimateScheduleFiring } = await import('../../server/src/services/run-schedule-estimate')
 const { runColumns } = await import('../../server/src/services/column-run')
+const { roundUsdUp } = await import('../../server/src/lib/cost-ceiling')
 runMigrations()
 console.warn = () => {}
 
@@ -55,10 +58,20 @@ const [p1, p2] = ['P1', 'P2'].map((name, k) => {
     VALUES (?,?,?,'Fit (Output)','Describe /name','test/priced','completed',3)`).run(uuid(), sid, uid)
   return sid
 })
-db.prepare(`INSERT INTO http_runs (id,sheet_id,user_id,config,status,master_column_name,total_rows)
-  VALUES (?,?,?,?,'completed','Ping',3)`).run(uuid(), p1, uid, JSON.stringify({
-  requestConfig: { url: 'https://example.com/ping?q={{Name}}', method: 'GET', headers: {} }, responseMapping: [],
-  previewSize: 5 }))
+// P0, first in the table: only an HTTP API column "Ping", so a firing there needs nothing of max_cost_usd.
+const p0 = uuid()
+db.prepare('INSERT INTO sheets (id,table_id,user_id,name,column_order,position) VALUES (?,?,?,?,?,-1)')
+  .run(p0, tid, uid, 'P0', JSON.stringify(['Name', 'Ping']))
+for (let i = 0; i < 3; i++) {
+  db.prepare('INSERT INTO rows (id,sheet_id,user_id,row_index,data) VALUES (?,?,?,?,?)')
+    .run(uuid(), p0, uid, i, JSON.stringify({ Name: `P${i}` }))
+}
+for (const sid of [p1, p0]) {
+  db.prepare(`INSERT INTO http_runs (id,sheet_id,user_id,config,status,master_column_name,total_rows)
+    VALUES (?,?,?,?,'completed','Ping',3)`).run(uuid(), sid, uid, JSON.stringify({
+    requestConfig: { url: 'https://example.com/ping?q={{Name}}', method: 'GET', headers: {} }, responseMapping: [],
+    previewSize: 5 }))
+}
 const caller = { hasSecretsScope: false }
 const daily = { rows: 'all', cadence: 'daily', at_time: '09:00', time_zone: 'UTC' }
 const fit = ok(await runColumns(uid, p1, { columns: ['Fit (Output)'], mode: 'all', rowIds: null, where: null,
@@ -113,7 +126,21 @@ await check("a table's schedule shares its max_cost_usd: the sheet left without 
     const roomy = ok(store.changeSchedule(uid, s.id, { max_cost_usd: need * 3 }, caller))
     const both = await estimate(roomy.id)
     assert.deepEqual([both.sheets.map(x => x.sheet_id), both.problems], [[p1, p2], []])
-    assert.equal(both.high_usd, Math.round(fit.estimate.high_usd * 2 * 1e4) / 1e4)
+    // Summed and rounded up to $0.0001: a high end is never under what the sheets' runs could cost.
+    assert.equal(both.high_usd, roundUsdUp(fit.estimate.high_usd * 2))
+  })
+
+await check("a table's schedule whose max_cost_usd is its estimate's high_usd plus row_most_usd prices every sheet",
+  async () => {
+    const s = ok(store.createSchedule(uid, { ...daily, table_id: tid }, caller))
+    const free = await estimate(s.id)
+    assert.deepEqual([free.sheets.map(x => x.sheet_id), free.problems], [[p0, p1, p2], []])
+    assert.equal(free.row_most_usd, Math.round(fit.estimate.row_most_usd * 2 * 1e6) / 1e6)
+    const exact = ok(store.changeSchedule(uid, s.id, { max_cost_usd: free.high_usd + free.row_most_usd }, caller))
+    const e = await estimate(exact.id)
+    // Each sheet took what it needs, no more: the last one fits exactly; P0 needed nothing and took nothing.
+    assert.deepEqual([e.sheets.map(x => x.sheet_id), e.problems], [[p0, p1, p2], []])
+    assert.deepEqual([e.high_usd, e.row_most_usd], [free.high_usd, free.row_most_usd])
   })
 
 await check('an unknown schedule is not found', async () => {
