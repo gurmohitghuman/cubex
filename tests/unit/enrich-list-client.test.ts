@@ -125,6 +125,10 @@ check('Edit keeps a copy under another name, keep mode and the other duplicate p
   && JSON.stringify(resent.dedupeAlso) === '["$._id"]' && resent.dedupePath === '$.application_link')
 const moved = listRequest({ ...recalled, fields: recalled.fields!.map(f => ({ ...f, enabled: true })),
   dedupePath: '$.job_title' })
+check('a job\'s stored size (up to 100,000) comes back within the 100 results per row the form sends',
+  applyRecall({ list: buildListDraft(tool, {}, columns, sheets) } as any,
+    { ...choices, list: { ...hiringList, maxItems: 250 } }, 'Roles found').list!.maxItems === 100
+  && recalled.maxItems === hiringList.maxItems)
 check('a new duplicate path drops the other paths', moved.dedupeAlso === undefined && moved.keep === true)
 check('a list with none of them sends none', (() => {
   const plain = listRequest(list)
