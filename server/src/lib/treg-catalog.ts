@@ -29,7 +29,10 @@ function slimEndpoint(ep: unknown, withInput: boolean): unknown {
     ...pick(ep, ['id', 'name', 'summary', 'provider', 'provider_display', 'kind', 'method', 'capability',
       'capability_description', 'platform', 'platform_label', 'async', 'status', 'superseded_by',
       'platform_eligible', 'platform_blocked', 'overflow_price_usd', 'strict_query', 'routed_children']),
-    cost: pick(ep.cost, ['type', 'unit', 'usd', 'varies', 'note', 'reserve']),
+    // table..worst_case: a unit price times an input, and what treg holds for a price settled by usage
+    // (lib/enrich-tool-price.ts).
+    cost: pick(ep.cost, ['type', 'unit', 'usd', 'varies', 'note', 'reserve', 'table', 'table_default', 'usd_default',
+      'display', 'display_unit', 'fallback', 'settle', 'usage', 'value', 'worst_case']),
     observed: pick(ep.observed, ['ok_rate', 'hit_rate', 'samples', 'hit_samples']),
     input: withInput ? ep.input : pick(ep.input, ['bodyType']),
     // A tool's "no such record" answer (its status), for the run's snapshot (lib/enrich-tool.ts missStatuses).

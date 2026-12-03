@@ -28,6 +28,10 @@ export const spent = (value: number): string => (value === 0 ? '$0.00' : formatC
 export const limitText = (value: number): string =>
   (Math.abs(value * 100 - Math.round(value * 100)) < 1e-9 ? usd(value) : `$${value.toFixed(6).replace(/0+$/, '')}`)
 
+// An amount to the micro-dollar the ledger keeps, for sums read against each other (a job's hold, its final
+// charge and what came back): $0.0114, never $0.011 next to $0.0095 and $0.0019.
+export const exactUsd = (value: number): string => limitText(value)
+
 // Daily limits reset at midnight UTC; say when that is for the reader.
 export function utcMidnightLocal(now = new Date()): string {
   const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1))

@@ -42,6 +42,21 @@ refused (401).
   answers the share of the search's roles that pass them) and `jobCountRefuses` (fields a count answers 422 for).
   `hirebase.jobs.search` called directly applies the filters to the same roles and bills each role. The AI engines (cloro's scrapers, treg's Perplexity job) answer from the question
   with made-up brands and generic sites (ai-search.mjs), so specs can check which brands an answer names.
+- Tools that answer later (async-jobs.mjs, `mapsdata.web.scrape.job.start`, `.status`, `.results`), shaped after
+  two paid checks of 2026-12-02: the start answers 202 with a queued job, charges its hold (total_limit leads at
+  $0.0019) and sends the async descriptor in `X-Treg-Async`; the status tool runs it to its end after `asyncPolls`
+  checks (default 1), ending as `asyncOutcome` (`completed`, `failed`, or `cancelled`, which is billed); the
+  results tool answers a signed link under `asyncFileBase` (`asyncFilePath`, default `/maps/<job id>.csv`; a
+  spec's receiver serves it, and `leadsCsv(n)` in leads-csv.mjs writes the file with the real columns). The job
+  finds `asyncEmails` leads with an email (default 5). At its end the hold is settled to the leads with an email it
+  delivered (a negative billing entry with `settle: true`) or released, and `GET /calls/<start call id>` (the call
+  record) answers `async_task` (`pending` for the first `asyncSettlePending` reads); an unknown call id is a 404.
+- A tool that answers later with its results inline (async-tasks.mjs, `cloro.ai-search.chatgpt.scrape.task` and
+  `cloro.ai-search.task.status`, from the catalog entry): the start holds the price's most (its fallback of 13
+  credits at $0.002 for 5, 5200 micro) and answers 402 `route_max_cost` when `X-Treg-Route-Max-Cost` is under it,
+  as treg did in a paid check of 2026-12-02; the status tool ends the task after `taskPolls` checks (default 1) as
+  `taskOutcome` (`COMPLETED`, with a made-up answer under `response`, or `FAILED`, which is free), settling the hold
+  to the 5 credits charged, and `GET /calls/<start call id>` answers its `async_task`.
 - `GET /__mock/billing`: every charge, by Idempotency-Key. `GET /__mock/state` also has
   `inFlightCount`, the calls still being answered: a spec that stops a run waits for 0 before
   checking the bill, so a late charge never lands in the next spec's log.
@@ -67,6 +82,11 @@ replaced: people are fictional (Ada Lovelace, Grace Hopper), domains are `.examp
   `findymail.search.employees` (a company's people by job title) is from treg's public catalog of 2026-11-27;
   people-titles.mjs answers one made-up person per title asked, named after the website, and none (free) for a
   website naming "nobody".
+  The three `mapsdata.web.scrape.job.*` tools (a job that answers later) are from treg's public catalog of
+  2026-12-02, slimmed; their example links point at files.example.com. The two `cloro.ai-search.*task*` tools are
+  from the same catalog, slimmed, with made-up example answers, and so are the two `apollo.people.phone.validate*`
+  tools: their async block's `pending_response` (the status tool answers 404 with error_code result_pending while
+  the check runs) is what the unit tests read; the mock lists them but doesn't run them.
   The local business tools (Crawl4AI's Maps search, company lookup, Facebook, Instagram, Meta ads and Maps
   reviews, Local Falcon's Maps rank, and treg's routed Maps search and reviews) are from treg's public catalog of
   2026-12-02. local.mjs answers the Maps search with four made-up businesses an area plus one every area shares,

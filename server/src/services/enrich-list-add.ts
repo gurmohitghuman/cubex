@@ -1,3 +1,4 @@
+// Over 200 lines: one journal row added in one transaction (room, earlier rows replaced, rows, source cell).
 // Adding one journal row's results as rows (services/enrich-list-drain.ts
 // calls addListItemsIn in a slice of its bulk writer, once neither sheet is
 // busy, checked in that slice; it's synchronous, so none can start meanwhile).
@@ -11,8 +12,13 @@
 // and tell open tabs. All of it commits or none: a restart never adds twice.
 // A keep-mode run (lib/enrich-list.ts `keep`) moves nothing to the trash: it
 // adds only results the destination never saw (services/enrich-list-seen.ts).
+// More earlier rows than one trash slice go first, a slice per transaction
+// (the drain's next slice each), so no add holds the database over thousands of
+// rows; the rows left are the journal, so a restart goes on from there.
 import { db } from '../lib/db';
-import { ENRICH_LIST_RECOUNT_SLACK, MAX_COLUMNS_PER_SHEET, MAX_ROWS_PER_SHEET } from '../lib/constants';
+import {
+  ENRICH_LIST_RECOUNT_SLACK, MAX_COLUMNS_PER_SHEET, MAX_ROWS_PER_SHEET, TRASH_SLICE_ROWS,
+} from '../lib/constants';
 import { appendColumnsToOrder, getSheetColumns, countRows } from '../lib/sql-helpers';
 import { nextRowIndex } from '../lib/sheet-busy';
 import { settleRows } from './auto-dedupe-settle';
@@ -30,6 +36,8 @@ import { rowsChanged } from '../lib/rows-changed';
 interface Journal {
   id: string; user_id: string; run_id: string; source_sheet_id: string; source_row_id: string;
   dest_sheet_id: string; items_json: string; item_count: number; wait_reason: string | null;
+  // One part of a job's results file (services/enrich-async-journal.ts), and the file's rows: the parts add up.
+  async_job_id: string | null; part_total: number | null;
 }
 // done: the status words a row with no results ends with (its rerun only
 // removes the rows it added before).
@@ -37,7 +45,7 @@ interface Payload { items: unknown[]; copy: Record<string, string>; done?: strin
 
 export type AddOutcome =
   | { added: number; skipped: number }
-  | { wait: 'fields' | 'room' | 'dest_run' }
+  | { wait: 'fields' | 'room' | 'dest_run' | 'replacing' }
   | { gone: true };
 
 // The destination's row count through one drain round: counted once, carried
@@ -52,13 +60,42 @@ const bump = (sheetId: string, userId: string) => db.prepare(
 // column (its runs: a renamed column keeps them), still there or not. From the
 // source row's own provenance rows, each run looked up by id: never every run
 // of the column (auto-run leaves one per batch).
-function earlierRows(j: Journal, column: string): Array<{ dest_row_id: string; row_index: number | null }> {
+// A part of a job's results never replaces the rows its own run's other parts added.
+// At most one more than a trash slice: more than a slice go a slice at a time.
+function earlierRows(
+  j: Journal, column: string, part: boolean,
+): Array<{ dest_row_id: string; row_index: number | null }> {
   return db.prepare(`SELECT l.dest_row_id, r.row_index FROM enrichment_list_rows l
     LEFT JOIN rows r ON r.id = l.dest_row_id
-    WHERE l.source_row_id = ? AND l.dest_sheet_id = ? AND l.user_id = ? AND EXISTS (SELECT 1 FROM http_runs hr
-      WHERE hr.id = l.run_id AND hr.sheet_id = ? AND hr.user_id = ? AND hr.master_column_name = ?)`)
-    .all(j.source_row_id, j.dest_sheet_id, j.user_id, j.source_sheet_id, j.user_id, column) as
-    Array<{ dest_row_id: string; row_index: number | null }>;
+    WHERE l.source_row_id = ? AND l.dest_sheet_id = ? AND l.user_id = ? AND (? = 0 OR l.run_id <> ?)
+      AND EXISTS (SELECT 1 FROM http_runs hr
+      WHERE hr.id = l.run_id AND hr.sheet_id = ? AND hr.user_id = ? AND hr.master_column_name = ?)
+    LIMIT ?`)
+    .all(j.source_row_id, j.dest_sheet_id, j.user_id, part ? 1 : 0, j.run_id, j.source_sheet_id, j.user_id, column,
+      TRASH_SLICE_ROWS + 1) as Array<{ dest_row_id: string; row_index: number | null }>;
+}
+
+// Earlier rows moved to the trash (a rerun replaces them) and forgotten as this source row's.
+function replaceEarlier(j: Journal, earlier: Array<{ dest_row_id: string; row_index: number | null }>): void {
+  const live = earlier.filter(e => e.row_index !== null).map(e => e.dest_row_id);
+  // Into the trash, never deleted outright: an answer that came back short
+  // (a provider's bad day) must not cost the rows it replaced.
+  trashReplacedRows(j.dest_sheet_id, j.user_id, live);
+  db.prepare(`DELETE FROM enrichment_list_rows WHERE dest_row_id IN (SELECT value FROM json_each(?))
+    AND user_id = ?`).run(JSON.stringify(earlier.map(e => e.dest_row_id)), j.user_id);
+  if (live.length) autorunRowsRemoved(j.dest_sheet_id, j.user_id);
+}
+
+// A job's results added in parts: the source row keeps saying they are being added while other parts are on their
+// way, then counts them all (what this run's parts added, and the rest of the file's rows as already there).
+function partWords(j: Journal): string {
+  const added = db.prepare(`SELECT COUNT(*) FROM enrichment_list_rows WHERE run_id = ? AND source_row_id = ?
+    AND user_id = ?`).pluck().get(j.run_id, j.source_row_id, j.user_id) as number;
+  const coming = db.prepare(`SELECT IFNULL(SUM(item_count), 0) FROM enrichment_list_items WHERE run_id = ?
+    AND source_row_id = ? AND status = 'pending' AND id <> ? AND user_id = ?`).pluck()
+    .get(j.run_id, j.source_row_id, j.id, j.user_id) as number;
+  if (coming > 0) return listCell.adding(j.part_total ?? added + coming);
+  return listCell.added(added, Math.max(0, (j.part_total ?? added) - added));
 }
 
 // Waiting for a paused run on the destination (services/enrich-list-dest-run.ts):
@@ -109,9 +146,11 @@ export interface AddStop { runId: string; name: string }
 
 // Tests only: one journal row's add in its own transaction, the stop after it (the drain uses addListItemsIn).
 export function addListItems(journalId: string, count: DestCount = { rows: null }): AddOutcome {
-  const { out, stop } = db.transaction(() => addListItemsIn(journalId, count)).immediate();
-  if (stop) stopAfterAdd(stop);
-  return out;
+  for (;;) {
+    const { out, stop } = db.transaction(() => addListItemsIn(journalId, count)).immediate();
+    if (stop) stopAfterAdd(stop);
+    if (!('wait' in out) || out.wait !== 'replacing') return out;
+  }
 }
 
 // The wait is recorded either way: a stop that fails here is tried again next round.
@@ -127,7 +166,7 @@ export function addListItemsIn(journalId: string, count: DestCount): { out: AddO
   let stopRunId: string | null = null, stopName = '';
   const add = (): void => {
     const j = db.prepare(`SELECT id, user_id, run_id, source_sheet_id, source_row_id, dest_sheet_id, items_json,
-      item_count, wait_reason FROM enrichment_list_items WHERE id = ? AND status = 'pending'`)
+      item_count, wait_reason, async_job_id, part_total FROM enrichment_list_items WHERE id = ? AND status = 'pending'`)
       .get(journalId) as Journal | undefined;
     if (!j) return;
     const run = db.prepare('SELECT config, master_column_name FROM http_runs WHERE id = ? AND user_id = ?')
@@ -153,11 +192,18 @@ export function addListItemsIn(journalId: string, count: DestCount): { out: AddO
       out = waitForRun(j, column, name, destRunBlocker(j.dest_sheet_id, j.user_id));
       return;
     }
-    const earlier = column && !list.keep ? earlierRows(j, column) : [];
+    const earlier = column && !list.keep ? earlierRows(j, column, j.async_job_id !== null) : [];
     const live = earlier.filter(e => e.row_index !== null);
     // A pending or running one ends by itself: still being added, tried again next round.
     const blocker = live.length ? destRunBlocker(j.dest_sheet_id, j.user_id) : null;
     if (blocker) { out = blocker.paused ? waitForRun(j, column, name, blocker) : { wait: 'dest_run' }; return; }
+    if (earlier.length > TRASH_SLICE_ROWS) {
+      replaceEarlier(j, earlier.slice(0, TRASH_SLICE_ROWS));
+      writeSourceCell(j, column, listCell.replacing);
+      bump(j.dest_sheet_id, j.user_id);
+      out = { wait: 'replacing' };
+      return;
+    }
     const there = list.keep ? seenCheck(j.dest_sheet_id, j.user_id)
       : addedCheck(j, new Set(earlier.map(e => e.dest_row_id)));
     const { rows, skipped, again } = rowsToAdd(list, payload, there);
@@ -205,22 +251,15 @@ export function addListItemsIn(journalId: string, count: DestCount): { out: AddO
     if (list.keep) {
       noteSeen(j.dest_sheet_id, j.user_id, j.run_id, [...rows.flatMap(r => r.keys), ...again]);
     }
-    if (earlier.length) {
-      const replaced = earlier.map(e => e.dest_row_id);
-      // Into the trash, never deleted outright: an answer that came back short
-      // (a provider's bad day) must not cost the rows it replaced.
-      trashReplacedRows(j.dest_sheet_id, j.user_id, live.map(e => e.dest_row_id));
-      db.prepare(`DELETE FROM enrichment_list_rows WHERE dest_row_id IN (SELECT value FROM json_each(?))
-        AND user_id = ?`).run(JSON.stringify(replaced), j.user_id);
-      if (live.length) autorunRowsRemoved(j.dest_sheet_id, j.user_id);
-    }
+    if (earlier.length) replaceEarlier(j, earlier);
     // Auto-dedupe in the other sheet: a row it already has isn't added again (or replaces it).
     const deduped = settleRows(j.dest_sheet_id, j.user_id, rids, 'arrived');
     const notKept = deduped?.removed.filter(r => ids.has(r.id)).length ?? 0;
     const added = rows.length - notKept;
     count.rows = after(have) - (deduped?.removed.length ?? 0);
     const empty = payload.items.length === 0 && payload.done !== undefined;
-    writeSourceCell(j, column, empty ? payload.done as string : listCell.added(added, skipped + notKept));
+    writeSourceCell(j, column, empty ? payload.done as string
+      : j.async_job_id !== null ? partWords(j) : listCell.added(added, skipped + notKept));
     db.prepare('DELETE FROM enrichment_list_items WHERE id = ?').run(j.id);
     db.prepare('UPDATE http_runs SET list_rows_added = list_rows_added + ? WHERE id = ? AND user_id = ?')
       .run(added, j.run_id, j.user_id);

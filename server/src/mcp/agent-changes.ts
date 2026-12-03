@@ -84,6 +84,41 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         summary: 'A table\'s run schedule whose max_cost_usd equals its sheets\' high_usd plus row_most_usd now covers '
           + 'every sheet: the last sheet was refused by a millionth of a dollar for each sheet before it.',
       },
+      {
+        change: 'changed',
+        tools: ['find_enrichments', 'run_enrichment', 'get_run'],
+        summary: 'Tools that start a job and answer later (such as mapsdata.web.scrape.job.start) now run in '
+          + 'sheets: find_enrichments marks them answers_later, and get_run counts waiting_for_results (with a '
+          + 'waiting_note).',
+        details: 'A stopped or cancelled run leaves its jobs running: a rerun of the same row and inputs picks each '
+          + 'up at no second charge, unless it was still running past gives_up_after_hours. A rerun after the '
+          + 'results came starts and pays for a new job.',
+      },
+      {
+        change: 'changed',
+        tools: ['run_enrichment'],
+        summary: 'run_enrichment takes results_inputs for a tool that answers later: the results tool\'s optional '
+          + 'inputs, such as scope.',
+        details: 'The input that sets the hold must be a fixed value, not a column, and list.results_per_row is '
+          + 'refused for these tools. Limits count the hold at the start, the ledger the final charge.',
+      },
+      {
+        change: 'changed',
+        tools: ['find_enrichments', 'run_enrichment'],
+        summary: 'A tool that answers later with its results in its answer fills the row as any tool does: a list is '
+          + 'optional and adds_rows is false. One whose results come as a file still adds rows.',
+      },
+      {
+        change: 'server',
+        summary: 'A tool whose charge is settled by the usage the provider reports is held at the most one call can '
+          + 'cost (its fallback or worst case), so the estimate\'s high and max_cost_per_row_usd cover treg\'s hold.',
+        details: 'Before, a max per row of the list price was under that hold and treg turned every row down.',
+      },
+      {
+        change: 'server',
+        summary: 'A waterfall whose provider starts a job that answers later fails that row in plain words (it read '
+          + 'as Not found), and asks no other provider after it.',
+      },
     ],
   },
   {

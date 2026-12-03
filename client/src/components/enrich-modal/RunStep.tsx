@@ -7,6 +7,7 @@ import { RunResultRows } from './RunResultRows'
 import { PausedNotice } from './PausedNotice'
 import { runActive, type EnrichRunControls } from './useEnrichRun'
 import { reusedRunLine } from './reuse-copy'
+import { waitingLine, waitingWord } from './waiting-line'
 
 interface Props {
   run: EnrichRunControls
@@ -35,6 +36,8 @@ function listLine(s: EnrichRunStatus): string | null {
 }
 
 function headline(s: EnrichRunStatus): string {
+  const waiting = waitingLine(s)
+  if (waiting) return waiting
   if (s.status === 'pending' && s.totalRows === 0) return 'Getting the rows ready…'
   if (s.status === 'completed') {
     return s.totalRows === 0
@@ -86,7 +89,7 @@ export const RunStep: React.FC<Props> = ({ run, onViewResults, secondaryLabel, o
           </div>
         </div>
         <p className="text-xs text-gray-700" data-testid="enrich-run-spent">
-          Status: <span className="font-medium">{STATUS_WORD[s.status]}</span>
+          Status: <span className="font-medium">{waitingWord(s) ?? STATUS_WORD[s.status]}</span>
           {' · '}{active ? 'Spent so far' : 'Spent'}: {spent(s.spentUsd)}{ofLimit}
           {s.rows.failed > 0 && ` · ${plural(s.rows.failed, 'row')} failed`}
         </p>

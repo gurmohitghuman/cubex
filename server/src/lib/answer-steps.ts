@@ -32,7 +32,7 @@ export interface LedgerRow {
 
 export interface CallStep {
   attempt: string;
-  step: 'guess' | 'find' | 'check' | 'call';
+  step: 'guess' | 'find' | 'check' | 'call' | 'settle';  // settle: a job's final charge against its hold
   toolId: string; callId: string | null;
   costUsd: number | null; originalCostUsd: number | null;
   httpStatus: number | null; tregError: string | null;
@@ -49,7 +49,7 @@ export interface TriedProvider {
   provider: string; outcome: string; status: number | null; costUsd: number | null; detail: string | null;
 }
 
-const STEP: Record<string, CallStep['step']> = { g: 'guess', f: 'find', v: 'check', t: 'call' };
+const STEP: Record<string, CallStep['step']> = { g: 'guess', f: 'find', v: 'check', t: 'call', s: 'settle' };
 // "f1", "f1.2" (a new key after a refusal) and "t1r" (a renewed key) are one step.
 const baseAttempt = (a: string) => a.replace(/(?:r|\.\d+)+$/, '');
 

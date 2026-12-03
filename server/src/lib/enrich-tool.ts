@@ -5,6 +5,9 @@ import {
   toolInputs, identitySetsOf, deriveOf, contractOutputs, exampleOutputs,
   type ToolInput, type ToolOutput, type ToolList,
 } from './enrich-tool-io';
+import { priceOf } from './enrich-tool-price';
+import { asyncHiddenReason } from './enrich-async';
+import type { AsyncTool } from './enrich-async-tool';
 
 export type { ToolInput, ToolOutput, ToolList };
 
@@ -14,6 +17,10 @@ export interface ToolPrice {
   // A per-result tool's dial, as treg holds a call (the catalog's cost.reserve.rows): the input that sets how many
   // results it asks for, how many when it isn't sent, and the most it takes. Absent: treg's own default (20 rows).
   reserve?: ToolReserve | null;
+  // What treg holds for one call when it is more than usd: a price settled by the usage the provider reports
+  // (cost.settle "usage") is held at its most (cost.fallback or cost.worst_case, at usd's rate per unit) and the
+  // rest given back once settled. The per-row most sent to treg must cover it, or treg turns every row down.
+  holdUsd?: number;
 }
 export interface ToolReserve { input: string; default: number | null; max: number | null }
 export interface ToolProvider {
@@ -31,6 +38,7 @@ export interface ToolSummary {
   kind: 'waterfall' | 'single'; capability: string | null; capabilityDescription: string | null;
   platformLabel: string | null; price: ToolPrice; observed: ToolObserved; childCount: number | null;
   needsOwnKey: boolean;
+  answersLater?: true;        // starts a job and answers once it ends (lib/enrich-async.ts)
 }
 
 export interface EnrichTool extends ToolSummary {
@@ -42,6 +50,8 @@ export interface EnrichTool extends ToolSummary {
   // A single tool's job waterfall (treg.<capability>), when treg lists it among
   // the tool's siblings: whether the job answers with a list is read from it.
   waterfallId: string | null;
+  // A tool that answers later: how its job is followed (services/enrich-catalog.ts fills it). null: answers now.
+  async: AsyncTool | null;
   // The answer statuses the catalog says mean "no such record" (endpoint.miss.status): a normal outcome, free.
   missStatuses: number[];
 }
@@ -58,7 +68,8 @@ const HIDDEN_KINDS = new Set(['action', 'account', 'utility', 'hub']);
 const MEDIA_PLATFORMS = new Set(['video-gen', 'image-gen', 'voice-gen', 'music-gen']);
 
 export function hiddenReason(ep: Json): string | null {
-  if (ep.async) return 'answers later (async)';
+  const later = asyncHiddenReason(ep);
+  if (later) return later;
   if (ep.status || ep.superseded_by) return 'retired or broken';
   const kind = str(ep.kind) ?? 'data';
   if (HIDDEN_KINDS.has(kind)) return `kind ${kind}`;
@@ -66,25 +77,6 @@ export function hiddenReason(ep: Json): string | null {
   if (bodyType && bodyType !== 'json') return `${bodyType} body`;
   if (MEDIA_PLATFORMS.has(str(ep.platform) ?? '')) return 'media generation';
   return null;
-}
-
-// {"rows": {"param": "body.count", "default": {"value": 1}, "max": 3}}: the input by its name (count).
-function reserveOf(r: unknown): ToolReserve | null {
-  const rows = isObj(r) && isObj(r.rows) ? r.rows : null;
-  const input = rows && str(rows.param)?.split('.').pop();
-  if (!rows || !input) return null;
-  const whole = (v: unknown) => (typeof v === 'number' && Number.isSafeInteger(v) && v > 0 ? v : null);
-  return { input, default: whole(isObj(rows.default) ? rows.default.value : rows.default), max: whole(rows.max) };
-}
-
-function priceOf(ep: Json): ToolPrice {
-  const c = isObj(ep.cost) ? ep.cost : {};
-  const reserve = c.type === 'per_result' ? reserveOf(c.reserve) : null;
-  return {
-    type: str(c.type), unit: str(c.unit), usd: numOrNull(c.usd), varies: c.varies === true,
-    ...(str(c.note) ? { note: str(c.note) as string } : {}),
-    overflowUsd: numOrNull(ep.overflow_price_usd), ...(reserve ? { reserve } : {}),
-  };
 }
 
 function observedOf(ep: Json): ToolObserved {
@@ -118,7 +110,7 @@ export function summarizeTool(ep: Json): ToolSummary | null {
     capabilityDescription: str(ep.capability_description), platformLabel: str(ep.platform_label),
     price, observed: observedOf(ep),
     childCount: waterfall ? (Array.isArray(ep.routed_children) ? ep.routed_children.length : 0) : null,
-    needsOwnKey: needsOwnKey(ep, price),
+    needsOwnKey: needsOwnKey(ep, price), ...(ep.async ? { answersLater: true as const } : {}),
   };
 }
 
@@ -186,6 +178,7 @@ export function normalizeTool(detail: Json): EnrichTool | null {
     bodyType: str(input.bodyType),
     queryArrayEncoding: str(input.queryArrayEncoding),
     waterfallId: waterfallIdOf(summary, detail.siblings),
+    async: null,
     missStatuses: missStatusesOf(ep.miss),
   };
 }

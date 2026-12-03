@@ -123,6 +123,9 @@ export function registerEnrichTools(server: McpServer, ctx: McpAuthCtx) {
       rate_limit_retries: z.number().int().min(0).max(ENRICH_PROVIDER_RATE_RETRIES_MAX).optional()
         .describe(`Retries on provider 429s for each row (0-${ENRICH_PROVIDER_RATE_RETRIES_MAX}, default `
           + `${ENRICH_PROVIDER_RATE_RETRIES}; a verified_email row's finds and checks share them). Reruns keep it`),
+      results_inputs: z.record(z.string(), z.string()).optional()
+        .describe('A tool that answers later: values for its results tool\'s optional inputs, by name '
+          + '(find_enrichments get lists them under answers_later.results_inputs). Default: the catalog\'s own'),
       rows: z.enum(['any', 'not_enriched', 'no_result', 'failed', 'out_of_date', 'empty_or_out_of_date']).optional()
         .describe('Which rows. out_of_date: a result whose input cells changed since. All but any and not_enriched '
           + 'need add_to_column. Default: any (not_enriched with add_to_column)'),
@@ -142,7 +145,8 @@ export function registerEnrichTools(server: McpServer, ctx: McpAuthCtx) {
         new_sheet_name: z.string().max(200).optional().describe('Or a new sheet to make for them'),
         provider: z.string().optional().describe('One provider; treg returns each provider\'s own fields'),
         results_per_row: z.number().int().min(1).max(ENRICH_LIST_MAX_ITEMS).optional()
-          .describe(`Results a row adds, 1-${ENRICH_LIST_MAX_ITEMS} (the price dial)`),
+          .describe(`Results a row adds, 1-${ENRICH_LIST_MAX_ITEMS} (the price dial; not for a tool that answers `
+            + 'later, whose job adds every result it returns)'),
         fields: z.array(z.object({
           path: z.string().describe('A field\'s path in a result (get_list_fields)'),
           column_name: z.string().describe('The destination column'),

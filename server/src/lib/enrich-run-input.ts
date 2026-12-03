@@ -45,6 +45,8 @@ export interface EnrichRunInput {
   concurrency: number | null;
   // Retries per row on provider 429s (0..ENRICH_PROVIDER_RATE_RETRIES_MAX); null/absent: ENRICH_PROVIDER_RATE_RETRIES.
   rateLimitRetries?: number | null;
+  // A tool that answers later: values for its results tool's optional inputs (lib/enrich-async-tool.ts).
+  resultsInputs?: Record<string, string>;
   fresh: boolean;
   // This run calls every row, reusing no earlier found answer (the answer
   // panel's "Rerun this row"). Never repeated by later reruns or auto-run.
@@ -215,6 +217,8 @@ export function parseEnrichRunInput(body: unknown, opts: { templates?: boolean }
   if (email === 'bad') return { error: 'Check the email settings.' };
   const list = parseListInput(b.list);
   if (typeof list === 'string') return { error: list };
+  const results = resultsInputsOf(b.resultsInputs);
+  if (typeof results === 'string') return { error: results };
   return {
     ok: {
       toolId: b.toolId, preset: b.preset === 'verified_email' ? 'verified_email' : null,
@@ -223,8 +227,22 @@ export function parseEnrichRunInput(body: unknown, opts: { templates?: boolean }
       stopAtFirst: b.stopAtFirst === true, email, outputs, rows, conditions, runIf: runIf.ok,
       maxCostPerRowUsd: cap, spendLimitUsd: limit, concurrency, rateLimitRetries, fresh: b.fresh === true,
       rowGeneration: generationOf(b), list, saveOnly: b.saveOnly === true,
+      ...(results ? { resultsInputs: results } : {}),
     },
   };
+}
+
+// {name: value} text pairs (checked against the tool when the run is built), or what's wrong.
+export function resultsInputsOf(v: unknown): Record<string, string> | null | string {
+  if (v === undefined || v === null) return null;
+  const bad = 'results_inputs must be {name: value} pairs of text.';
+  if (typeof v !== 'object' || Array.isArray(v)) return bad;
+  const out: Record<string, string> = {};
+  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof x !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(k)) return bad;
+    out[k] = x;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 // The column menu's reruns: the column, which of its rows, and whether to

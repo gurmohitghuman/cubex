@@ -38,6 +38,16 @@ export const ENRICH_GUIDES: Record<string, ToolGuide> = {
       'A row whose exact lookup found something within the days set in Settings reuses it at $0.',
       'A row whose providers all answer 429 asks again for free (rate_limit_retries), then fails; lower concurrency '
         + 'if 429s go on.',
+      'A tool that answers later (answers_later in find_enrichments): each row starts a job, and its cell keeps '
+        + '"⏳ Processing..." until the provider\'s results come; get_run counts waiting_for_results. treg holds the '
+        + 'most a job can cost when it starts (the estimate and the limits count that hold), then settles it to '
+        + 'what the job delivered once it ends, and the settled charge corrects the spend. treg gives a job up to '
+        + '24 hours (gives_up_after_hours). A stopped or cancelled run leaves its jobs running: a rerun of the same '
+        + 'row and inputs picks each up at no second charge, unless it was still running past that time (the rerun '
+        + 'asks first; one treg gave up ends, and a new job starts), and the hold of one no run picks up is still '
+        + 'settled; a rerun after the results came starts and pays for a new job. The input that sets its hold '
+        + 'must be a fixed value; results_inputs sets its results tool\'s optional inputs; list.results_per_row is '
+        + 'refused (each job adds every result, up to 100,000).',
       ...ENRICH_ITEMS_TEXT,
     ],
     fields: { run_if: RUN_IF_HELP, save_only: saveOnlyHelp('run_enrichment') },

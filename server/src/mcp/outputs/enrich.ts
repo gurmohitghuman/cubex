@@ -8,6 +8,7 @@ const price = info('What a row costs: the price range in dollars and how it is c
 const toolEntry = obj({
   tool_id: str, title: str, summary: str, kind: str, provider: nul(str), providers: nul(num), price,
   adds_rows: bool, needs_own_key: bool, preset: opt(str),
+  answers_later: opt(bool).describe('true: starts a job per row and answers once it ends (find_enrichments get)'),
 });
 export const searchEnrichments = obj({ popular: bool, tools: z.array(toolEntry) });
 
@@ -21,6 +22,8 @@ export const getEnrichment = open({
     .describe('null: a tool with one provider'),
   has_treg_key: bool,
   presets: opt(z.array(info('A ready-made setting of the tool'))),
+  answers_later: opt(info('A tool that starts a job per row: how often it is checked, when Cubex gives up, and '
+    + 'whether its results come as a file or an answer')),
 });
 
 const range = obj({ low: num, high: num });

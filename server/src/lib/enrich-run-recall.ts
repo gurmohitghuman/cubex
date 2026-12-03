@@ -33,6 +33,8 @@ export interface RecalledChoices {
   concurrency: number | null;
   // Retries per row on provider 429s (null/absent: the default).
   rateLimitRetries?: number | null;
+  // A tool that answers later: what its results tool's optional inputs were sent as.
+  resultsInputs?: Record<string, string>;
   fresh: boolean;
   // A list job: where its results go and the fields it keeps.
   list: ListInput | null;
@@ -89,8 +91,16 @@ export function recallChoices(config: EnrichRunConfig, statusColumn: string): Re
     runIf: config.runIf ?? ruleFromConditions(e.rows.where),
     maxCostPerRowUsd: e.maxCostPerRowUsd, concurrency: config.batchSize ?? null,
     rateLimitRetries: e.rateLimitRetries ?? null, fresh: e.fresh,
+    ...resultsInputsOf(config),
     list: recallList(config),
   };
+}
+
+function resultsInputsOf(config: EnrichRunConfig): { resultsInputs?: Record<string, string> } {
+  const f = config.enrichment.async?.fetch;
+  const picks = Object.fromEntries((f?.options ?? []).filter(o => f!.query[o.name] !== undefined)
+    .map(o => [o.name, f!.query[o.name]]));
+  return Object.keys(picks).length ? { resultsInputs: picks } : {};
 }
 
 // The same enrichment on the column it made, on other rows. The run limit is
@@ -106,6 +116,7 @@ export function rerunInput(
     stopAtFirst: c.stopAtFirst, email: c.email, outputs: c.outputs, rows, conditions: c.conditions, runIf: c.runIf,
     maxCostPerRowUsd: c.maxCostPerRowUsd, spendLimitUsd, concurrency: concurrency ?? c.concurrency,
     rateLimitRetries: c.rateLimitRetries ?? null, fresh: c.fresh,
+    ...(c.resultsInputs ? { resultsInputs: c.resultsInputs } : {}),
     rowGeneration, list: c.list,
   };
 }

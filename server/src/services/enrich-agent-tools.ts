@@ -9,6 +9,7 @@ import { getTregToken } from './treg-key';
 import { FOUND_BY_FIELD, outputFields } from '../lib/enrich-agent-input';
 import type { EnrichTool, ToolPrice, ToolProvider } from '../lib/enrich-tool';
 import type { ToolAccess } from '../lib/treg';
+import { checkEveryMs } from '../lib/enrich-async';
 
 const priceJson = (p: ToolPrice) => ({
   usd: p.usd, type: p.type, unit: p.unit, varies: p.varies, overflow_usd: p.overflowUsd,
@@ -20,6 +21,35 @@ function listedJson(t: ListedTool) {
     provider: t.kind === 'single' ? t.providerName ?? t.provider : null,
     providers: t.childCount, price: priceJson(t.price), adds_rows: t.addsRows,
     needs_own_key: t.needsOwnKey, ...(t.preset ? { preset: t.preset } : {}),
+    ...(t.answersLater ? { answers_later: true } : {}),
+  };
+}
+
+// A tool that answers later: how a run follows each row's job, and the results inputs a run may set.
+function answersLaterJson(t: EnrichTool) {
+  const a = t.async;
+  if (!a) return {};
+  const hold = t.price.reserve?.input;
+  return {
+    answers_later: {
+      checks_every_seconds: Math.round(checkEveryMs(a.spec) / 1000), gives_up_after_hours: a.spec.maxAgeS / 3600,
+      results: a.file ? 'file' : 'answer',
+      ...(a.fetch?.options.length ? {
+        results_inputs: a.fetch.options.map(o => ({
+          name: o.name, values: o.values, default: o.default, ...(o.note ? { note: o.note } : {}),
+        })),
+      } : {}),
+      note: 'Each row starts a job, and its cell keeps "⏳ Processing..." while the provider works. treg holds '
+        + 'the most a job can cost when it starts and settles it to what the job delivered when it ends; the '
+        + 'settled charge corrects the run\'s spend. treg gives a job up to 24 hours. A stopped or cancelled run '
+        + 'leaves its jobs running: a rerun of the same row and inputs picks each up at no second charge (Cubex '
+        + 'settles the hold of one no run picks up). A rerun after the results came starts and pays for a new job.'
+        + (hold ? ` ${hold} sets how many results a job may return and what treg holds: it must be a fixed `
+          + '{"value"}, not a column.' : '')
+        + (a.file ? ' Each job adds every result it returns (list.results_per_row doesn\'t apply).'
+          : t.list ? ' Its answer fills the row\'s outputs; with a list, each job adds every result it returns '
+            + '(list.results_per_row doesn\'t apply).' : ''),
+    },
   };
 }
 
@@ -105,6 +135,7 @@ function toolJson(t: EnrichTool, listsRows: boolean, access: ToolAccess | null, 
         default_outputs: ['email', 'email_status', 'found_by'],
       }],
     } : {}),
+    ...answersLaterJson(t),
     has_treg_key: hasKey,
   };
 }

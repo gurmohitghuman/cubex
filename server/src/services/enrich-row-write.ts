@@ -15,6 +15,7 @@ import { answerTime, noteReusedRow } from './enrich-reuse';
 import { nowDate } from '../lib/clock';
 import type { HTTPRunRow } from './http-runner-status';
 import type { RowStamp } from '../lib/run-inputs/stamp';
+import { dropStaged, releaseStaged } from './enrich-async-journal';
 
 export interface EnrichWrite {
   run: HTTPRunRow;
@@ -33,7 +34,15 @@ export interface EnrichWrite {
   // the result's transaction, and added as rows by the API process
   // (services/enrich-list-drain.ts). Workers never append rows themselves.
   list?: { items: unknown[]; copy: Record<string, string>; rowId: string | null };
+  // A job's results file, journaled in staged parts of one read as it streamed (services/enrich-async-journal.ts):
+  // that read's parts released here, in the result's transaction, or dropped when there is nowhere to add them.
+  staged?: { read: string };
   stamp?: RowStamp;           // what the row's result is made from (lib/run-inputs)
+  // Written in the result's transaction unless its results had nowhere to go (a job marked delivered).
+  also?: () => void;
+  // The row's cost, read in the result's transaction instead of costMicro (a job's hold, or its settled charge when
+  // treg settled it since: services/enrich-async-jobs.ts jobRowCost).
+  costNow?: () => number;
 }
 
 const NO_DEST = 'Rows not added: the sheet for them was deleted.';
@@ -78,6 +87,22 @@ function journal(w: EnrichWrite, cells: Record<string, string>): 'journaled' | '
   return 'journaled';
 }
 
+// A read's staged parts go to the drain, and the status cell counts them ('lost': the destination is gone).
+function release(w: EnrichWrite, cells: Record<string, string>): 'released' | 'lost' {
+  const master = w.run.master_column_name;
+  const now = db.prepare(`SELECT dest_sheet_id AS dest,
+      IFNULL(json_array_length(config, '$.enrichment.list.fields'), 0) > 0 AS ready FROM http_runs
+    WHERE id = ? AND user_id = ?`).get(w.run.id, w.run.user_id) as { dest: string | null; ready: number } | undefined;
+  if (!now?.dest) {
+    if (master) cells[master] = failedCell(NO_DEST);
+    dropStaged(w.run.user_id, w.staged!.read);
+    return 'lost';
+  }
+  const n = releaseStaged(w.run.user_id, w.staged!.read, now.ready === 1);
+  if (master) cells[master] = now.ready === 1 ? listCell.adding(n) : listCell.waitingFields(n);
+  return 'released';
+}
+
 // Whether the source row added rows to that sheet before, or has results on
 // their way there (any column: the drain checks it was this one).
 const addedBefore = (rowId: string, dest: string, userId: string): boolean => !!db.prepare(`SELECT 1
@@ -91,8 +116,15 @@ export function writeEnrichmentResult(w: EnrichWrite): boolean {
   const cells = enrichCellValues(w.cells, w.mapping, w.run.master_column_name);
   let written = false;
   db.transaction(() => {
-    if (shouldStopHttpRun(w.run.id, w.generation)) return;
-    const lost = !!w.list && journal(w, cells) === 'lost';
+    // A run no longer ours writes nothing; this read's staged parts go (the next read stages its own).
+    if (shouldStopHttpRun(w.run.id, w.generation)) {
+      if (w.staged) dropStaged(w.run.user_id, w.staged.read);
+      return;
+    }
+    const lost = w.list ? journal(w, cells) === 'lost' : w.staged ? release(w, cells) === 'lost' : false;
+    // A job whose results had nowhere to go stays ended, for a rerun with a sheet to add them to.
+    if (!lost) w.also?.();
+    const costMicro = w.costNow ? w.costNow() : w.costMicro;
     db.prepare(`
       INSERT INTO http_results (id, run_id, user_id, row_index, request_config, response_data, extracted_fields,
         status, error_message, cost_usd, reuse_key, answered_at)
@@ -105,7 +137,7 @@ export function writeEnrichmentResult(w: EnrichWrite): boolean {
     `).run(
       uuidv4(), w.run.id, w.run.user_id, w.rowIndex, JSON.stringify(w.request),
       w.stored === undefined ? null : JSON.stringify(withFill(w.stored, w.cells.fill)), JSON.stringify(cells),
-      lost ? 'failed' : w.cells.status, lost ? NO_DEST : w.cells.reason?.slice(0, 500) ?? null, w.costMicro / 1e6,
+      lost ? 'failed' : w.cells.status, lost ? NO_DEST : w.cells.reason?.slice(0, 500) ?? null, costMicro / 1e6,
       // A key only on a stored, completed answer (migration 032's rule).
       ...(w.reuseKey && !lost && w.stored !== undefined ? [w.reuseKey, answerTime(nowDate())] : [null, null]),
     );

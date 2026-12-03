@@ -4,6 +4,7 @@
 // and looked up in the tool's catalog entry here; the run start checks them
 // against treg's catalog again.
 import type { EnrichTool } from './enrich-tool';
+import { ENRICH_ASYNC_MAX_ROWS } from './constants';
 import { strayKey } from './enrich-agent-args';
 
 export { unknownArgument } from './enrich-agent-args';
@@ -18,7 +19,7 @@ export interface AgentRunArgs {
   max_cost_per_row_usd?: unknown; spend_limit_usd?: unknown; concurrency?: unknown; rate_limit_retries?: unknown;
   rows?: unknown;
   use_sheet_filter?: unknown;
-  test?: unknown; where?: unknown; run_if?: unknown; fresh?: unknown; list?: unknown;
+  test?: unknown; where?: unknown; run_if?: unknown; fresh?: unknown; list?: unknown; results_inputs?: unknown;
 }
 
 // Verified work email's columns (Cubex fills them; client enrich-modal/outputs.ts).
@@ -158,6 +159,15 @@ export function agentRunBody(
   if (typeof conditions === 'string') return { error: conditions };
   const list = listOf(a.list);
   if (typeof list === 'string') return { error: list };
+  // A job that answers later adds every result it returns: its own input sets how many.
+  if (tool.async && list && list.maxItems !== undefined) {
+    const input = tool.price.reserve?.input;
+    return {
+      error: 'list.results_per_row isn\'t for a tool that answers later: each row\'s job adds every result it returns '
+        + `(up to ${ENRICH_ASYNC_MAX_ROWS.toLocaleString('en-US')}).`
+        + (input ? ` Set how many with its input ${input}, a fixed value.` : ''),
+    };
+  }
   // The fields come from real results, so a job that adds rows starts with a test.
   if (list && list.fields === null && f.test !== true) {
     return {
@@ -177,7 +187,7 @@ export function agentRunBody(
     stopAtFirst: f.stop_at_first === true, outputs, rows, conditions, runIf: a.run_if,
     maxCostPerRowUsd: a.max_cost_per_row_usd, spendLimitUsd: a.spend_limit_usd, concurrency: a.concurrency,
     rateLimitRetries: a.rate_limit_retries, fresh: f.fresh === true,
-    rowGeneration, list,
+    rowGeneration, list, ...(a.results_inputs !== undefined ? { resultsInputs: a.results_inputs } : {}),
     ...(preset === 'verified_email'
       ? { email: { accept: email.accept, guess: guess ?? true, pattern: email.pattern } }
       : {}),

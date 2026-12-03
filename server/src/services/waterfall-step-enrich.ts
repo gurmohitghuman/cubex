@@ -131,7 +131,8 @@ export async function enrichmentStep(a: EnrichStepArgs): Promise<StepResult> {
     return { outcome, value: '', detail: traceDetail(r.message), costUsd: r.costMicro / 1e6 };
   }
   if (r.kind === 'row_fail') {
-    return { outcome: 'error', value: '', detail: traceDetail(r.message), costUsd: r.costMicro / 1e6 };
+    return { outcome: 'error', value: '', detail: traceDetail(r.message), costUsd: r.costMicro / 1e6,
+      ...(r.pending ? { ends: true as const } : {}) };
   }
   // pause, fail_run (ctx.halt is set) or stopped: the row ends without writing.
   return STOP;

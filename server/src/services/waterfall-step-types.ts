@@ -19,6 +19,7 @@ export interface StepRun {
   body?: unknown;
   reuseKey?: string;
   routed?: boolean;
+  ends?: true;                // the waterfall stops at this step (a provider that answers later: no step after it)
 }
 
 export const STOP = Symbol('waterfall-step-stop');

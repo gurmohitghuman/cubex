@@ -1,0 +1,82 @@
+{
+  "endpoint": {
+    "id": "cloro.ai-search.task.status",
+    "provider": "cloro",
+    "provider_display": "cloro",
+    "name": "Check a queued AI answer scrape",
+    "summary": "A queued task's status (QUEUED, PROCESSING, COMPLETED, FAILED), its credits, and once COMPLETED the answer under response.",
+    "method": "GET",
+    "path": "/v1/async/task/{taskId}",
+    "kind": "utility",
+    "cost": {
+      "type": "free",
+      "value": 0,
+      "currency": "USD",
+      "unit": "call",
+      "usd": 0.0
+    },
+    "async": null,
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "pathParams": {
+        "taskId": {
+          "type": "string",
+          "required": true,
+          "example": "933539ca-0fdb-41db-b082-0f322505b547"
+        }
+      }
+    },
+    "capability": "ai-search.task.status",
+    "capability_description": "Check a queued AI answer scrape and read its answer",
+    "platform": "ai-search",
+    "platform_label": "AI Visibility / AEO",
+    "observed": {
+      "samples": 70943,
+      "ok_rate": 0.9992,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "task": {
+      "id": "0b6f2c1e-4a7d-4e55-9b0a-5c2d8e1f7a31",
+      "taskType": "CHATGPT",
+      "status": "COMPLETED",
+      "priority": 1,
+      "createdAt": "2026-11-04T08:48:52.531Z",
+      "latencyMs": 54789,
+      "idempotencyKey": null
+    },
+    "credits": {
+      "creditsToCharge": 5,
+      "creditsCharged": 5
+    },
+    "response": {
+      "model": "gpt-example",
+      "text": "Example Shoes and Sample Runners are the usual picks for flat feet.",
+      "sources": [
+        {
+          "position": 1,
+          "label": "Shoes for flat feet",
+          "url": "https://reviews.example.com/flat-feet",
+          "footnote": false
+        }
+      ],
+      "entities": [
+        {
+          "type": "brand",
+          "name": "Example Shoes"
+        },
+        {
+          "type": "brand",
+          "name": "Sample Runners"
+        }
+      ],
+      "citationPills": []
+    }
+  }
+}

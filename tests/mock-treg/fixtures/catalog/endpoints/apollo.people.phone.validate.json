@@ -1,0 +1,134 @@
+{
+  "endpoint": {
+    "id": "apollo.people.phone.validate",
+    "provider": "apollo",
+    "provider_display": "Apollo.io",
+    "name": "Validate a phone number with Apollo",
+    "summary": "Check one supplied phone number and return Apollo's validation verdict and validator.",
+    "method": "POST",
+    "path": "/enrich",
+    "kind": "data",
+    "cost": {
+      "type": "per_success",
+      "value": 8,
+      "currency": "credit",
+      "per": 1,
+      "unit": "record",
+      "settle": "usage",
+      "usage": {
+        "path": "webhook_result.credits_consumed",
+        "unit": "credit"
+      },
+      "fallback": {
+        "value": 8,
+        "note": "Missing terminal usage settles at the 8-credit estimate and flags the task for review."
+      },
+      "worst_case": 20,
+      "note": "Apollo charges each checked phone regardless of verdict. The platform hold covers the documented 20-credit plan variant; the completed result reports actual credits consumed.",
+      "usd": 0.208
+    },
+    "async": {
+      "id_from": "request_id",
+      "poll": {
+        "endpoint": "apollo.people.phone.validate.result",
+        "param": {
+          "in": "pathParams",
+          "name": "request_id"
+        }
+      },
+      "status": {
+        "path": "webhook_result.status",
+        "success": [
+          "success"
+        ]
+      },
+      "result": {
+        "path": "webhook_result.results"
+      },
+      "interval": 10,
+      "max_age": 3600,
+      "pending_response": {
+        "status": 404,
+        "path": "error_code",
+        "equals": "result_pending"
+      }
+    },
+    "platform_eligible": true,
+    "platform_blocked": null,
+    "status": null,
+    "superseded_by": null,
+    "input": {
+      "bodyType": "json",
+      "body": {
+        "action": {
+          "type": "string",
+          "required": true,
+          "enum": [
+            "phone_verifier"
+          ],
+          "example": "phone_verifier"
+        },
+        "action_type": {
+          "type": "string",
+          "required": true,
+          "enum": [
+            "tool"
+          ],
+          "example": "tool"
+        },
+        "input_attributes": {
+          "type": "array",
+          "required": true,
+          "minItems": 1,
+          "maxItems": 1,
+          "items": {
+            "type": "object"
+          },
+          "item_required_all": [
+            "phone_number"
+          ],
+          "example": [
+            {
+              "phone_number": "+12025550143"
+            }
+          ],
+          "note": "One existing phone number in E.164 format; a malformed number can still be checked and charged."
+        },
+        "poll_only": {
+          "type": "boolean",
+          "required": true,
+          "enum": [
+            true
+          ],
+          "example": true
+        }
+      },
+      "note": "Validation checks a supplied number; it does not find a number or check Do Not Call status. A not_validated result means Apollo could not confirm it."
+    },
+    "capability": "people.phone.verify",
+    "capability_description": "Validate and format a phone number",
+    "platform": "people",
+    "platform_label": "People & contact data",
+    "observed": {
+      "samples": 14,
+      "ok_rate": 1.0,
+      "hit_rate": null,
+      "hit_samples": 0
+    }
+  },
+  "siblings": [],
+  "example_response": {
+    "request_id": "7000000000000000001",
+    "status": "accepted",
+    "total_submitted": 1,
+    "accepted_count": 1,
+    "rejected_count": 0,
+    "results": [
+      {
+        "status": "accepted",
+        "record_id": "example-record-id",
+        "errors": null
+      }
+    ]
+  }
+}

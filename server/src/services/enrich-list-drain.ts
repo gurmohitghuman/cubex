@@ -9,7 +9,9 @@
 // start or a pick of fields there is never refused as busy. Per destination
 // they go oldest first: one that has to wait (for room, for its source sheet
 // to be free) holds the ones after it, so a rerun's newer rows never land
-// before older ones. One that waits for a run on that sheet steps aside (only
+// before older ones. One whose rerun replaces more rows than a trash slice
+// moves them a slice at a time first (enrich-list-add.ts). One that waits for
+// a run on that sheet steps aside (only
 // a newer one of its own source row waits behind it): tried again each round,
 // or, behind a paused run, set aside until that run is resumed or ends
 // (services/enrich-list-dest-run.ts). One that keeps failing is
@@ -108,7 +110,11 @@ export async function drainListItems(): Promise<void> {
           ORDER BY created_at, rowid`).all(dest, ENRICH_LIST_DRAIN_BATCH) as Pending[];
         const count: DestCount = { rows: null };
         for (const [i, item] of items.entries()) {
-          const out = await tryAdd(w, item.id, item.source_sheet_id, dest, count);
+          let out = await tryAdd(w, item.id, item.source_sheet_id, dest, count);
+          // Many earlier rows to replace: a trash slice each, then the add.
+          while (out !== 'busy' && 'wait' in out && out.wait === 'replacing') {
+            out = await tryAdd(w, item.id, item.source_sheet_id, dest, count);
+          }
           // A sort, an import or a column change on either sheet: the next round goes on.
           if (out === 'busy') break;
           // The ones behind a full sheet wait for room as well, but a removal with

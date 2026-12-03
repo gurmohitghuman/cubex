@@ -170,6 +170,7 @@ export async function processWaterfallRow(c: WaterfallRowCtx, row: RunRow, ring?
     trace.push({ ...t, ms: Date.now() - started });
     const keep = keepableForRetry(step, r, t, paid, r.value ? verdicts.get(r.value.toLowerCase()) : undefined);
     if (keep) kept.push({ stepId: step.id, stepKey, kept: keep, ...(since ? { since } : {}) });
+    if (r.ends) break;
     if (t.outcome === 'answered') {
       answer = {
         stepId: step.id, from: r.from ?? null, body: keptBody(r), reuseKey: r.reuseKey ?? null, routed: !!r.routed,

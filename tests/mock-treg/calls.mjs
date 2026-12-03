@@ -1,4 +1,4 @@
-// /call/<tool> and /calls/<id>/result, as treg answers them (shapes from the
+// /call/<tool>, /calls/<id>/result and /calls/<id> (a job's call record), as treg answers them (shapes from the
 // live captures in fixtures/calls). Waterfalls run through waterfall.mjs,
 // single tools answer their catalog example. Each answer with a call id is
 // kept under its Idempotency-Key: the same key and request replays it for
@@ -17,13 +17,20 @@ import { isWaterfall, runWaterfall } from './waterfall.mjs'
 import { aiSearchAnswer, isAiSearch } from './ai-search.mjs'
 import { isJobCount, isJobSearch, jobCountAnswer, jobSearchAnswer } from './jobs.mjs'
 import { employeesAnswer, isEmployeeSearch } from './people-titles.mjs'
+import {
+  asyncCallResult, isAsyncResults, isAsyncStart, isAsyncStatus, jobResults, jobStatus, noteStart, resetAsyncJobs,
+  startJob,
+} from './async-jobs.mjs'
+import {
+  isTaskStart, isTaskStatus, noteTask, resetAsyncTasks, startTask, taskCallResult, taskStatus,
+} from './async-tasks.mjs'
 import { isLocalTool, localAnswer } from './local.mjs'
 
 const callId = () => crypto.randomBytes(16).toString('hex')
 const keys = new Map()        // Idempotency-Key → { fingerprint, answer }
 const inFlight = new Set()
 const stored = new Map()      // call id → kept single-tool answer
-export function resetCalls() { keys.clear(); inFlight.clear(); stored.clear() }
+export function resetCalls() { keys.clear(); inFlight.clear(); stored.clear(); resetAsyncJobs(); resetAsyncTasks() }
 
 const refusal = (status, detail, extra = {}) => ({ status, headers: { 'X-Treg-Call-Id': callId(), 'X-Treg-Error': '1', ...extra }, body: { detail } })
 
@@ -50,6 +57,13 @@ function singleTool(toolId, req, body) {
   const d = hasFixture(`catalog/endpoints/${toolId}.json`) ? fixture(`catalog/endpoints/${toolId}.json`) : null
   if (!d) return { status: 404, refusal: `no tool '${toolId}' in this org` }
   const provider = d.endpoint.provider ?? toolId.split('.')[0]
+  // A tool that answers later (async-jobs.mjs, async-tasks.mjs): its own status codes and costs.
+  const later = isAsyncStart(toolId) ? startJob(body) : isAsyncStatus(toolId) ? jobStatus(req.query)
+    : isAsyncResults(toolId) ? jobResults(req.query) : isTaskStart(toolId) ? startTask(body, req.headers)
+      : isTaskStatus(toolId) ? taskStatus(req.query) : null
+  if (later?.refusal) return { status: later.status, refusal: later.refusal }
+  // The start sends the tool's async descriptor (the catalog's async block) in X-Treg-Async, replays too.
+  if (later) return { ...later, servedBy: toolId, single: true, ...(later.job ? { async: d.endpoint.async } : {}) }
   const own = state.ownKeys.includes(provider)
   const nobody = (req.query + req.body).toLowerCase().includes('nobody')
   const answered = isAiSearch(toolId) ? aiSearchAnswer(toolId, body)
@@ -91,15 +105,24 @@ function answer(toolId, req) {
   const headers = { 'X-Treg-Call-Id': id }
   if (cost !== null) headers['X-Treg-Cost-Micro'] = String(cost)
   if (run.servedBy) headers['X-Treg-Served-By'] = run.servedBy
+  if (run.async) headers['X-Treg-Async'] = JSON.stringify(run.async)
   if (!run.single) {
     headers['X-Treg-Route-Outcome'] = run.outcome
     headers['X-Treg-Providers-Tried'] = run.tried.join(',')
     if (run.capped) headers['X-Treg-Route-Capped'] = 'true'
   } else if (cost) stored.set(id, run.body)
-  return { status: run.relayStatus ?? 200, headers, body: run.body, cost: cost ?? 0 }
+  if (run.job) (isTaskStart(toolId) ? noteTask : noteStart)(run.job, id, req.headers['idempotency-key'] ?? null)
+  return { status: run.relayStatus ?? run.status ?? 200, headers, body: run.body, cost: cost ?? 0 }
 }
 
 export async function callRoute(req, url, rawBody) {
+  // A job's call record: its hold and settled charge (async-jobs.mjs); a call it doesn't know is a 404.
+  const record = /^\/calls\/([^/]+)$/.exec(url.pathname)
+  if (record && req.method === 'GET') {
+    const id = decodeURIComponent(record[1])
+    const later = asyncCallResult(id) ?? taskCallResult(id)
+    return later ? { status: 200, headers: {}, body: later } : refusal(404, 'call not found')
+  }
   const result = /^\/calls\/([^/]+)\/result$/.exec(url.pathname)
   if (result && req.method === 'GET') {
     const id = decodeURIComponent(result[1])

@@ -95,15 +95,23 @@ export const ListRowsPane: React.FC<Props> = (p) => {
           </p>}
       </Row>
 
-      <Row label="Results per row" htmlFor="enrich-list-max">
-        <input id="enrich-list-max" type="number" min={perRowRange(tool).min} max={perRowRange(tool).max}
-          className="input w-24"
-          value={Number.isFinite(list.maxItems) ? list.maxItems : ''}
-          onChange={e => update({ maxItems: e.target.value === '' ? NaN : Math.floor(Number(e.target.value)) })} />
-        <p className="text-xs text-gray-500">
-          {perRowNote(tool)}
-        </p>
-      </Row>
+      {tool.answersLater ? (
+        <Row label="Results per row">
+          <p className="text-xs text-gray-500" data-testid="enrich-list-all-results">
+            Every result each row&apos;s job returns, up to 100,000. Set how many with the tool&apos;s own input above.
+          </p>
+        </Row>
+      ) : (
+        <Row label="Results per row" htmlFor="enrich-list-max">
+          <input id="enrich-list-max" type="number" min={perRowRange(tool).min} max={perRowRange(tool).max}
+            className="input w-24"
+            value={Number.isFinite(list.maxItems) ? list.maxItems : ''}
+            onChange={e => update({ maxItems: e.target.value === '' ? NaN : Math.floor(Number(e.target.value)) })} />
+          <p className="text-xs text-gray-500">
+            {perRowNote(tool)}
+          </p>
+        </Row>
+      )}
 
       {tool.kind === 'waterfall' ? (
         <Row label="Provider" htmlFor="enrich-list-provider">

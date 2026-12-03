@@ -4,7 +4,7 @@
 // GET /api/enrich/sheets/:id/list-fields. And "Add these rows": picking the
 // fields for results that wait (POST, one transaction). Pure read / one write.
 import { db } from '../lib/db';
-import { ENRICH_LIST_FIELD_SAMPLE } from '../lib/constants';
+import { ENRICH_LIST_FIELD_SAMPLE, ENRICH_LIST_MAX_ITEMS } from '../lib/constants';
 import { listOf, type EnrichRunConfig } from '../lib/enrich-run-config';
 import { discoverFields, itemsOf, type ListField, type ListFieldInfo } from '../lib/enrich-list';
 import { parseStored, readStored } from '../lib/answer-store';
@@ -26,20 +26,33 @@ export interface ListFieldChoices {
 const ROLLBACK = new Error('rollback');
 const notList = (column: string): RunFail => ({ fail: 'bad_request', message: `"${column}" doesn't add rows.` });
 
-// The results waiting for fields: how many, and the first few rows' results to read fields from.
+// The results waiting for fields: how many, and the first few rows' results to read fields from. A results file
+// (a tool that answers later) waits in parts, journal rows of one source row: counted as one row, and read only
+// until the sample holds as many results as the most rows of other lists would.
 function waitingRows(
   sheetId: string, userId: string, column: string,
-): { rows: number; results: number; sample: Array<{ items_json: string }> } {
-  const n = db.prepare(`SELECT COUNT(*) AS rows, IFNULL(SUM(li.item_count), 0) AS results
+): { rows: number; results: number; sample: unknown[][] } {
+  const n = db.prepare(`SELECT COUNT(DISTINCT IFNULL(li.async_job_id, li.id)) AS rows,
+      IFNULL(SUM(li.item_count), 0) AS results
     FROM enrichment_list_items li JOIN http_runs r ON r.id = li.run_id
     WHERE li.source_sheet_id = ? AND li.status = 'pending' AND li.wait_reason = 'fields' AND li.user_id = ?
       AND r.user_id = ? AND r.master_column_name = ?`)
     .get(sheetId, userId, userId, column) as { rows: number; results: number };
-  const sample = db.prepare(`SELECT li.items_json FROM enrichment_list_items li JOIN http_runs r ON r.id = li.run_id
+  const sample: unknown[][] = [];
+  let read = 0;
+  const most = ENRICH_LIST_FIELD_SAMPLE * ENRICH_LIST_MAX_ITEMS;
+  for (const h of db.prepare(`SELECT li.items_json FROM enrichment_list_items li JOIN http_runs r ON r.id = li.run_id
     WHERE li.source_sheet_id = ? AND li.status = 'pending' AND li.wait_reason = 'fields' AND li.user_id = ?
       AND r.user_id = ? AND r.master_column_name = ?
     ORDER BY li.created_at, li.rowid LIMIT ?`)
-    .all(sheetId, userId, userId, column, ENRICH_LIST_FIELD_SAMPLE) as Array<{ items_json: string }>;
+    .iterate(sheetId, userId, userId, column, ENRICH_LIST_FIELD_SAMPLE) as IterableIterator<{ items_json: string }>) {
+    try {
+      const items = (JSON.parse(h.items_json) as { items?: unknown[] }).items ?? [];
+      sample.push(items.slice(0, most - read));
+      read += items.length;
+    } catch { /* none */ }
+    if (read >= most) break;
+  }
   return { ...n, sample };
 }
 
@@ -57,10 +70,7 @@ export function listFieldChoices(
   const list = run ? listOf(run.config) : null;
   if (!run || !list) return notList(column);
   const held = waitingRows(sheetId, userId, column);
-  const sets: unknown[][] = [];
-  for (const h of held.sample) {
-    try { sets.push((JSON.parse(h.items_json) as { items?: unknown[] }).items ?? []); } catch { /* none */ }
-  }
+  const sets: unknown[][] = [...held.sample];
   // Results that wait are the newest run's own: its stored answers would count them twice.
   if (held.rows === 0) sets.push(...storedItems(run.id, run.config));
   const items = sets.flat();
