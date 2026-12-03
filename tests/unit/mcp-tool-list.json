@@ -1,32 +1,22 @@
 {
-  "release": "v0.8.50",
+  "release": "v0.8.55",
   "lines": [
     {
-      "change": "server"
-    },
-    {
-      "change": "changed",
+      "change": "added",
       "tools": [
-        "hiring_signals"
+        "local_businesses"
       ]
     },
     {
-      "change": "server"
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "changed",
+      "change": "added",
       "tools": [
-        "read_rows",
-        "file_link"
+        "local_businesses"
       ]
     },
     {
       "change": "changed",
       "tools": [
-        "waterfall_column"
+        "social_research"
       ]
     },
     {
@@ -40,6 +30,27 @@
     },
     {
       "change": "server"
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "find_enrichments",
+        "run_enrichment",
+        "get_run"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "run_enrichment"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "find_enrichments",
+        "run_enrichment"
+      ]
     },
     {
       "change": "server"
@@ -1313,6 +1324,86 @@
           "type": "integer"
         }
       },
+      "type": "object"
+    },
+    "local_businesses": {
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "create",
+            "find_businesses",
+            "get"
+          ],
+          "type": "string"
+        },
+        "areas": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 25,
+          "type": "array"
+        },
+        "business": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "estimate_only": {
+          "type": "boolean"
+        },
+        "every_business": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "max_cost_usd": {
+          "type": "number"
+        },
+        "min_rating": {
+          "maximum": 5,
+          "minimum": 1,
+          "type": "number"
+        },
+        "min_reviews": {
+          "maximum": 1000000000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "most_per_city": {
+          "maximum": 10000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "no_website": {
+          "type": "boolean"
+        },
+        "steps": {
+          "items": {
+            "enum": [
+              "contacts",
+              "facebook",
+              "instagram",
+              "meta_ads",
+              "reviews",
+              "maps_rank"
+            ],
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "time_zone": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "action"
+      ],
       "type": "object"
     },
     "lookup_column": {
@@ -3062,6 +3153,15 @@
           "maximum": 10,
           "minimum": 0,
           "type": "integer"
+        },
+        "results_inputs": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "propertyNames": {
+            "type": "string"
+          },
+          "type": "object"
         },
         "rows": {
           "enum": [
