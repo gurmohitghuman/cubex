@@ -118,7 +118,7 @@ await ok('cancelled while seeding: no row written after the cancel, none keeps â
   const ins = db.prepare('INSERT INTO rows (id, sheet_id, user_id, row_index, data) VALUES (?, ?, ?, ?, ?)')
   db.transaction(() => {
     for (let k = 1; k <= N; k++) ins.run(randomUUID(), sid, uid, k, JSON.stringify({ Area: `Town ${k}` }))
-  })()
+  }).immediate()
   const s = await start(sid, {})
   assert.ok('ok' in s, JSON.stringify(s))
   while (readied(sid, 'roofers') < 2) await new Promise(r => setTimeout(r, 1))

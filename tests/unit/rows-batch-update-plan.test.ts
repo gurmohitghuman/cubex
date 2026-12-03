@@ -32,7 +32,7 @@ function sheet(rows: number): { sid: string; ids: string[] } {
   const ids: string[] = []
   db.transaction(() => {
     for (let i = 0; i < rows; i++) { const id = uuid(); ids.push(id); ins.run(id, sid, uid, i, '{"Area":"x"}') }
-  })()
+  }).immediate()
   return { sid, ids }
 }
 const a = sheet(3000)
