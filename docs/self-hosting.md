@@ -13,7 +13,7 @@ The commands are for Ubuntu (24.04 or newer) and Debian (12 or newer). Other Lin
 
 ## What you need
 
-- **A server with a public IP address.** Any VPS provider works (Hetzner, DigitalOcean, Vultr, Linode and others). 2 GB of memory is comfortable. 1 GB works if you add swap in step 2, because the install needs about 1.5 GB while it builds. 20 GB of disk is plenty to start.
+- **A server with a public IP address.** Any VPS provider works (Hetzner, DigitalOcean, Vultr, Linode and others). 2 GB of memory is comfortable. 1 GB works if you add swap in step 2. (A release comes already built; building from source with `--ref main` needs about 1.5 GB.) 20 GB of disk is plenty to start.
 - **A domain name** from any registrar. You'll point one subdomain at the server, for example `cubex.example.com`.
 - **The SSH login your provider gave you**, for example `ssh root@203.0.113.10`. Windows, macOS and Linux all have `ssh` in their terminal.
 

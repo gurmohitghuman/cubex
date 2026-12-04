@@ -39,7 +39,7 @@ If Cubex is reachable from the internet, put it behind HTTPS. [Run Cubex on your
 
 | Situation | Response |
 |---|---|
-| Event stored (or not kept by [auto-dedupe](../README.md#auto-dedupe), or a retry already added: the sender can't tell) | `202` |
+| Event stored (or not kept by [auto-dedupe](guide.md#auto-dedupe), or a retry already added: the sender can't tell) | `202` |
 | `Content-Type` isn't `application/json` | `415` |
 | Body isn't valid JSON | `400` |
 | Body over 512 KB | `413` |
@@ -58,7 +58,7 @@ Cubex keeps the raw events for the newest 1,000 deliveries (up to 10 MB) per web
 
 A sender that didn't get an answer (a timeout, a `5xx`) sends the event again. If it sends an `Idempotency-Key` header with each event, and the same key on each retry, the event adds its row once: a retry with a key and body this webhook saw in the last 24 hours gets `202` and adds nothing. The same key with a different body (other values, or the same fields in another order) is a new event and adds a row, and its retries aren't stopped: a key stops repeats of the first body it came with, so give each event its own. In Zapier, Make or n8n, add the header yourself with an id from the event (an order or event id); with `curl`, add `-H 'Idempotency-Key: order-1042'`.
 
-Senders often send the same event twice. Turn on [auto-dedupe](../README.md#auto-dedupe) (the Webhook panel links to it) to keep one row per email, domain or other key: a delivery whose key is already in the sheet shows as **not kept** in the panel's deliveries, and its row waits in the trash.
+Senders often send the same event twice. Turn on [auto-dedupe](guide.md#auto-dedupe) (the Webhook panel links to it) to keep one row per email, domain or other key: a delivery whose key is already in the sheet shows as **not kept** in the panel's deliveries, and its row waits in the trash.
 
 ### While a sheet is being tested
 
@@ -66,7 +66,7 @@ While you try column changes on sample rows (**⋯** in the sheet toolbar, **Tes
 
 ### Adding a delivery again
 
-Fixed a mapping after some events came in? Open a row's raw event (its **Webhook** cell) and click **Add again**: the event is read again with the mappings as they are now and added as a new row, like a new event: the old row stays, unless [auto-dedupe](../README.md#auto-dedupe) keeps the newest row with a key, which sends the old one to the trash. The message and History say what happened. This works while the raw event is still kept (the newest 1,000 deliveries).
+Fixed a mapping after some events came in? Open a row's raw event (its **Webhook** cell) and click **Add again**: the event is read again with the mappings as they are now and added as a new row, like a new event: the old row stays, unless [auto-dedupe](guide.md#auto-dedupe) keeps the newest row with a key, which sends the old one to the trash. The message and History say what happened. This works while the raw event is still kept (the newest 1,000 deliveries).
 
 ## Auto-delete
 
@@ -91,7 +91,7 @@ Switching modes: going to rules from a setup that waits for a success column nee
 
 **The newest rows are the ones at the bottom,** where events land. A sort, an import or removing duplicates moves rows, so auto-delete then pauses until you check the order and save it again.
 
-It also pauses, and the panel says why, when the success column is no longer in the sheet, when the sheet it copies to is in the trash, deleted or full, or when that sheet refuses the copy (out of columns, say). Fix it, or save the settings again, and it goes on. Deleting the webhook turns auto-delete off. With [auto-dedupe](../README.md#auto-dedupe) on, a new row is checked against the rows still in the sheet only: a key whose row was deleted is new again.
+It also pauses, and the panel says why, when the success column is no longer in the sheet, when the sheet it copies to is in the trash, deleted or full, or when that sheet refuses the copy (out of columns, say). Fix it, or save the settings again, and it goes on. Deleting the webhook turns auto-delete off. With [auto-dedupe](guide.md#auto-dedupe) on, a new row is checked against the rows still in the sheet only: a key whose row was deleted is new again.
 
 Over the API or MCP: `PUT /api/v1/sheets/:id/webhook/auto-delete` with `keep_rows`, `success_column` and `copy_to_sheet_id` (any of your sheets), or `mode: "rules"` and `where` (the rules, in the where language of [read_rows](mcp.md)), or `manage_sheet_webhook` with `set_auto_delete`. What you leave out stays as it was; `null` clears the success column or the copy. `DELETE`, or `auto_delete_off`, turns it off. See [MCP and API](mcp.md#sheet-webhooks).
 
