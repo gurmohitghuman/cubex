@@ -11,6 +11,7 @@ import {
   type HTTPRequestConfig, type ResponseMapping, type HTTPAPIConfig,
 } from './http-request-template';
 import { buildRequest, redactedRequestConfig } from './http-request-build';
+import { withDefaultHeaders } from './http-default-headers';
 
 export type { HTTPRequestConfig, ResponseMapping, HTTPAPIConfig };
 export { replaceTemplateVariables, redactedRequestConfig };
@@ -63,17 +64,11 @@ export async function sendHTTPRequest(
   allowSavedKeys = true,
   runId?: string,
 ): Promise<{ data: any; status: number }> {
-  const { url: processedUrl, headers: processedHeaders, body: processedBody } = buildRequest(config, {
+  const { url: processedUrl, headers: builtHeaders, body: processedBody } = buildRequest(config, {
     rowData, userId, mode: 'live', allowSavedKeys, runId, gone: goneColumnsOf(config),
   });
-
-  // Nudge upstreams toward JSON when the user didn't set an Accept header — a
-  // content-negotiating server returns JSON instead of an HTML page, which both
-  // helps honest JSON APIs and reduces accidental NonJsonResponseError rejections.
-  // Case-insensitive presence check so we never clobber a user-supplied Accept.
-  if (!Object.keys(processedHeaders).some(h => h.toLowerCase() === 'accept')) {
-    processedHeaders['Accept'] = 'application/json';
-  }
+  // Accept and User-Agent when the template sets none (lib/http-default-headers.ts); a template's own always wins.
+  const processedHeaders = withDefaultHeaders(builtHeaders);
 
   // Only IDEMPOTENT methods are cacheable. Re-issuing a POST/PUT/PATCH/DELETE has
   // side effects (creates a record, sends a message, charges a card), so serving a

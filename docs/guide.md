@@ -34,6 +34,7 @@ Click the arrow next to **AI Column**, then **HTTP API**, and describe the reque
 
 - Save API keys in **Settings → Enrichment** and use them by name, for example `Authorization: Bearer {{apollo_key}}`. They're stored encrypted and never shown again.
 - Responses must be JSON. HTML pages are rejected, so this isn't a scraper.
+- Each request says it comes from Cubex, with `User-Agent: Cubex (+https://github.com/gurmohitghuman/cubex)`, since some APIs (GitHub's among them) refuse a request without one. Add a `User-Agent` header of your own when an API asks for your app's name or a contact address in it: yours is sent instead.
 - Requests can't reach private or internal addresses (localhost, your LAN, cloud metadata), so a value that came in through a webhook or an AI answer can't point Cubex at your own network.
 - A run makes 5 requests at a time by default, up to 100 (configurable).
 - A request that fails because the API is busy (429), down (5xx) or doesn't answer is tried again, up to 3 times by default (0 to 5), each time a little later, following the wait the API asks for, up to a minute. POST requests are retried only on 429 and 503 unless you turn on **Also retry POST requests**. A request the API rejects, like a 404, isn't retried.

@@ -39,6 +39,19 @@ export const CHANGES_RECORDED_AFTER = 'v0.8.12';
 // Newest first.
 export const AGENT_CHANGES: ReleaseChanges[] = [
   {
+    version: 'v0.8.56',
+    changes: [
+      {
+        change: 'changed',
+        tools: ['run_http_enrichment', 'waterfall_column'],
+        summary: 'HTTP API requests send User-Agent: Cubex (+https://github.com/gurmohitghuman/cubex) when the '
+          + 'request sets no User-Agent header, so APIs that refuse a request without one (GitHub\'s) now answer.',
+        details: 'A User-Agent header in the request, in any letter case, is sent in its place: set one when an API '
+          + 'asks for your app name or a contact address in it.',
+      },
+    ],
+  },
+  {
     version: 'v0.8.55',
     changes: [
       {
