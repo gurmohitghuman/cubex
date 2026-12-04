@@ -175,6 +175,9 @@ export const HTTP_REQUEST_TIMEOUT_MS = 30000;
 // Bounds for a run's own request timeout (requestConfig.timeout).
 export const HTTP_MIN_TIMEOUT_MS = 1_000;
 export const HTTP_MAX_TIMEOUT_MS = 120_000;
+// What a request says it is when its template sets no User-Agent (lib/http-default-headers.ts). No version in it:
+// the request can go to any address, one a webhook or an AI answer wrote among them.
+export const HTTP_DEFAULT_USER_AGENT = 'Cubex (+https://github.com/gurmohitghuman/cubex)';
 export const HTTP_DEFAULT_BATCH_SIZE = 5;
 // Max in-run request fan-out for ONE HTTP or enrichment run (the batch size
 // clamp in http-runner and enrich-runner), the same as AI's. The user decides
