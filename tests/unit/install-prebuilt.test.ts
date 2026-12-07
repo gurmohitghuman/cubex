@@ -301,7 +301,8 @@ const run = async () => {
     if (!gnuTar) { console.log('     (skipped: no GNU tar here)'); return }
     const stage = path.join(root, 'pack')
     for (const [rel, text] of [['server/dist/index.js', 'x\n'], ['server/dist/package.json', '{}\n'],
-      ['server/dist/db/migrations/001_schema.sql', '\n'], ['client/dist/index.html', '<!doctype html>\n']]) {
+      ['server/dist/db/migrations/001_schema.sql', '\n'], ['server/dist/skills/onboard/SKILL.md', '---\n'],
+      ['client/dist/index.html', '<!doctype html>\n']]) {
       fs.mkdirSync(path.dirname(path.join(stage, rel)), { recursive: true })
       fs.writeFileSync(path.join(stage, rel), text)
     }

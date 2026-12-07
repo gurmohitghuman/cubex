@@ -26,8 +26,12 @@ export const getVersion = obj({
   })).describe('With since: what changed for agents in every release after it, oldest first'),
 });
 
-// A tool's guide, or without a tool the tools that have one.
-export const getToolGuide = obj({ tool: opt(str), guide: opt(str), tools: opt(strs) });
+// A tool's guide, a skill's steps (with when to use it), or without either the tools that have a guide and the
+// skills.
+export const getToolGuide = obj({
+  tool: opt(str), skill: opt(str), description: opt(str), guide: opt(str), tools: opt(strs),
+  skills: opt(z.array(obj({ name: str, description: str }))),
+});
 
 // An item: by kind, rows and cells, a column's name and kind.
 const trashItem = open({

@@ -39,6 +39,20 @@ export const CHANGES_RECORDED_AFTER = 'v0.8.12';
 // Newest first.
 export const AGENT_CHANGES: ReleaseChanges[] = [
   {
+    version: 'v0.8.57',
+    changes: [
+      {
+        change: 'changed',
+        tools: ['get_tool_guide'],
+        summary: 'get_tool_guide with skill gives the steps for a common job: onboard, enrich-with-cost-control, '
+          + 'clean-and-dedupe, fix-failed-rows, trace-a-value and check-limits, the same skills the agent plugin '
+          + 'installs.',
+        details: 'Load the one that fits before you start the job, such as enrich-with-cost-control before a paid '
+          + 'run. Without tool or skill, the answer lists the skills too, each with when to use it.',
+      },
+    ],
+  },
+  {
     version: 'v0.8.56',
     changes: [
       {

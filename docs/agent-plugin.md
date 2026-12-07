@@ -11,6 +11,8 @@ The Cubex plugin connects a coding agent to your Cubex and teaches it the jobs p
 | `trace-a-value` | Explains where a cell's value came from: the run, prompt, API, provider, formula, cleaner or other sheet, and what it cost. |
 | `check-limits` | Rows and columns left, money left, auto-run caps and request limits, before a big job. |
 
+An agent without the plugin can use the same skills: any agent connected to Cubex can ask `get_tool_guide` for one by name (`skill`, such as `enrich-with-cost-control`) and gets the same steps. The plugin makes them your agent's own skills, so it picks the right one by itself.
+
 ## The quick way
 
 Paste this into Claude Code, Codex or Cursor:

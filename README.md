@@ -194,7 +194,7 @@ Then ask for the work in chat:
 
 Give each token only the scopes it needs (`read`, `write`, `run`, `secrets`), so an agent can be read-only, and a **spend cap** to limit what it can spend on AI and enrichments. Setup for Cursor, Codex, VS Code and Claude Desktop, the REST API and the full list of tools are in the [agents and API guide](docs/mcp.md); scopes and spend caps are in [Using Cubex](docs/guide.md#agents-mcp).
 
-**The Cubex plugin** for Claude Code, Codex and Cursor adds the connection and skills for the common jobs: onboarding, cleaning and deduping a list, fixing failed rows, enriching with cost control, tracing where a value came from and checking limits. Paste this into your agent:
+**The Cubex plugin** for Claude Code, Codex and Cursor adds the connection and skills for the common jobs: onboarding, cleaning and deduping a list, fixing failed rows, enriching with cost control, tracing where a value came from and checking limits. Any other agent connected to Cubex can load the same skills with `get_tool_guide`. Paste this into your agent:
 
 ```text
 Set up Cubex by following https://raw.githubusercontent.com/gurmohitghuman/cubex/main/docs/agent-plugin.md
