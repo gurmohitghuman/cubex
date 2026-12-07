@@ -1,62 +1,18 @@
 {
-  "release": "v0.8.55",
+  "release": "v0.8.56",
   "lines": [
     {
-      "change": "added",
+      "change": "changed",
       "tools": [
-        "local_businesses"
-      ]
-    },
-    {
-      "change": "added",
-      "tools": [
-        "local_businesses"
+        "run_http_enrichment",
+        "waterfall_column"
       ]
     },
     {
       "change": "changed",
       "tools": [
-        "social_research"
+        "run_ai_column"
       ]
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "find_enrichments",
-        "run_enrichment",
-        "get_run"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "run_enrichment"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "find_enrichments",
-        "run_enrichment"
-      ]
-    },
-    {
-      "change": "server"
-    },
-    {
-      "change": "server"
     }
   ],
   "tools": {
