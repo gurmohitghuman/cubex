@@ -23,6 +23,7 @@ import {
 import { existingRowIndexes } from '../lib/run-rows';
 import { promptRefsRefusal } from '../lib/prompt-ref-validate';
 import { findColumnNameCollision } from '../lib/column-names';
+import { structuredRunOwning } from '../lib/structured-run-owner';
 import { activeRunOnColumn } from './ai-run-start-checks';
 import { startRunRule, ruleSeed } from './run-rule';
 import { enqueueAIRun, enqueueAIRerun } from '../queue';
@@ -94,6 +95,15 @@ export async function startAiMultiRun(
   for (const name of allColumns) {
     const existingClash = findColumnNameCollision(name, existing);
     if (existingClash) {
+      // A column an AI column already fills: the caller most likely meant to run that column again (on the rows
+      // it hasn't run), which a new start can't do. Say so, and which column it is (runColumn: agents get the call).
+      const owner = structuredRunOwning(p.sheetId, userId, existingClash.clash);
+      if (owner) return {
+        fail: 'conflict', runColumn: owner,
+        message: `Column "${existingClash.clash}" is already filled by the AI column "${owner}". To run that column `
+          + 'on more rows, run it again instead of starting it anew; to start another AI column, give its columns '
+          + 'other names.',
+      };
       return {
         fail: 'conflict',
         message: `Column "${name}" collides with the existing column "${existingClash.clash}". `

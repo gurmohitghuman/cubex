@@ -51,7 +51,7 @@ export interface TokenCaller { userId: string; tokenId: string; scopes: Set<stri
 // tool's outputSchema at compile time.
 export type TokenRunResult<T extends object = object> =
   | { ok: T; started: boolean; changed?: Changed[] }
-  | { fail: RunFailKind | 'rate_limited'; message: string; rate?: RateDecision; estimate?: object };
+  | { fail: RunFailKind | 'rate_limited'; message: string; rate?: RateDecision; estimate?: object; runColumn?: string };
 
 export type Fail = { fail: RunFailKind | 'rate_limited'; message: string; rate?: RateDecision };
 export const bad = (message: string): Fail => ({ fail: 'bad_request', message });

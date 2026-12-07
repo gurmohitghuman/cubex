@@ -49,6 +49,14 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         details: 'A User-Agent header in the request, in any letter case, is sent in its place: set one when an API '
           + 'asks for your app name or a contact address in it.',
       },
+      {
+        change: 'changed',
+        tools: ['run_ai_column'],
+        summary: 'run_ai_column with output_columns that an AI column already fills is refused naming that column, '
+          + 'with the run_columns call that runs it on the rows it hasn\'t run yet.',
+        details: 'To run an AI column again on more rows, call run_columns (mode "empty") on its status column '
+          + 'rather than run_ai_column with the same columns.',
+      },
     ],
   },
   {
