@@ -68,7 +68,8 @@ test('an HTTP API column: its response in the panel, and Add as column without n
   // No request went out again: the same runs, the same stored results, untouched.
   expect((await (await api.get('/api/http/runs', { params: { sheetId } })).json()).length).toBe(runsBefore)
   expect(storedResults(sheetId)).toEqual(results)
-  await page.getByRole('button', { name: 'Close' }).click()
+  // The footer's Close (the header's X is named Close too).
+  await page.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
   await expect(page.locator('.ag-header-cell').filter({ hasText: '📎 User' })).toHaveCount(1, { timeout: 15_000 })
   await v1.dispose(); await api.dispose()
 })

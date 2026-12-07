@@ -23,6 +23,12 @@ import { saveOnlySchema } from './save-only-schema';
 import { capRunToolNote } from '../lib/token-spend';
 import { GUIDE_POINTER } from './guides/guide';
 
+// The call that runs an AI column that already exists on the rows it hasn't run, for a start refused because its
+// columns are that column's (services/ai-run-start-multi.ts, runColumn).
+export const runAgainCall = (sheetId: unknown, column: string): string =>
+  `To run it on the rows it hasn't run yet, call run_columns with sheet_id "${String(sheetId)}", columns `
+  + `${JSON.stringify([column])} and mode "empty".`;
+
 const idempotencyKeySchema = z.string().min(1).max(200).optional();
 const webhookIdSchema = z.string().optional()
   .describe('A run webhook (list_run_webhooks) to notify when this run finishes; keep polling get_run (action status)');
@@ -112,6 +118,7 @@ export function registerRunStartTools(server: McpServer, ctx: McpAuthCtx) {
       if (denied) return denied;
       const r = await tokenStartAiRun(ctx, args);
       if (!('fail' in r)) return ok({ ...r.ok, changed: r.changed ?? [] });
+      if (r.runColumn) return err(`${r.message} ${runAgainCall(args.sheet_id, r.runColumn)}`);
       return err(r.fail === 'over_ceiling' ? `${r.message} Estimate: ${JSON.stringify(r.estimate)}` : r.message);
     },
   );

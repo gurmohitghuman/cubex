@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import {
   webhooksAPI, type WebhookSource, type WebhookMapping, type WebhookDelivery,
@@ -36,20 +36,32 @@ export function useWebhook(sheetId: string | null, isOpen: boolean) {
 
   useEffect(() => { if (isOpen) void refresh() }, [isOpen, refresh])
 
-  // While the drawer is open and a webhook exists, poll deliveries so a NEWLY
-  // arrived event shows up in the sample picker / deliveries list without the
-  // user closing and reopening. Source has no count here — we just re-fetch the
-  // recent list every few seconds; cheap (capped to 25 rows) and only while open.
-  // Stored in state via setDeliveries; the pinned sample in WebhookMapping won't
-  // jump because it keys off the user's selected index, not the array identity.
+  // A change this drawer made to the source (create, rotate, a toggle, a form's save) counts here, so a poll that
+  // began before it can't put the older source back.
+  const writes = useRef(0)
+  const setSourceHere = useCallback((next: WebhookSource | null) => { writes.current++; setSource(next) }, [])
+
+  // While the drawer is open and a webhook exists, poll every few seconds so a NEWLY arrived event shows up in the
+  // sample picker and deliveries list, and the source with it: its "N events received", last error and the URL that
+  // is shown only until the first event. Cheap (deliveries capped to 25 rows) and only while open. The pinned sample
+  // in WebhookMapping won't jump: it keys off the user's selected delivery, not the array identity; an unchanged
+  // source keeps its object, so nothing re-renders for it.
   const hasSource = !!source
   useEffect(() => {
     if (!isOpen || !sheetId || !hasSource) return
     let cancelled = false
     const tick = async () => {
+      const seen = writes.current
       try {
-        const { deliveries } = await webhooksAPI.recentDeliveries(sheetId)
-        if (!cancelled) setDeliveries(deliveries)
+        const [state, { deliveries }] = await Promise.all([
+          webhooksAPI.get(sheetId), webhooksAPI.recentDeliveries(sheetId),
+        ])
+        if (cancelled) return
+        setDeliveries(deliveries)
+        const next = state.source
+        if (next && writes.current === seen) {
+          setSource(prev => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+        }
       } catch { /* transient; next tick retries */ }
     }
     const t = setInterval(tick, 5000)
@@ -61,41 +73,41 @@ export function useWebhook(sheetId: string | null, isOpen: boolean) {
     setBusy(true)
     try {
       const state = await webhooksAPI.create(sheetId)
-      setSource(state.source)
+      setSourceHere(state.source)
       setMappings(state.mappings)
       toast.success('Webhook created. Copy the URL.')
     } catch (e: any) {
       toast.error(e?.response?.data?.error || 'Could not create webhook.')
     } finally { setBusy(false) }
-  }, [sheetId])
+  }, [sheetId, setSourceHere])
 
   const rotate = useCallback(async () => {
     if (!sheetId) return
     setBusy(true)
     try {
       const { source } = await webhooksAPI.rotate(sheetId)
-      setSource(source)
+      setSourceHere(source)
       toast.success('New URL issued. The old one no longer works.')
     } catch { toast.error('Rotate failed.') } finally { setBusy(false) }
-  }, [sheetId])
+  }, [sheetId, setSourceHere])
 
   const setEnabled = useCallback(async (enabled: boolean) => {
     if (!sheetId) return
     try {
       const { source } = await webhooksAPI.setEnabled(sheetId, enabled)
-      setSource(source)
+      setSourceHere(source)
     } catch { toast.error('Could not update.') }
-  }, [sheetId])
+  }, [sheetId, setSourceHere])
 
   const remove = useCallback(async () => {
     if (!sheetId) return
     setBusy(true)
     try {
       await webhooksAPI.remove(sheetId)
-      setSource(null); setMappings([]); setDeliveries([])
+      setSourceHere(null); setMappings([]); setDeliveries([])
       toast.success('Webhook deleted.')
     } catch { toast.error('Delete failed.') } finally { setBusy(false) }
-  }, [sheetId])
+  }, [sheetId, setSourceHere])
 
   const addMapping = useCallback(async (jsonPath: string, columnName: string) => {
     if (!sheetId) return
@@ -118,6 +130,6 @@ export function useWebhook(sheetId: string | null, isOpen: boolean) {
 
   return {
     loading, busy, source, mappings, deliveries,
-    refresh, create, rotate, setEnabled, remove, addMapping, deleteMapping, setSource,
+    refresh, create, rotate, setEnabled, remove, addMapping, deleteMapping, setSource: setSourceHere,
   }
 }

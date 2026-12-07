@@ -23,7 +23,11 @@ export type RunFailKind =
 // so a form can show it in place. nothingToRun: no row is left for it to do (a
 // rerun of a column every row of which is done), which a setup counts as done.
 // held: a column it reads that another run holds (lib/run-held-reads.ts), which a setup's step waits for.
-export interface RunFail { fail: RunFailKind; message: string; field?: string; nothingToRun?: true; held?: HeldRead }
+// runColumn: a run column that already exists and that the caller most likely meant to run again (a structured AI
+// start whose columns are that column's), so an agent can be told the call that does it.
+export interface RunFail {
+  fail: RunFailKind; message: string; field?: string; nothingToRun?: true; held?: HeldRead; runColumn?: string;
+}
 
 // A start refused for a column another run holds (409), saying which.
 export const heldFail = (h: HeldRefusal): RunFail =>

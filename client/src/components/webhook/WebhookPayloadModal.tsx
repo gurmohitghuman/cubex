@@ -60,7 +60,8 @@ export function WebhookPayloadModal({
     <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-lg">
       <div className="flex items-center justify-between border-b border-gray-200 px-4 h-12">
         <h2 className="text-sm font-semibold text-gray-900">Webhook payload</h2>
-        <button type="button" onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label="Close" title="Close"
+          className="p-1 text-gray-400 hover:text-gray-600">
           <X className="h-4 w-4" />
         </button>
       </div>

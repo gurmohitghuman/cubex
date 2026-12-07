@@ -75,7 +75,8 @@ export function DrawerHeader({
       </div>
       <div className="flex items-center gap-2">
         {headerRight}
-        <button type="button" onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600">
+        <button type="button" onClick={onClose} aria-label="Close" title="Close"
+          className="p-1 text-gray-400 hover:text-gray-600">
           <X className="h-4 w-4" />
         </button>
       </div>

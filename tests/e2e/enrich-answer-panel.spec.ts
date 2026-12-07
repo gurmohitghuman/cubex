@@ -71,7 +71,8 @@ test('the answer panel, then a column added from stored answers: no calls, no co
   // The new path now shows as a column in the panel's answer.
   await expect(page.getByTestId('answer-tree').locator('[data-json-path="$.raw.data.first_name"]'))
     .toContainText('First name')
-  await page.getByRole('button', { name: 'Close' }).click()
+  // The footer's Close (the header's X is named Close too).
+  await page.getByRole('button', { name: 'Close', exact: true }).filter({ hasText: 'Close' }).click()
   await expect(page.locator('.ag-header-cell').filter({ hasText: '📎 First name' }))
     .toHaveCount(1, { timeout: 15_000 })
 

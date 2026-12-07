@@ -83,7 +83,8 @@ export default function HTTPTemplateModal({
     <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full" zClassName="z-[20010]">
       <div className="flex items-center justify-between p-6 border-b">
         <h2 className="text-title text-gray-900">HTTP API Templates</h2>
-        <button onClick={onClose} className="p-1 hover:bg-gray-100 rounded-sm">
+        <button type="button" onClick={onClose} aria-label="Close" title="Close"
+          className="p-1 hover:bg-gray-100 rounded-sm">
           <X className="w-5 h-5" />
         </button>
       </div>
