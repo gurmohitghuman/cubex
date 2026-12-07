@@ -8,7 +8,7 @@
 set -euo pipefail
 out="${1:?usage: bash scripts/pack-dist.sh <dir>}"
 for f in server/dist/index.js server/dist/package.json server/dist/db/migrations/001_schema.sql \
-  client/dist/index.html; do
+  server/dist/skills/onboard/SKILL.md client/dist/index.html; do
   [ -f "$f" ] || { echo "::error::$f is missing: run npm run build first"; exit 1; }
 done
 mkdir -p "$out"
@@ -28,7 +28,7 @@ done <<< "$entries"
 stage="$(mktemp -d)"
 tar -xzf "$out/cubex-dist.tar.gz" -C "$stage"
 for f in server/dist/index.js server/dist/package.json server/dist/db/migrations/001_schema.sql \
-  client/dist/index.html; do
+  server/dist/skills/onboard/SKILL.md client/dist/index.html; do
   [ -f "$stage/$f" ] || { echo "::error::$f is missing from the archive"; exit 1; }
 done
 rm -rf "$stage"

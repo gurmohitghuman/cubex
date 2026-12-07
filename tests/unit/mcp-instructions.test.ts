@@ -25,6 +25,7 @@ const FIELDS: Record<string, { tools: string[]; in: 'input' | 'output' }> = {
     tools: ['run_ai_column', 'run_http_enrichment', 'run_enrichment', 'waterfall_column', 'apply_setup'], in: 'input',
   },
   run_id: { tools: ['run_ai_column', 'run_http_enrichment', 'run_enrichment', 'waterfall_column'], in: 'output' },
+  skill: { tools: ['get_tool_guide'], in: 'input' },
 }
 
 async function main() {

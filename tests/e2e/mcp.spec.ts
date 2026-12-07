@@ -118,6 +118,21 @@ test('MCP authz: read-only scope blocks writes; bad token cannot connect', async
   await expect(badClient.connect(badTransport)).rejects.toThrow()
 })
 
+// The build carries the agent plugin's skills (scripts/server-dist.mjs copies them into server/dist), so any MCP
+// agent can load them, plugin or not. The unit test checks every skill word for word; this checks the build.
+test('MCP: get_tool_guide answers the agent plugin\'s skills from the build', async () => {
+  const api = await authedApi()
+  const client = await mcpClient(await makeToken(api, ['read'], 'e2e mcp skills'))
+  const list = parseResult(await client.callTool({ name: 'get_tool_guide', arguments: {} }))
+  expect(list.skills.map((s: { name: string }) => s.name)).toEqual([
+    'check-limits', 'clean-and-dedupe', 'enrich-with-cost-control', 'fix-failed-rows', 'onboard', 'trace-a-value',
+  ])
+  const one = parseResult(await client.callTool({ name: 'get_tool_guide', arguments: { skill: 'onboard' } }))
+  expect(one.skill).toBe('onboard')
+  expect(one.guide).toMatch(/^# Connect to Cubex and look around\n/)
+  await client.close()
+})
+
 test('MCP origin guard: a foreign browser Origin is rejected pre-auth', async () => {
   const api = await authedApi()
   const token = await makeToken(api, ['read'], 'e2e mcp origin')
