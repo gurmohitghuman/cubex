@@ -34,7 +34,8 @@ const SKILLS = fs.readdirSync(SKILLS_DIR).sort().filter(n => fs.existsSync(path.
   .map(name => {
     const text = fs.readFileSync(path.join(SKILLS_DIR, name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n')
     const [, front, ...rest] = text.split(/^---$/m)
-    const description = JSON.parse(/^description: (.*)$/m.exec(front)![1]) as string
+    const raw = /^description: (.*)$/m.exec(front)?.[1].trim() ?? ''
+    const description = raw.startsWith('"') ? JSON.parse(raw) as string : raw
     return { name, description, steps: rest.join('---').trim() }
   })
 
@@ -129,6 +130,10 @@ async function main() {
     const both = await call({ tool: 'read_rows', skill: 'onboard' })
     assert.equal(both.isError, true)
     assert.match(both.content[0].text, /Pass tool or skill, not both\./)
+    // A client that sends "" for an empty optional field: blank counts as not given.
+    assert.equal((await call({ tool: '', skill: 'onboard' })).structuredContent.skill, 'onboard')
+    assert.equal((await call({ tool: 'read_rows', skill: ' ' })).structuredContent.tool, 'read_rows')
+    assert.ok(Array.isArray((await call({ tool: '', skill: '' })).structuredContent.skills))
   })
 
   await check('the description lists every skill, and only those', () => {
@@ -146,6 +151,8 @@ async function main() {
       { name: 'a', description: 'It\'s plain.', steps: '# Title\n\nSteps.' })
     assert.deepEqual(parseSkill('a', md('name: a\ndescription: Plain words.')),
       { name: 'a', description: 'Plain words.', steps: '# Title\n\nSteps.' })
+    assert.deepEqual(parseSkill('a', String.fromCharCode(0xfeff) + md('name: a # the name\ndescription: Plain. # x')),
+      { name: 'a', description: 'Plain.', steps: '# Title\n\nSteps.' }, 'a byte order mark, and comments')
     const refused = (folder: string, text: string) => 'error' in parseSkill(folder, text)
     assert.ok(refused('a', '# No frontmatter'), 'no frontmatter')
     assert.ok(refused('a', md('name: b\ndescription: x')), 'a name other than its folder')

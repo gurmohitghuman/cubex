@@ -11,7 +11,7 @@ Cubex is a self-hosted spreadsheet where columns fill themselves: AI, HTTP API, 
 
 If the Cubex tools are there, call `get_workspace` with `all_tables`. An answer means Cubex is up and the token works: go to step 2.
 
-If the tools are missing or the call fails, find out why. The connection reads two environment variables: `CUBEX_URL`, where Cubex runs (such as `http://localhost:3002`, without `/mcp`), and `CUBEX_TOKEN`, an access token that starts with `cubex_pat_`.
+If the tools are missing or the call fails, find out why. The plugin's connection reads two environment variables: `CUBEX_URL`, where Cubex runs (such as `http://localhost:3002`, without `/mcp`), and `CUBEX_TOKEN`, an access token that starts with `cubex_pat_`. A connection set up by hand, without the plugin, keeps the address and the token in this agent's own MCP settings instead: check them there, the same way.
 
 The token is a password. Never ask the user to paste it into the chat, never print it, never write it into a file. Check that it is set without showing it:
 

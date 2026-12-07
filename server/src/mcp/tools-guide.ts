@@ -30,7 +30,8 @@ export function registerToolGuideTool(server: McpServer, ctx: McpAuthCtx) {
       + 'the tools that have a guide and the skills. Read-only: costs nothing.',
     inputSchema: {
       tool: z.string().max(200).optional()
-        .describe('A tool\'s name, e.g. run_ai_column. Omit it for the list of tools that have a guide.'),
+        .describe('A tool\'s name, e.g. run_ai_column. Without tool or skill: the tools with a guide, and the '
+          + 'skills.'),
       skill: z.string().max(200).optional()
         .describe('A skill\'s name, e.g. enrich-with-cost-control, in place of tool: its steps.'),
     },

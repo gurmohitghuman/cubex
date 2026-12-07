@@ -51,4 +51,10 @@ assert.ok(at('.git') >= 0, '.git is left out of the build context')
 for (const kept of ['!.git/HEAD', '!.git/refs', '!.git/packed-refs']) assert.ok(at(kept) > at('.git'), kept)
 assert.deepEqual(ignore.filter(l => l.startsWith('!.git')).sort(), ['!.git/HEAD', '!.git/packed-refs', '!.git/refs'])
 console.log('ok   the build context keeps .git\'s HEAD, refs and packed-refs, and nothing else of it')
+// The server build copies the agent plugin's skills into server/dist (scripts/server-dist.mjs, for get_tool_guide),
+// so the context keeps plugins/cubex/skills, and only that, of the plugin folder it leaves out.
+assert.ok(at('plugins') >= 0, 'the plugin folder is left out of the build context')
+assert.ok(at('!plugins/cubex/skills') > at('plugins'), '!plugins/cubex/skills after plugins')
+assert.deepEqual(ignore.filter(l => l.startsWith('!plugins')), ['!plugins/cubex/skills'])
+console.log('ok   the build context keeps the plugin\'s skills, and nothing else of the plugin')
 console.log('docker-version: all assertions passed')

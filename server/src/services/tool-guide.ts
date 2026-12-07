@@ -28,7 +28,11 @@ function skillGuide(skill: string): Answer {
     + `The skills: ${names.join(', ')}.` };
 }
 
-export function toolGuide(tool: string | undefined, skill?: string): Answer {
+// A blank tool or skill counts as not given: some clients send "" for an optional field they leave empty.
+const given = (v: string | undefined) => (v !== undefined && v.trim() !== '' ? v : undefined);
+
+export function toolGuide(toolArg: string | undefined, skillArg?: string): Answer {
+  const tool = given(toolArg), skill = given(skillArg);
   if (tool !== undefined && skill !== undefined) return { error: 'Pass tool or skill, not both.' };
   if (skill !== undefined) return skillGuide(skill);
   if (tool === undefined) {
