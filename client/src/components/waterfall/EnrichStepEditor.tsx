@@ -103,8 +103,9 @@ export const EnrichStepEditor: React.FC<Props> = ({ choices, toolName, inputs, r
   // The step's cost cap stays. What it had is kept in case the same tool is picked again (pick).
   const changeTool = () => {
     before.current = choices
+    const { providers: _old, ...rest } = choices
     onChange({
-      ...choices, toolId: '', inputs: {}, valuePath: null, providerOrder: [], skipProviders: [], stopAtFirst: false,
+      ...rest, toolId: '', inputs: {}, valuePath: null, providerOrder: [], skipProviders: [], stopAtFirst: false,
     })
   }
   return (
@@ -150,7 +151,8 @@ export const EnrichStepEditor: React.FC<Props> = ({ choices, toolName, inputs, r
               ]} />
           </label>
           <StepProviders toolId={choices.toolId} tool={tool} order={choices.providerOrder} skip={choices.skipProviders}
-            stopAtFirst={choices.stopAtFirst} sent={new Set(tool.inputs.map(i => i.name).filter(n => mapped(n)))}
+            providers={choices.providers} stopAtFirst={choices.stopAtFirst}
+            sent={new Set(tool.inputs.map(i => i.name).filter(n => mapped(n)))}
             onChange={patch => onChange({ ...choices, ...patch })} />
           <label className="block space-y-1">
             <span className="meta-label">Most a row may cost here (optional)</span>

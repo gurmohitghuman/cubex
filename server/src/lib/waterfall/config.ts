@@ -32,6 +32,9 @@ export interface EnrichmentChoices {
   inputs: Record<string, string | { value: string }>;
   providerOrder: string[];
   skipProviders: string[];
+  // The step's provider list: the only providers it asks (lib/enrich-provider-list.ts). Saved by each start, so
+  // reruns and auto-run ask the same ones; absent on a step from before lists (every provider, as it asked then).
+  providers?: string[];
   stopAtFirst: boolean;
   valuePath: string | null;        // null: the result type's default field of the tool
   maxCostUsd: number | null;       // null: the tool's default cap
@@ -84,8 +87,9 @@ export type BuiltStep = BuiltEnrichment | BuiltAi | BuiltHttp | BuiltFormula | B
 // inputs (a truthy result passes). A value that fails is rejected and the
 // waterfall goes on. A check saved before it could pick providers has neither
 // list: every provider, in treg's order.
+// providers: the check's provider list, as a find step's.
 export interface VerifyCheckChoices {
-  kind: 'verify'; accept: EmailStrategy; providerOrder?: string[]; skipProviders?: string[];
+  kind: 'verify'; accept: EmailStrategy; providerOrder?: string[]; skipProviders?: string[]; providers?: string[];
 }
 export type CheckChoices = VerifyCheckChoices | { kind: 'formula'; formula: string };
 export interface BuiltVerifyCheck {

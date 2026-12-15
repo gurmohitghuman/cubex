@@ -26,6 +26,9 @@ export interface EnrichRunRequest {
   cleanDomains: boolean
   providerOrder: string[]
   skipProviders: string[]
+  // The only providers it asks (the switched-on rows); checkProviders: a verified email's checks (kept as recalled).
+  providers?: string[]
+  checkProviders?: string[]
   stopAtFirst: boolean
   email: { accept: 'safest' | 'balanced' | 'wide'; guess: boolean; pattern: string } | null
   // fromAnswer: a field added with "Add as column" from a stored answer, kept by its path.
@@ -134,6 +137,9 @@ export interface EnrichRecalledChoices {
   cleanDomains: boolean
   providerOrder: string[]
   skipProviders: string[]
+  // The column's provider list and its checks' (null: a column from before lists, which asks every provider).
+  providers?: string[] | null
+  checkProviders?: string[] | null
   stopAtFirst: boolean
   email: { accept: 'safest' | 'balanced' | 'wide'; guess: boolean; pattern: string } | null
   // fromAnswer: a field added with "Add as column" from a stored answer, kept by its path.

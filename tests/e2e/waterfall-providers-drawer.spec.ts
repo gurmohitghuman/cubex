@@ -16,6 +16,9 @@ const FIND = {
   kind: 'enrichment', toolId: 'treg.people.email.find', inputs: { full_name: 'full_name', domain: 'domain' },
   providerOrder: ['hunter', 'nosuchfinder'], skipProviders: ['oldfinder'], stopAtFirst: false,
 }
+// treg's verify providers in its catalog order: a check run without a list saves them all as its list.
+const VERIFIERS = ['contactout', 'trykitt', 'millionverifier', 'dropleads', 'bounceban', 'limadata', 'leadmagic',
+  'scrubby', 'tomba', 'hunter', 'zerobounce']
 const drawer = (page: Page) => page.getByTestId('waterfall-drawer')
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: `test-results/shots/${name}.png`, fullPage: true })
@@ -109,7 +112,8 @@ test('an email check\'s providers in the drawer: kept when untouched, one switch
     await expect(drawer(page).getByTestId('waterfall-estimate')).toContainText('oldverifier')
     await shot(page, 'waterfall-verify-providers')
     expect((await runAll(page, sheetId)).check).toEqual(CHECK)
-    expect((await stepOf()).check).toEqual(CHECK)
+    // The run saves the list it read (every verifier: the check had none), so a later one asks the same.
+    expect((await stepOf()).check).toEqual({ ...CHECK, providers: VERIFIERS })
     expect(await asked(verify)).toEqual(['trykitt', 'trykitt', 'trykitt'])
 
     // Kitt AI (trykitt) switched off, every row again: never asked, though the check's order puts it first.
@@ -122,7 +126,8 @@ test('an email check\'s providers in the drawer: kept when untouched, one switch
     const after = (await asked(verify)).slice(before)
     expect(after.length).toBeGreaterThanOrEqual(3)
     expect(after).not.toContain('trykitt')
-    expect((await stepOf()).check).toEqual({ ...CHECK, skipProviders: ['oldverifier', 'trykitt'] })
+    expect((await stepOf()).check).toEqual({ ...CHECK, skipProviders: ['oldverifier', 'trykitt'],
+      providers: VERIFIERS.filter(p => p !== 'trykitt') })
     expect((await rowsOf(api, sheetId)).map(r => r['Work email']))
       .toEqual(['maya.chen@stripe.com', 'leo.martins@notion.so', 'ava.patel@figma.com'])
     await api.dispose()
@@ -160,6 +165,30 @@ test('a treg step\'s providers in the drawer: kept when untouched, one switched 
   await api.dispose()
 })
 
+test('a provider outside the step\'s list is off, and switched on it joins the list', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1600, height: 1000 })
+  const api = await authedApi()
+  await freshTreg(api)
+  const listed = ['hunter', 'tomba']
+  const { sheetId, stepOf } = await seed(page, api,
+    { choices: { ...FIND, providerOrder: ['hunter'], skipProviders: [], providers: listed } })
+  expect((await asked(FIND.toolId)).every(p => listed.includes(p))).toBe(true)
+
+  // Prospeo can answer from a name and a domain, but the step's list leaves it out.
+  const prospeo = await openProviders(page, /^Providers/, 'Prospeo')
+  await expect(prospeo).toHaveAttribute('aria-checked', 'false')
+  const providers = drawer(page).getByTestId('waterfall-providers')
+  await expect(providers.getByRole('switch', { name: 'Use Tomba' })).toHaveAttribute('aria-checked', 'true')
+  await prospeo.click()
+  await expect(prospeo).toHaveAttribute('aria-checked', 'true')
+  await choose(drawer(page).getByLabel('Which of its rows'), 'any')
+  const sent = await runAll(page, sheetId)
+  expect(sent.choices.providers).toEqual(['hunter', 'tomba', 'prospeo'])
+  expect((await stepOf()).choices.providers).toEqual(['hunter', 'tomba', 'prospeo'])
+  await api.dispose()
+})
+
 test('"Change tool" starts the new tool with its own providers, none of the old tool\'s switches', async ({ page }) => {
   test.setTimeout(90_000)
   await page.setViewportSize({ width: 1600, height: 1000 })
@@ -185,7 +214,8 @@ test('"Change tool" starts the new tool with its own providers, none of the old 
   await list.getByRole('switch', { name: 'Use Datagma' }).scrollIntoViewIfNeeded()
   await shot(page, 'waterfall-change-tool-providers')
 
-  // It answers no email, so it gets an answer field; the run sends, and the step stores, no provider list.
+  // It answers no email, so it gets an answer field; the run sends, and the step stores, none of the old tool's
+  // order or switches.
   const { tool } = await (await api.get('/api/enrich/tools/treg.people.enrich')).json()
   await choose(drawer(page).getByLabel('Answer field'), tool.outputs[0].path)
   const sent = await runAll(page, sheetId)

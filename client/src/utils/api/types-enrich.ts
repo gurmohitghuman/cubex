@@ -107,6 +107,9 @@ export interface EnrichEstimateRequest {
   given: string[]
   skip: string[]
   order: string[]
+  // The only providers the run asks, and a verified email's checks (left out: every provider).
+  providers?: string[]
+  checkProviders?: string[]
   stopAtFirst: boolean
   maxCostPerRowUsd: number | null
   // A list job: its provider, results per row and destination (null: a new sheet).

@@ -11,6 +11,7 @@ import type { EnrichTool } from './enrich-tool';
 import type { HTTPAPIConfig } from './http-request-template';
 import type { EnrichListConfig } from './enrich-list';
 import type { AsyncTool } from './enrich-async-tool';
+import { providerListOf } from './enrich-provider-list';
 import {
   ENRICH_DEFAULT_CONCURRENCY, ENRICH_PROVIDER_RATE_RETRIES, ENRICH_PROVIDER_RATE_RETRIES_MAX, HTTP_MAX_CONCURRENCY,
 } from './constants';
@@ -34,7 +35,9 @@ export interface EnrichCondition {
   column: string; op: 'not_empty' | 'empty' | 'eq' | 'neq' | 'contains' | 'gt' | 'lt'; value: string;
 }
 
-export interface EnrichRoute { prefer: string[]; exclude: string[]; stopAtFirst: boolean }
+// only: the waterfall's provider list as this run read it (lib/enrich-provider-list.ts); reruns, auto-run and
+// setups ask the same list. Absent on runs from before lists (they asked every provider not excluded).
+export interface EnrichRoute { prefer: string[]; exclude: string[]; stopAtFirst: boolean; only?: string[] }
 
 export interface EnrichEmailLoop {
   strategy: EmailStrategy;
@@ -42,6 +45,7 @@ export interface EnrichEmailLoop {
   pattern: string;
   verifyTool: RequestTool;
   verifyExclude: string[];
+  verifyOnly?: string[];   // the checks' provider list, as route.only is the finds'
   verifyKind: 'waterfall' | 'single';
 }
 
@@ -120,18 +124,24 @@ export function requestToolOf(tool: EnrichTool): RequestTool {
 }
 
 // Route headers for a waterfall. Exclude is per provider: a provider is left
-// out when none of its endpoints can run (switched off, answers later such as
-// wiza's async finders, or retired), so treg never calls it. Prefer is the
-// user's order of the providers left on.
-export function routeFor(tool: EnrichTool, order: string[], skip: string[], stopAtFirst: boolean): EnrichRoute {
-  if (tool.kind !== 'waterfall' || !tool.providers) return { prefer: [], exclude: [], stopAtFirst: false };
-  const off = new Set(skip.map(s => s.toLowerCase()));
+// out when none of its endpoints can run (not in the list, switched off,
+// answers later such as wiza's async finders, or retired), so treg never calls
+// it. Prefer is the user's order of the providers left on; the rest go in
+// treg's own order. treg has no header that names the only providers to ask
+// (its routing guide documents Prefer and Exclude), so a list is sent as the
+// exclusion of everything the catalog lists outside it, as the run starts.
+export function routeFor(
+  tool: EnrichTool, order: string[], skip: string[], stopAtFirst: boolean, providers?: string[] | null,
+): EnrichRoute {
+  const list = providerListOf(tool, providers, skip);
+  if (!list || !tool.providers) return { prefer: [], exclude: [], stopAtFirst: false };
+  const listed = new Set(list);
   const all = new Set(tool.providers.map(p => p.provider.toLowerCase()));
   const on = new Set(tool.providers
-    .filter(p => !p.unavailable && !off.has(p.provider.toLowerCase())).map(p => p.provider.toLowerCase()));
+    .filter(p => !p.unavailable && listed.has(p.provider.toLowerCase())).map(p => p.provider.toLowerCase()));
   const exclude = [...all].filter(p => !on.has(p)).sort();
   const prefer = [...new Set(order.map(s => s.toLowerCase()))].filter(p => on.has(p));
-  return { prefer, exclude, stopAtFirst };
+  return { prefer, exclude, stopAtFirst, only: list };
 }
 
 export function providerNamesOf(...tools: EnrichTool[]): Record<string, string> {

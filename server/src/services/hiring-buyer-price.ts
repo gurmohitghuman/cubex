@@ -70,6 +70,7 @@ async function priceColumn(userId: string, input: EnrichRunInput, rows: number, 
   const out = await estimateEnrichment(userId, {
     toolId: input.toolId, rows, preset: input.preset, given: Object.keys(input.inputs).sort(),
     skip: input.skipProviders, order: input.providerOrder, stopAtFirst: input.stopAtFirst,
+    providers: input.providers ?? null, checkProviders: input.checkProviders ?? null,
     maxCostPerRowUsd: input.maxCostPerRowUsd, limit: null, list: null, fixed: fixedInputs(input.inputs),
   });
   if (!('ok' in out)) {

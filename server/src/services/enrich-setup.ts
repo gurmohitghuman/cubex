@@ -88,7 +88,7 @@ export async function estimateEnrichment(
   // A list job asks one provider: that one, priced at the page size it sends.
   const one = list?.provider && tool.kind === 'waterfall' ? list.provider.toLowerCase() : null;
   const pick: ProviderPick = one ? {
-    ...input, order: [one], stopAtFirst: true,
+    ...input, order: [one], stopAtFirst: true, providers: null,
     skip: (tool.providers ?? []).map(p => p.provider.toLowerCase()).filter(p => p !== one),
   } : list && tool.inputs.some(i => i.name === 'limit') ? { ...input, limit: list.maxItems }
     : { ...input, limit: input.limit ?? reservedRows(tool, dialSent(tool, input)) };
@@ -100,7 +100,9 @@ export async function estimateEnrichment(
     listLow = prices.lowUsd;
   } else if (input.preset === 'verified_email') {
     const verify = await getTool(ENRICH_VERIFY_TOOL_ID);
-    if ('ok' in verify) cap = defaultEmailLoopCap(cap, defaultMaxCostPerRow(verify.ok, verifyPick(input.skip)));
+    if ('ok' in verify) {
+      cap = defaultEmailLoopCap(cap, defaultMaxCostPerRow(verify.ok, verifyPick(input.skip, input.checkProviders)));
+    }
   }
   const providersOn = tool.kind === 'waterfall' ? enabledProviders(tool, pick).map(p => p.provider) : null;
   const estimate = estimateRun(tool, input.rows, input.maxCostPerRowUsd ?? cap, pick);

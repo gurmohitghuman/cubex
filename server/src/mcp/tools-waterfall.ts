@@ -33,8 +33,10 @@ const common = {
     z.object({
       kind: z.literal('verify').describe('treg email verify'), accept: z.enum(['safest', 'balanced', 'wide']).optional()
         .describe('How sure'),
-      provider_order: z.array(z.string()).max(100).optional().describe('Asked first'),
+      provider_order: z.array(z.string()).max(100).optional().describe('The only checkers asked, in order'),
       skip_providers: z.array(z.string()).max(100).optional().describe('Never asked'),
+      providers: z.array(z.string()).max(100).nullable().optional()
+        .describe('Its list as describe gives it (default: provider_order)'),
     }).strict(),
     z.object({
       kind: z.literal('formula').describe('A formula'),
@@ -51,7 +53,10 @@ const step = z.discriminatedUnion('kind', [
     ]))
       .optional().describe('Tool input -> input key (default: the same names), or {"value": fixed}'),
     value_path: z.string().max(500).optional().describe('Answer field, e.g. $.output.email (default: by result_type)'),
-    provider_order: z.array(z.string()).max(100).optional().describe('Providers asked first, in this order'),
+    provider_order: z.array(z.string()).max(100).optional()
+      .describe('The only providers asked, in this order (default: every one the tool lists)'),
+    providers: z.array(z.string()).max(100).nullable().optional()
+      .describe('The step\'s list as describe gives it (null: every one; default: provider_order)'),
     skip_providers: z.array(z.string()).max(100).optional().describe('Providers never asked'),
     stop_at_first: lenientBoolean().optional().describe('Stop after the first answer, even an empty one'),
     max_cost_usd: money().optional().describe('This step\'s cap a row (default: what its providers can cost)'),

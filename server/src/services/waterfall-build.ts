@@ -118,7 +118,10 @@ export async function buildWaterfall(
     let step: WaterfallStep;
     if (c.kind === 'enrichment') {
       const saved = priorStep?.choices.kind === 'enrichment' && priorStep.choices.toolId === c.toolId
-        ? { order: priorStep.choices.providerOrder, skip: priorStep.choices.skipProviders } : undefined;
+        ? {
+          order: priorStep.choices.providerOrder, skip: priorStep.choices.skipProviders,
+          list: priorStep.choices.providers ?? [],
+        } : undefined;
       const b = await buildEnrichmentStep(where, c, input.resultType, inputKeys, mappedKeys, saved);
       if ('fail' in b) return b;
       ignoredProviders.push(...b.ok.ignored);
@@ -175,7 +178,10 @@ export async function buildWaterfall(
       };
     }
     const savedCheck = priorStep?.check?.choices.kind === 'verify'
-      ? { order: priorStep.check.choices.providerOrder, skip: priorStep.check.choices.skipProviders } : undefined;
+      ? {
+        order: priorStep.check.choices.providerOrder, skip: priorStep.check.choices.skipProviders,
+        list: priorStep.check.choices.providers ?? [],
+      } : undefined;
     const check = await buildCheck(where, s.check, input.resultType, inputKeys, savedCheck);
     if ('fail' in check) return check;
     ignoredProviders.push(...check.ignored);

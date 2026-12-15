@@ -58,6 +58,10 @@ export interface EnrichDraft {
   cleanDomains: boolean
   providerOrder: string[]
   skipProviders: string[]
+  // The column's provider list (null: every provider): one outside it shows switched off. checkProviders: a
+  // verified email's checkers as the column saved them (null: every checker; the drawer doesn't list them).
+  providers: string[] | null
+  checkProviders: string[] | null
   stopAtFirst: boolean
   emailChecks: EmailChecks
   outputs: OutputPick[]
@@ -96,7 +100,7 @@ export const EMAIL_PATTERNS = ['first.last', 'firstlast', 'first', 'flast', 'f.l
 export function emptyDraft(): EnrichDraft {
   return {
     step: 'find', query: '', card: null, builtFor: null, columnName: '', bindings: {}, cleanDomains: true,
-    providerOrder: [], skipProviders: [], stopAtFirst: false,
+    providerOrder: [], skipProviders: [], providers: null, checkProviders: null, stopAtFirst: false,
     emailChecks: { accept: 'safest', guess: true, pattern: 'first.last' },
     outputs: [], rowsMode: 'all', conditions: [], runIf: '', maxCostPerRowUsd: null, spendLimitUsd: null,
     rateLimitRetries: null, fresh: false,

@@ -176,8 +176,9 @@ export async function prepareEnrichmentStart(
 
   const named = { ...input, outputs: input.outputs.map((o, i) => ({ ...o, columnName: outputNames[i] })) };
   const priorChoices = prior && prior.enrichment.toolId === named.toolId ? recallChoices(prior, statusColumn) : null;
-  const saved = priorChoices
-    ? { order: priorChoices.providerOrder, skip: priorChoices.skipProviders } : undefined;
+  const saved = priorChoices ? {
+    order: priorChoices.providerOrder, skip: priorChoices.skipProviders, list: priorChoices.providers ?? [],
+  } : undefined;
   const built = await buildEnrichmentConfig(named, columns, upperBound, saved);
   if ('fail' in built) return built;
   // An input another run holds would be sent (and billed) as its ⏳ (lib/http-held-inputs.ts).

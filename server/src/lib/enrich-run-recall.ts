@@ -19,8 +19,13 @@ export interface RecalledChoices {
   inputs: Record<string, InputBinding>;
   cleanDomains: boolean;
   providerOrder: string[];
-  // Providers the run left out: switched off, or unable to run in a sheet.
+  // Providers a run from before lists left out (switched off, or unable to run in a sheet). A run with a list
+  // has none: its lists already leave its skips out, and a finder left out of its list may still check.
   skipProviders: string[];
+  // The run's provider list and its checks' (lib/enrich-provider-list.ts); null for a run from before lists,
+  // which asked every provider it didn't leave out (the next run asks the same, and keeps that list).
+  providers: string[] | null;
+  checkProviders: string[] | null;
   stopAtFirst: boolean;
   email: { accept: EmailStrategy; guess: boolean; pattern: string } | null;
   outputs: OutputInput[];
@@ -85,7 +90,9 @@ export function recallChoices(config: EnrichRunConfig, statusColumn: string): Re
     toolId: e.toolId, toolName: e.toolName, preset: e.preset, columnName: statusColumn, inputs,
     cleanDomains: e.cleanDomains, providerOrder: [...e.route.prefer],
     // A verified email run's skips that only check (no finder of that name) are kept on its checks.
-    skipProviders: [...new Set([...e.route.exclude, ...(e.email?.verifyExclude ?? [])])],
+    skipProviders: e.route.only ? [] : [...new Set([...e.route.exclude, ...(e.email?.verifyExclude ?? [])])],
+    providers: e.route.only ? [...e.route.only] : null,
+    checkProviders: e.email?.verifyOnly ? [...e.email.verifyOnly] : null,
     stopAtFirst: e.route.stopAtFirst,
     email: e.email ? { accept: e.email.strategy, guess: e.email.guess, pattern: e.email.pattern } : null,
     outputs: config.responseMapping.map(m => recallOutput(m, new Set(e.answerFields ?? []))),
@@ -115,6 +122,7 @@ export function rerunInput(
   return {
     toolId: c.toolId, preset: c.preset, columnName: c.columnName, continueColumn: true, inputs: c.inputs,
     cleanDomains: c.cleanDomains, providerOrder: c.providerOrder, skipProviders: c.skipProviders,
+    providers: c.providers, checkProviders: c.checkProviders,
     stopAtFirst: c.stopAtFirst, email: c.email, outputs: c.outputs, rows, conditions: c.conditions, runIf: c.runIf,
     maxCostPerRowUsd: c.maxCostPerRowUsd, spendLimitUsd, concurrency: concurrency ?? c.concurrency,
     rateLimitRetries: c.rateLimitRetries ?? null, fresh: c.fresh,

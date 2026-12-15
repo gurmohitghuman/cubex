@@ -25,6 +25,11 @@ export function providerList(v: unknown, name: string): Parsed<string[]> {
   return { ok: v as string[] };
 }
 
+// A provider list that may be left out (null: every provider; lib/enrich-provider-list.ts).
+export function optionalProviderList(v: unknown, name: string): Parsed<string[] | null> {
+  return v === undefined || v === null ? { ok: null } : providerList(v, name);
+}
+
 // {{input_key}} refs; checked against the inputs when it's built.
 export function formulaText(v: unknown, where: string): Parsed<string> {
   if (typeof v !== 'string' || !v.trim()) return bad(`${where}: write the formula.`);
@@ -39,7 +44,7 @@ export function parseCheck(v: unknown, where: string): Parsed<CheckChoices | nul
   const at = `${where}: check`;
   if (!isObj(v)) return bad(`${at} is {kind: "verify", accept} or {kind: "formula", formula}.`);
   if (v.kind === 'verify') {
-    const stray = strayKey(v, ['kind', 'accept', 'providerOrder', 'skipProviders'], at);
+    const stray = strayKey(v, ['kind', 'accept', 'providerOrder', 'skipProviders', 'providers'], at);
     if (stray) return bad(stray);
     const accept = v.accept ?? 'safest';
     if (typeof accept !== 'string' || !ACCEPT.has(accept)) return bad(`${at}.accept is safest, balanced or wide.`);
@@ -47,11 +52,14 @@ export function parseCheck(v: unknown, where: string): Parsed<CheckChoices | nul
     if ('error' in order) return order;
     const skip = providerList(v.skipProviders, `${at}.skipProviders`);
     if ('error' in skip) return skip;
+    const listed = optionalProviderList(v.providers, `${at}.providers`);
+    if ('error' in listed) return listed;
     // Only the lists given: a check saved before it could pick providers reads the same.
     return {
       ok: {
         kind: 'verify', accept: accept as 'safest' | 'balanced' | 'wide',
         ...(order.ok.length ? { providerOrder: order.ok } : {}), ...(skip.ok.length ? { skipProviders: skip.ok } : {}),
+        ...(listed.ok ? { providers: listed.ok } : {}),
       },
     };
   }

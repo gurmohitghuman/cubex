@@ -9,6 +9,7 @@ import type { EnrichTool } from './enrich-tool';
 export interface SavedProviderNames {
   order?: Iterable<string>;
   skip?: Iterable<string>;
+  list?: Iterable<string>;   // the provider list a saved setup held
 }
 
 export interface CheckedProviders {
@@ -100,6 +101,10 @@ export function checkStepProviders(opts: {
   saved?: SavedProviderNames;
   orderField?: string;
   skipField?: string;
+  // A provider list held with them (lib/enrich-provider-list.ts): names the order doesn't already have are checked
+  // as the order's are, a saved list's own names allowed.
+  list?: string[] | null;
+  listField?: string;
 }): CheckedProviders {
   const orderRes = checkProviderList({
     where: opts.where, field: opts.orderField ?? 'providerOrder', given: opts.order,
@@ -111,7 +116,14 @@ export function checkStepProviders(opts: {
     tools: opts.skipTools ?? opts.orderTools, allowed: opts.saved?.skip,
   });
   if (skipRes.error) return skipRes;
-  return { error: null, ignored: [...orderRes.ignored, ...skipRes.ignored] };
+  const inOrder = new Set(opts.order.map(p => p.toLowerCase()));
+  const listRes = checkProviderList({
+    where: opts.where, field: opts.listField ?? 'providers',
+    given: (opts.list ?? []).filter(p => !inOrder.has(p.toLowerCase())),
+    tools: opts.orderTools, allowed: opts.saved?.list,
+  });
+  if (listRes.error) return listRes;
+  return { error: null, ignored: [...orderRes.ignored, ...skipRes.ignored, ...listRes.ignored] };
 }
 
 // Token surfaces (/api/v1 and MCP) use snake_case field names.

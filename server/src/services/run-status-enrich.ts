@@ -43,6 +43,8 @@ export function enrichSummaryPart(r: EnrichRunRow, userId: string, full: boolean
     enrichment: {
       tool_id: e.toolId, tool_name: e.toolName, kind: e.kind, preset: e.preset,
       provider_order: e.route.prefer.map(p => e.providerNames[p] ?? p),
+      // The only providers it asks; null: a run from before provider lists (every provider it didn't leave out).
+      providers: e.route.only ? e.route.only.map(p => e.providerNames[p] ?? p) : null,
       max_cost_per_row_usd: e.maxCostPerRowUsd, spend_limit_usd: e.spendLimitUsd,
       concurrency: enrichConcurrency(config),
       pause_reason: r.pause_reason, skipped_rows_missing_inputs: r.skipped_rows ?? 0, test_rows: e.rows.test,

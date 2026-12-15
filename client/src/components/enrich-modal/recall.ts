@@ -82,6 +82,7 @@ export function applyRecall(
     columnName: column, continueColumn: column, rowsStatus: 'not_enriched',
     bindings, cleanDomains: r.cleanDomains, stopAtFirst: r.stopAtFirst, fresh: r.fresh,
     providerOrder: recallOrder(built.providerOrder ?? [], r), skipProviders: [...r.skipProviders],
+    providers: r.providers ?? null, checkProviders: r.checkProviders ?? null,
     ...(r.email ? { emailChecks: { accept: r.email.accept, guess: r.email.guess, pattern: r.email.pattern } } : {}),
     outputs: recallOutputs(built.outputs ?? [], r),
     conditions: r.conditions.map(c => ({ column: c.column, op: c.op as Condition['op'], value: c.value })),

@@ -24,7 +24,7 @@ export const AGENT_TOP = ['sheet_id', 'column_name', 'add_to_column', 'result_ty
   'spend_limit_usd', 'concurrency', 'rate_limit_retries', 'fresh', 'estimate_only', 'idempotency_key', 'webhook_id',
   'auto_run', 'action', 'dry_run', 'test_step', 'template', 'save_only'];
 const STEP_KEYS: Record<string, string[]> = {
-  enrichment: ['tool_id', 'inputs', 'value_path', 'provider_order', 'skip_providers', 'stop_at_first',
+  enrichment: ['tool_id', 'inputs', 'value_path', 'provider_order', 'skip_providers', 'providers', 'stop_at_first',
     'max_cost_usd'],
   ai: ['prompt', 'model', 'web_search', 'web_fetch'],
   http: ['method', 'url', 'headers', 'body', 'value_path', 'retries'],
@@ -68,7 +68,8 @@ function stepOf(v: unknown, i: number): { ok: Json } | { error: string } {
   if (stray) return { error: stray };
   const choices: Json = kind === 'enrichment' ? {
     kind, toolId: v.tool_id, inputs: v.inputs, valuePath: v.value_path, providerOrder: v.provider_order,
-    skipProviders: v.skip_providers, stopAtFirst: v.stop_at_first, maxCostUsd: v.max_cost_usd,
+    providers: listOf(v), skipProviders: v.skip_providers, stopAtFirst: v.stop_at_first,
+    maxCostUsd: v.max_cost_usd,
   } : kind === 'ai' ? { kind, prompt: v.prompt, model: v.model, webSearch: v.web_search, webFetch: v.web_fetch }
     : kind === 'formula' ? { kind, formula: v.formula }
       : kind === 'lookup' ? {
@@ -85,13 +86,20 @@ function stepOf(v: unknown, i: number): { ok: Json } | { error: string } {
   return { ok: { id: v.id, label: v.label, on: v.on, requires: v.requires, choices, ...keep } };
 }
 
+// The step's provider list: providers as given (null: every provider, a step from before lists as describe gives
+// it back), else provider_order (only those providers, in that order); neither: every provider. The start checks
+// the names.
+const listOf = (v: Json): unknown => ('providers' in v ? v.providers
+  : Array.isArray(v.provider_order) && v.provider_order.length ? v.provider_order : undefined);
+
 // A verify check's provider_order and skip_providers in the start request's names; any other check goes as given.
 function checkOf(v: unknown, where: string): { ok: unknown } | { error: string } {
   if (!isObj(v) || v.kind !== 'verify') return { ok: v };
-  const stray = strayKey(v, ['kind', 'accept', 'provider_order', 'skip_providers'], `${where}: check`);
+  const stray = strayKey(v, ['kind', 'accept', 'provider_order', 'skip_providers', 'providers'], `${where}: check`);
   if (stray) return { error: stray };
   const out: Json = {
-    kind: v.kind, accept: v.accept, providerOrder: v.provider_order, skipProviders: v.skip_providers,
+    kind: v.kind, accept: v.accept, providerOrder: v.provider_order, providers: listOf(v),
+    skipProviders: v.skip_providers,
   };
   for (const [k, val] of Object.entries(out)) if (val === undefined) delete out[k];
   return { ok: out };

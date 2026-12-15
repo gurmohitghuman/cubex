@@ -13,7 +13,7 @@ import { RowsLimitsPane } from './RowsLimitsPane'
 import { ListSetupSection } from './ListSetupSection'
 import { EstimateBox } from './EstimateBox'
 import { RunButtons, quotedLimit } from './RunButtons'
-import { continuing } from './run-request'
+import { continuing, providersPatch } from './run-request'
 import { useSetupModel } from './useSetupModel'
 
 interface Props {
@@ -110,7 +110,8 @@ export const SetupStep: React.FC<Props> = (p) => {
           {m.providers && (
             <AccordionSection title="Providers" summary={providersSummary(m.providers.rows, m.providers.stateOf)}>
               <ProvidersPane tool={m.tool} access={m.data.access} order={draft.providerOrder} skip={draft.skipProviders}
-                stopAtFirst={draft.stopAtFirst} sent={m.sent} update={update} />
+                providers={draft.providers ?? undefined} stopAtFirst={draft.stopAtFirst} sent={m.sent}
+                update={patch => update(providersPatch(draft, patch))} />
             </AccordionSection>
           )}
 

@@ -11,10 +11,11 @@ import type { WaterfallSetup } from './waterfall-column';
 const MASK_NOTE = 'HTTP steps show keys in URLs, header values and bodies as "…" (they need the secrets scope). '
   + 'Send such a step back with its id and URL unchanged to keep them.';
 
-// A check as waterfall_column takes it: a verify's provider lists only when it has them.
+// A check as waterfall_column takes it: a verify's order and skips only when it has them, and its provider list
+// (null: a check from before lists, which asks every provider), so the setup sent back asks the same providers.
 const agentCheck = (c: CheckChoices): Record<string, unknown> => (c.kind === 'formula' ? { ...c } : {
   kind: c.kind, accept: c.accept, ...(c.providerOrder ? { provider_order: c.providerOrder } : {}),
-  ...(c.skipProviders ? { skip_providers: c.skipProviders } : {}),
+  ...(c.skipProviders ? { skip_providers: c.skipProviders } : {}), providers: c.providers ?? null,
 });
 
 export function agentSetup(s: WaterfallSetup, o: { secrets: boolean }): Record<string, unknown> {
@@ -32,7 +33,8 @@ export function agentSetup(s: WaterfallSetup, o: { secrets: boolean }): Record<s
       if (c.kind === 'enrichment') {
         return {
           ...base, kind: c.kind, tool_id: c.toolId, inputs: c.inputs, value_path: c.valuePath,
-          provider_order: c.providerOrder, skip_providers: c.skipProviders, stop_at_first: c.stopAtFirst,
+          provider_order: c.providerOrder, skip_providers: c.skipProviders, providers: c.providers ?? null,
+          stop_at_first: c.stopAtFirst,
           max_cost_usd: c.maxCostUsd,
         };
       }
