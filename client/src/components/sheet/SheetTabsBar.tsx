@@ -3,6 +3,7 @@ import React, { useRef, useState } from 'react'
 import { Plus, ChevronUp } from 'lucide-react'
 import { Sheet } from '@/utils/api'
 import { AddRowButton } from '@/components/AddRowButton'
+import { SheetTabActivityDot } from '@/components/sheet/SheetTabActivityDot'
 import { useSheetTabDrag } from '@/hooks/sheet/useSheetTabDrag'
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
@@ -137,13 +138,8 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({
                   isActive ? 'font-semibold' : 'font-medium'}`}
               >
                 {sheet.name}
-                {/* A list enrichment is adding rows to this sheet. */}
-                {!!sheet.adding_rows && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-cube-black animate-pulse" title="Rows are being added"
-                    data-testid="sheet-tab-adding">
-                    <span className="sr-only">(rows are being added)</span>
-                  </span>
-                )}
+                {/* A run is going on this sheet (green, blinking), or only paused ones (gray). */}
+                <SheetTabActivityDot sheet={sheet} />
               </button>
               {/* Not modal: an entry opens its dialog or rename box at once, and a modal menu, still closing, would
                   pull the focus back from it. */}

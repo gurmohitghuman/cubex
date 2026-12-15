@@ -62,8 +62,11 @@ export interface Sheet {
   // change poll so a write landing between the sheet GET and the first poll
   // still triggers a reload.
   data_version?: number
-  // A list enrichment is adding rows to this sheet: its tab shows a dot.
+  // What the sheet's tab dot shows (lib/sheet-tab-activity.ts): a list enrichment is adding rows to this sheet,
+  // and its runs going now and paused.
   adding_rows?: number
+  runs_going?: number
+  runs_paused?: number
   // A test's copy: the sheet it tests (utils/api/sheet-test.ts).
   test_of?: string | null
 }

@@ -57,6 +57,12 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         details: 'Send a described setup back as it is and it asks the same providers. To change the list, change '
           + 'provider_order and leave providers out.',
       },
+      {
+        change: 'changed',
+        tools: ['manage_sheet'],
+        summary: 'Each sheet in its sheets list also has runs_going and runs_paused: how many of that sheet\'s runs '
+          + '(AI, HTTP API, enrichment and waterfall) are going now and how many are paused.',
+      },
     ],
   },
   {
