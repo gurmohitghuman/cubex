@@ -10,7 +10,8 @@
 //     names one row's most (row_most_usd) exactly as a real run started with
 //     the same settings (system prompt, output columns, max_chars, web search)
 //     holds it;
-//   - a ceiling under the high end plus one row's most is refused at the start
+//   - a ceiling under one row's most is refused at the start; one over it but under the high end plus one row's
+//     most starts (its estimate notes it may pause there)
 //     (such a run would stop before its rows); one that covers both runs every row;
 //   - a resume refused for another reason keeps the old limit.
 import assert from 'node:assert/strict'
@@ -114,7 +115,8 @@ await ok("the estimate prices a variant as its model and names one row's most as
   db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE sheet_id = ?").run(sid)
 })
 
-await ok("a ceiling under the high end plus one row's most is refused; one covering both runs every row", async () => {
+await ok("a ceiling under one row's most is refused; under both it may pause; covering both runs every row",
+  async () => {
   const cost = stand.costUsd
   stand.costUsd = 0.000001
   const sid = sheetOf(4)
@@ -131,16 +133,22 @@ await ok("a ceiling under the high end plus one row's most is refused; one cover
   assert.equal((view.ok as { over_ceiling: boolean }).over_ceiling, true)
   const refused = await tokenStartAiRun(caller, { ...args, max_cost_usd: short })
   assert.ok('fail' in refused && refused.fail === 'over_ceiling', JSON.stringify(refused))
-  const said = refused.message
-  assert.match(said, /^It could cost up to \$\S+, and its spend limit starts a row only while the row's most /)
-  assert.match(said, /room for one row at its most on top \(up to \$0\.008\): \$0\.0081 in all, more than/)
-  assert.match(said, /ceiling \(max_cost_usd\)\. Raise max_cost_usd to at least \$0\.0081, or run fewer rows\./)
+  assert.match(refused.message, /^One row could cost up to \$0\.008\d*, more than the \$\S+ ceiling \(max_cost_usd\), /)
+  assert.match(refused.message, /so nothing could run\. Raise max_cost_usd to at least \$0\.008\d*\.$/)
   assert.equal(db.prepare('SELECT COUNT(*) FROM ai_runs WHERE sheet_id = ?').pluck().get(sid), 0)
   assert.equal(db.prepare('SELECT column_order FROM sheets WHERE id = ?').pluck().get(sid), '["name"]')
+  // Over one row's most, under the high end plus it: it would start, and the estimate notes it may pause there.
+  const between = Math.ceil((most + high / 2) * 1e6) / 1e6
+  const may = await tokenStartAiRun(caller, { ...args, estimate_only: true, max_cost_usd: between })
+  assert.ok('ok' in may)
+  const m = may.ok as { over_ceiling: boolean; ceiling_note: string | null }
+  assert.equal(m.over_ceiling, false)
+  assert.match(m.ceiling_note ?? '', /it starts, and pauses where the ceiling runs out/)
   const need = Math.ceil((high + most) * 1e6) / 1e6
   const fits = await tokenStartAiRun(caller, { ...args, estimate_only: true, max_cost_usd: need })
   assert.ok('ok' in fits)
   assert.equal((fits.ok as { over_ceiling: boolean }).over_ceiling, false)
+  assert.equal((fits.ok as { ceiling_note: string | null }).ceiling_note, null)
 
   // Why: a run limited to `short` stops before its first row; one limited to `need` (as the start sets it) runs all.
   const stops = runOf(4, 1, short)

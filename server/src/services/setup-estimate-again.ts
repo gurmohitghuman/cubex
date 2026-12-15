@@ -68,7 +68,10 @@ export async function estimateAgain(
     if (!e.priceKnown) {
       return { ...base, rows: e.rows, note: notes('Billed by the provider on your own key.', running) };
     }
-    return { ...base, rows: e.rows, low_usd: round(e.lowUsd), high_usd: roundUp(e.highUsd), note: notes(running) };
+    return {
+      ...base, rows: e.rows, low_usd: round(e.lowUsd), high_usd: roundUp(e.highUsd),
+      ...(e.maxCostPerRowUsd !== null ? { max_per_row_usd: e.maxCostPerRowUsd } : {}), note: notes(running),
+    };
   }
   const targets = await resolveRerunTargets(sheetId, userId, main, 'empty', scope, keptOut);
   if (!targets.length) return nothing;

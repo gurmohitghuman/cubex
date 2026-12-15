@@ -13,9 +13,9 @@
 //     model list (replayFirst); the same key with different arguments is refused;
 //   - the per-token run-start window, shared by both surfaces (startWindow);
 //   - an explicit model must exist in the catalog (when it's reachable);
-//   - max_cost_usd / allow_unpriced (AI): refused before anything starts when
-//     the estimate could pass the ceiling, and spend_limit_usd: the run's hard
-//     spend limit (the lower of the two; services/run-start-ceiling.ts).
+//   - max_cost_usd / allow_unpriced (AI): the ceiling, refused before anything starts only when it can't
+//     hold one row at its most or the model has no price; with spend_limit_usd, the run's hard spend limit
+//     (the lower of the two; services/run-start-ceiling.ts), where it pauses.
 // Callers check the token holds 'run' first. HTTP runs: run-start-token-http.ts.
 import { verifySheetOwnership } from '../lib/sql-helpers';
 import { busyMessage, sheetBusyWith } from '../lib/sheet-busy';
@@ -258,7 +258,7 @@ export async function tokenStartAiRun(c: TokenCaller, a: TokenAiRunArgs): Promis
   const hash = aiRunRequestHash(sheetId, a, parsed, limits);
   const replay = ledgerReplay<AiRunAnswer>(c, a.idempotency_key, hash);
   if (replay) return replay;
-  // Over the ceiling: refused with the estimate; nothing is created and no run-start slot is taken.
+  // Too low for one row at its most, or no price: refused with the estimate, nothing made, no run-start slot taken.
   if (limits.ceiling.maxCostUsd !== null) {
     const checked = await estimate();
     if ('fail' in checked) return checked;

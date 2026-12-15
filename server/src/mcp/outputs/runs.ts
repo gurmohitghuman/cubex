@@ -24,7 +24,8 @@ export const runAiColumn = obj({
   web_search: opt(nul(info('The web search a row may make, and its price'))), basis: opt(str),
   in_flight: opt(info('What a row reserves while it runs')),
   assumptions: opt(info('The tokens the estimate assumes per row')), own_provider_key: opt(bool),
-  max_cost_usd: opt(num), over_ceiling: opt(bool), ceiling_problem: opt(nul(str)), spend_limit_usd: opt(num),
+  max_cost_usd: opt(num), over_ceiling: opt(bool), ceiling_problem: opt(nul(str)), ceiling_note: opt(nul(str)),
+  spend_limit_usd: opt(num),
   ...runIf, webhook_id: opt(str), note: opt(str), replayed, saved: opt(bool),
   token_spend: opt(info('A started run: this token\'s spend cap, spent and left, when it has one')), changed,
 });

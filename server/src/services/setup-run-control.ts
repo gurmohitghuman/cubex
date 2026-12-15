@@ -7,11 +7,12 @@
 // finish. A stopped setup leaves the columns it made, as a stopped run does.
 // Resuming with a token without 'secrets' is refused when a step still to run
 // (or an auto-run it turns on at the end) reads a saved key; otherwise the
-// record stops allowing saved keys, as resuming a run does. A step's AI run
-// that paused at its spend limit can go on only with a higher one, which a
-// setup's resume can't give: resuming is refused until the setup is applied
-// again with a higher ceiling (it would otherwise run on past what the limit
-// counted, or pause again at once).
+// record stops allowing saved keys, as resuming a run does. A step's run
+// (AI, enrichment or waterfall) that paused at its spend limit can go on only
+// with a higher one, which a setup's resume can't give: resuming is refused,
+// saying what to do (setup-ceiling.ts afterCeiling: use it or run the columns
+// again with a higher ceiling, or call again), since it would otherwise run on
+// past what the limit counted, or pause again at once.
 import { db } from '../lib/db';
 import { savedKeyRefsInConfig } from '../lib/http-secrets-scan';
 import {
@@ -19,13 +20,12 @@ import {
 } from './run-lifecycle';
 import { modelList } from '../lib/ai-model-check';
 import { advanceSetupRun } from './setup-runner';
-import { holdPaused } from './setup-step-state';
+import { holdPaused, limitPausedRefusal } from './setup-step-state';
 import {
   getSetupRun, loadSetupRun, planOf, setStatus, stepsOf, type SetupRunRow, type SetupRunView, type StepRecord,
 } from './setup-run-store';
 import type { RunFail } from './run-shared';
 import { resumeTokenFor, spendCapRefusal } from './token-spend';
-import { setupResumeLimitRefusal } from './ai-run-limit';
 import { resumeInputRefusal } from '../lib/run-resume-inputs';
 import { columnSavedKeys } from './column-run-plan';
 
@@ -88,9 +88,7 @@ export async function controlSetupRun(
     // An AI step whose model OpenRouter's list doesn't have would fail every row: refused up front too.
     const gone = runs.map(x => resumeModelRefusal(x.kind, x.runId, userId, models)).find(m => m !== null);
     if (gone) return { fail: 'bad_request', message: gone };
-    const columnRun = !!planOf(r).columns;
-    const atLimit = runs.map(x => (x.kind === 'ai' ? setupResumeLimitRefusal(x.runId, userId, columnRun) : null))
-      .find(m => m !== null);
+    const atLimit = limitPausedRefusal(r);
     if (atLimit) return { fail: 'conflict', message: atLimit };
     // A step reading a column another run holds would send its ⏳ cells; an AI prompt may name a column gone since.
     const held = runs.map(x => resumeInputRefusal(x.kind, x.runId, userId)).find(m => m !== null);

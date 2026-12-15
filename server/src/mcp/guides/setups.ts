@@ -10,7 +10,11 @@ export const SETUP_GUIDES: Record<string, ToolGuide> = {
         + 'with the same inputs and names to fill new rows or finish a stopped run (get_run (action setup) shows the '
         + 'choices a run used).',
       'Each started AI and enrichment step gets a spend limit within what is left of the ceiling (one with no known '
-        + 'price runs without one).',
+        + 'price runs without one). A ceiling below the estimate\'s high end starts too (ceiling_note): steps starting '
+        + 'together share what is left, later steps get what earlier ones left, and it pauses where the ceiling runs '
+        + 'out (refused when the steps that start first can\'t each have one row in their share). To carry on, '
+        + 'cancel it and call apply_setup again with a higher max_cost_usd (a call: call again for the items it '
+        + 'didn\'t finish).',
       ...SETUP_ITEMS_TEXT,
     ],
     spendCap: true,

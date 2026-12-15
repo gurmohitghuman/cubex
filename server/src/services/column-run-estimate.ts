@@ -18,7 +18,7 @@ import type { ColumnRunMode } from './column-run-input';
 import type { ColumnRunPlanned } from './column-run-plan';
 import type { RunFail } from './run-shared';
 import type { RunKind } from './run-controls-column';
-import type { SetupCeiling } from './setup-ceiling';
+import { minStartOf, rowStartOf, type SetupCeiling } from './setup-ceiling';
 import { microUsdUp, roundUsd as round, roundUsdUp as roundUp, type CeilingFigures } from '../lib/cost-ceiling';
 
 export interface ColumnEstimate {
@@ -27,6 +27,9 @@ export interface ColumnEstimate {
   low_usd: number | null; high_usd: number | null;
   // An AI column's most for one row, which its run's spend limit keeps room for; else null.
   row_most_usd: number | null;
+  // An enrichment's or waterfall's most for one row (its run limit is never under it): the least its share of a
+  // max_cost_usd must hold to start. Only on those columns.
+  max_per_row_usd?: number;
   sends_requests: boolean; // an HTTP API column: one request a row, no price here
   at_most: boolean;        // priced over more rows than it takes now (see above)
   note: string | null;
@@ -56,7 +59,9 @@ function viewOf(c: { column: string; layer: number }, e: RunControlEstimate): Co
     low_usd: http || e.lowUsd === null ? null : round(e.lowUsd),
     high_usd: http || e.highUsd === null ? null : roundUp(e.highUsd),
     // An HTTP API column's note only says it sends a request a row with no price: sends_requests says that.
-    row_most_usd: e.rowMostUsd ?? null, sends_requests: http, at_most: false, note: http ? null : e.note,
+    row_most_usd: e.rowMostUsd ?? null,
+    ...(e.maxPerRowUsd != null ? { max_per_row_usd: e.maxPerRowUsd } : {}),
+    sends_requests: http, at_most: false, note: http ? null : e.note,
   };
 }
 
@@ -141,9 +146,11 @@ export async function estimateColumnRun(
 // What max_cost_usd is checked against (lib/cost-ceiling.ts), and the ceiling kept in the record
 // (setup-ceiling.ts: each AI, enrichment and waterfall column starts with what is left of it).
 export function columnCeilingFigures(e: ColumnRunEstimate): CeilingFigures {
+  const start = minStartOf(e.columns.filter(c => !c.sends_requests));
   return {
     highUsd: e.high_usd, unpriced: e.unpriced, rowMostUsd: e.row_most_usd,
     rowMostSteps: e.columns.filter(c => c.high_usd !== null && (c.row_most_usd ?? 0) > 0).length,
+    minStartUsd: start.usd, minStartShared: start.shared,
   };
 }
 
@@ -153,5 +160,6 @@ export function columnCeilingOf(e: ColumnRunEstimate, c: { maxCostUsd: number; a
     maxCostUsd: c.maxCostUsd, allowUnpriced: c.allowUnpriced,
     highUsd: e.columns.map(x => (x.sends_requests ? 0 : x.high_usd)),
     rowMostUsd: e.columns.map(x => (x.sends_requests || x.high_usd === null ? 0 : x.row_most_usd ?? 0)),
+    rowStartUsd: e.columns.map(x => (x.sends_requests ? 0 : rowStartOf(x))),
   };
 }

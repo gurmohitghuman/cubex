@@ -39,7 +39,11 @@ export function aiCeilingFigures(e: AiEstimate): CeilingFigures {
   else if (e.web_search && e.web_search.price_per_search_usd === null && e.basis !== 'measured') {
     unpriced.push('web search');
   }
-  return { highUsd: e.estimated_cost_usd?.high ?? 0, unpriced, rowMostUsd: e.row_most_usd ?? 0 };
+  // One row at its most is the least it needs to start a row at all.
+  return {
+    highUsd: e.estimated_cost_usd?.high ?? 0, unpriced, rowMostUsd: e.row_most_usd ?? 0,
+    minStartUsd: e.row_most_usd ?? 0,
+  };
 }
 
 // The estimate with the ceiling's outcome, and why a start is refused (null: it may go ahead).

@@ -43,6 +43,33 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     changes: [
       {
         change: 'changed',
+        tools: ['run_ai_column', 'apply_setup', 'run_columns', 'manage_run_schedule', 'file_link'],
+        summary: 'max_cost_usd is now the most a run spends: a start whose estimate could cost more starts and pauses '
+          + 'where the ceiling runs out, instead of being refused.',
+        details: 'It is refused only when it can\'t hold one row of what runs first, or something has no known price '
+          + 'unless allow_unpriced. Estimates add ceiling_note when it may pause; over_ceiling means a start would be '
+          + 'refused.',
+      },
+      {
+        change: 'changed',
+        tools: ['run_enrichment'],
+        summary: 'run_enrichment with items starts even when it could pass max_cost_usd, the daily limit, the treg '
+          + 'balance or the token\'s cap, and pauses where one runs out, instead of being refused.',
+        details: 'get_run (action status) says why and how many items are left, and control_run resumes it. It is '
+          + 'refused only for a tool with no known price (unless allow_unpriced) or a max_cost_usd under one item\'s '
+          + 'most.',
+      },
+      {
+        change: 'changed',
+        tools: ['apply_setup', 'run_columns', 'control_run', 'get_run', 'manage_run_schedule'],
+        summary: 'A setup or column run whose step\'s run pauses itself (at its share of max_cost_usd, a limit or a '
+          + 'cap) now pauses too, its error_message saying why.',
+        details: 'Resuming one whose step is at its spend limit is refused, saying what to do. Estimates give an '
+          + 'enrichment or waterfall column\'s max_per_row_usd. A schedule\'s firing stops the one before it if still '
+          + 'paused.',
+      },
+      {
+        change: 'changed',
         tools: ['run_enrichment', 'waterfall_column'],
         summary: 'provider_order is now the list of the only providers a waterfall asks, in that order: a provider '
           + 'not in it is never asked. Without it, every provider the tool lists when the column first runs.',

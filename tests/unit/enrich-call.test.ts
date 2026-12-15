@@ -1,6 +1,7 @@
 // One enrichment tool called on items without a sheet (services/enrich-call.ts), on a migrated throwaway DB: the
-// refusal that keeps a start from running halfway (no known price, max_cost_usd, today's limit, the treg balance,
-// the token's spend cap), and the working table's column names (an output field keeps its name; an input or the
+// refusals left (no known price, a max_cost_usd under one item's most), the estimate's note when it may pause at
+// max_cost_usd, today's limit, the treg balance or the token's spend cap (it starts and pauses there, as a sheet
+// run does), and the working table's column names (an output field keeps its name; an input or the
 // status column that would share it is renamed, as for an email check, whose tool answers a "status" field); the
 // call sweep stops an enrichment call paused longer than the keep time (its results then kept as long again).
 import { v4 as uuid } from 'uuid'
@@ -12,7 +13,7 @@ import tableMod from '../../server/src/services/table-crud'
 import { passed } from './ends-on-its-own'
 const { db } = dbMod as typeof import('../../server/src/lib/db')
 const { runMigrations } = migMod as typeof import('../../server/src/db/migrate')
-const { callColumns, callRefusal } = callMod as typeof import('../../server/src/services/enrich-call')
+const { callColumns, callPauseNote, callRefusal } = callMod as typeof import('../../server/src/services/enrich-call')
 const { sweepSetupCalls, STALE_PAUSE } = setupCallMod as typeof import('../../server/src/services/setup-call')
 const { createTable } = tableMod as typeof import('../../server/src/services/table-crud')
 
@@ -36,23 +37,33 @@ const token = (capUsd: number | null) => {
 }
 const est = (high: number | null, extra: Record<string, unknown> = {}) => ({
   price_known: high !== null, estimated_cost_usd: high === null ? null : { low: 0, high },
+  per_row_usd: high === null ? null : { low: 0, high: high / 10 },
   may_pass_daily_limit: false, daily_limit: { remaining_usd: null }, ...extra,
 })
 const input = (extra: Record<string, unknown> = {}) => ({ toolId: 't', items: [], estimateOnly: false, ...extra })
 const open = token(null)
 
-check('a priced call under every limit starts', callRefusal(est(0.5), input({ maxCostUsd: 1 }), open) === null)
+check('a priced call under every limit starts, with no note', callRefusal(est(0.5), input({ maxCostUsd: 1 })) === null
+  && callPauseNote(est(0.5), input({ maxCostUsd: 1 }), open) === null)
 check('no known price: refused unless allow_unpriced',
-  /allow_unpriced/.test(callRefusal(est(null), input(), open) ?? '')
-  && callRefusal(est(null), input({ allowUnpriced: true }), open) === null)
-check('over max_cost_usd: refused', /max_cost_usd/.test(callRefusal(est(2), input({ maxCostUsd: 1 }), open) ?? ''))
-check('past today\'s limit: refused', /today's enrichment limit/.test(callRefusal(
-  est(2, { may_pass_daily_limit: true, daily_limit: { remaining_usd: 1 } }), input(), open) ?? ''))
-check('past the treg balance: refused', /treg balance/.test(callRefusal(
-  est(2, { may_pass_balance: true }), input(), open) ?? ''))
+  /allow_unpriced/.test(callRefusal(est(null), input()) ?? '')
+  && callRefusal(est(null), input({ allowUnpriced: true })) === null)
+check('over max_cost_usd: it starts, and the estimate says it may pause there',
+  callRefusal(est(2), input({ maxCostUsd: 1 })) === null
+  && /more than max_cost_usd \(\$1\.00\): it starts, and pauses/.test(callPauseNote(est(2), input({ maxCostUsd: 1 }),
+    open) ?? ''))
+check('max_cost_usd under one item\'s most: refused, nothing could run',
+  /One item could cost up to \$0\.20, more than max_cost_usd \(\$0\.10\), so nothing could run/
+    .test(callRefusal(est(2), input({ maxCostUsd: 0.1 })) ?? ''))
+check('past today\'s limit: it starts, and the note names the limit', callRefusal(
+  est(2, { may_pass_daily_limit: true, daily_limit: { remaining_usd: 1 } }), input()) === null
+  && /today's enrichment limit left \(\$1\.00\)/.test(callPauseNote(
+    est(2, { may_pass_daily_limit: true, daily_limit: { remaining_usd: 1 } }), input(), open) ?? ''))
+check('past the treg balance: it starts, and the note names it', callRefusal(est(2, { may_pass_balance: true }),
+  input()) === null && /treg balance/.test(callPauseNote(est(2, { may_pass_balance: true }), input(), open) ?? ''))
 const capped = token(1)
-check('past the token\'s spend cap: refused, under it: starts',
-  /spend cap/.test(callRefusal(est(2), input(), capped) ?? '') && callRefusal(est(0.5), input(), capped) === null)
+check('past the token\'s spend cap: noted; under it: no note',
+  /spend cap/.test(callPauseNote(est(2), input(), capped) ?? '') && callPauseNote(est(0.5), input(), capped) === null)
 
 // Column names on the working table.
 const verify = callColumns(['email'], ['valid', 'status', 'score'])

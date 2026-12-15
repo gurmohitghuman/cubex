@@ -9,9 +9,9 @@
 // it is waited for. A step whose start is refused because another run holds a
 // column it reads (going, or stopped and putting its ⏳ cells back) waits too,
 // its note naming the column, and starts once it's free (a pause or stop of
-// the setup meanwhile starts nothing). A run that fails or is cancelled ends
-// the chain; rows that failed inside a run don't (they read as empty further
-// on). The last layer done, the setup's auto-runs are turned on (not after a test).
+// the setup meanwhile starts nothing). A run that fails or is cancelled ends the chain, and one that pauses itself
+// pauses it (its words); rows that failed inside a run don't (they read as empty further on). The last layer done,
+// the setup's auto-runs are turned on (not after a test).
 // A column run (column-run.ts) goes the same way, each step one of the sheet's
 // run columns started through its own rerun (column-run-step.ts).
 import { db } from '../lib/db';
@@ -24,7 +24,7 @@ import { startAgainStep } from './setup-step-again';
 import { saveAutorunSettings } from './autorun-settings';
 import { entryFor } from './autorun-entry';
 import { cancelRun, pauseRun } from './run-lifecycle';
-import { adopt, holdPaused, progress, rowIndexes, runError } from './setup-step-state';
+import { adopt, holdPaused, pausedWhy, progress, rowIndexes, runError } from './setup-step-state';
 import {
   loadSetupRun, modesOf, planOf, saveSteps, setStatus, stepCount, stepMain, stepsOf, type SetupRunRow, type StepRecord,
 } from './setup-run-store';
@@ -176,6 +176,12 @@ async function advance(id: string): Promise<void> {
       if (steps[i].state !== 'running') continue;
       const p = progress(r, steps[i], main);
       if (p === 'working') { waiting = true; continue; }
+      if (p === 'paused') {
+        // Its run paused itself (its share of the ceiling, a limit, a cap): the setup pauses, the layer's runs too.
+        saveSteps(id, steps);
+        if (setStatus(id, 'paused', pausedWhy(r, i, steps[i]))) holdPaused(loadSetupRun(id)!);
+        return;
+      }
       if (p === 'done') { steps[i] = { ...steps[i], state: 'done' }; continue; }
       // A column carried on that stopped following its columns meanwhile is filled again.
       if (p === 'stopped') { steps[i] = waitingAgain(true); waiting = true; continue; }

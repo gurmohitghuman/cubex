@@ -19,8 +19,9 @@ export interface ColumnEstimate {
 export interface ColumnRunEstimate {
   rows_in_scope: number; low_usd: number; high_usd: number; row_most_usd: number; unpriced: string[]
   columns: ColumnEstimate[]
-  // With maxCostUsd: whether the estimate could pass it, and why.
-  max_cost_usd?: number; over_ceiling?: boolean; ceiling_problem?: string | null
+  // With maxCostUsd: over_ceiling and why when it can't start (too low for one row, a column with no price);
+  // ceiling_note when it may pause at the ceiling before its last rows (it starts anyway).
+  max_cost_usd?: number; over_ceiling?: boolean; ceiling_problem?: string | null; ceiling_note?: string | null
 }
 // inFilter: only the rows of the filter the sheet shows (the server reads it as the grid does).
 export interface ColumnRunBody {

@@ -44,9 +44,10 @@ export function registerSetupRunTools(server: McpServer, ctx: McpAuthCtx): void 
       + 'ESTIMATE_ONLY DEFAULTS TO TRUE: the first call prices each step and starts nothing; tell the user, then '
       + 'call again with estimate_only:false. Called again with the same inputs and names, it carries on the '
       + 'columns it made. Auto-run is turned on only after a run on every row. '
-      + 'Saved keys in its requests need the "secrets" scope. COST CEILING: max_cost_usd refuses to start (nothing '
-      + 'is created) when the estimate\'s high end, plus one row\'s most for each AI step, is above it, or when a '
-      + 'step has no known price unless allow_unpriced is true. Returns a setup_run '
+      + 'Saved keys in its requests need the "secrets" scope. COST CEILING: max_cost_usd is the most it spends: '
+      + 'each step starts with what is left of it and the setup pauses where it runs out, even when the estimate '
+      + 'could cost more (ceiling_note says so); refused (nothing created) only when it can\'t hold one row of what '
+      + 'runs first, or a step has no known price unless allow_unpriced is true. Returns a setup_run '
       + 'with each step\'s run_id (get_run (action status) works on those); follow it with get_run (action setup). '
       + `A call on items: results are kept ${SETUP_CALL_KEEP_HOURS} hours after it finishes.`
       + capRunToolNote(ctx.spend ?? null) + ` ${GUIDE_POINTER}`,
@@ -66,7 +67,7 @@ export function registerSetupRunTools(server: McpServer, ctx: McpAuthCtx): void 
         'A run webhook (list_run_webhooks) to notify when the setup finishes, signed; poll get_run (action setup) '
           + 'anyway'),
       max_cost_usd: z.number().positive().max(RUN_SPEND_LIMIT_MAX_USD).optional()
-        .describe('Refuse to start when the estimate could cost more than this many dollars in all'),
+        .describe('The most it spends in all, in dollars: it pauses there'),
       allow_unpriced: lenientBoolean().optional()
         .describe('With max_cost_usd: start even when a step has no known price (default false)'),
     }).strict(),
@@ -95,9 +96,10 @@ export function registerSetupRunTools(server: McpServer, ctx: McpAuthCtx): void 
       'Run several of a sheet\'s run columns (AI, HTTP API, enrichment, waterfall) again in one call, each with '
       + 'its own settings, on the rows mode picks, among row_ids or the rows a where matches. '
       + 'COSTS MONEY as each column\'s rerun does. ESTIMATE_ONLY DEFAULTS TO TRUE: the first call prices each '
-      + 'column and starts nothing; tell the user, then call again with estimate_only:false. max_cost_usd refuses '
-      + 'to start (nothing is created) when the estimate could pass it; once started, each AI, enrichment and '
-      + 'waterfall column gets a spend limit from what is left. To change a column\'s setup use its own tool. '
+      + 'column and starts nothing; tell the user, then call again with estimate_only:false. max_cost_usd is the '
+      + 'most it spends: each AI, enrichment and waterfall column gets a spend limit from what is left, and it '
+      + 'pauses where that runs out, even when the estimate could pass it (refused only below one row of what runs '
+      + 'first). To change a column\'s setup use its own tool. '
       + 'Returns a setup_run: follow it with get_run (action setup); control_run with its setup_run_id pauses, '
       + 'resumes or stops it.'
       + capRunToolNote(ctx.spend ?? null) + ` ${GUIDE_POINTER}`,
@@ -113,7 +115,7 @@ export function registerSetupRunTools(server: McpServer, ctx: McpAuthCtx): void 
       estimate_only: lenientBoolean().optional().describe('Default true: price it, start nothing'),
       webhook_id: z.string().optional().describe('A run webhook (list_run_webhooks) to notify when it finishes'),
       max_cost_usd: z.number().positive().max(RUN_SPEND_LIMIT_MAX_USD).optional()
-        .describe('Refuse to start when the estimate could cost more than this many dollars in all'),
+        .describe('The most it spends in all, in dollars: it pauses there'),
       allow_unpriced: lenientBoolean().optional()
         .describe('With max_cost_usd: start even when a column has no known price (default false)'),
     }).strict(),

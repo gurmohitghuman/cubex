@@ -6,9 +6,11 @@
 // either priced (estimateOnly: a pure read, column-run-estimate.ts) or started
 // as a setup run with no setup (setup-run-store.ts), followed and controlled
 // as one: get_run (action setup), control_run (setup_run_id), the run webhook's kind 'setup'.
-// With max_cost_usd, a start whose estimate could pass it (or that has a
-// column with no price, unless allow_unpriced) is refused and creates
-// nothing; each spending column then starts with what is left of it.
+// With max_cost_usd, each spending column starts with what is left of it and
+// the run pauses where it runs out (services/setup-ceiling.ts), even when the
+// estimate could pass it; a ceiling that can't hold one row of what runs
+// first, or a column with no price (unless allow_unpriced), is refused and
+// creates nothing (lib/cost-ceiling.ts).
 import { db } from '../lib/db';
 import { verifySheetOwnership } from '../lib/sql-helpers';
 import { viewWhere } from '../lib/views/filters';

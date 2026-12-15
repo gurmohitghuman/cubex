@@ -4,25 +4,33 @@
 import { db } from '../lib/db';
 import { getSheetColumns } from '../lib/sql-helpers';
 import { pauseRun } from './run-lifecycle';
+import { pauseWords } from './run-pause-words';
 import { followProgress } from './setup-step-again';
-import { stepsOf, type SetupRunRow, type StepRecord } from './setup-run-store';
+import { afterCeiling } from './setup-ceiling';
+import { money } from '../lib/cost-ceiling';
+import { planOf, stepMain, stepsOf, type SetupRunRow, type StepRecord } from './setup-run-store';
 
 type StepKind = NonNullable<StepRecord['kind']>;
-type RunState = { status: string; error_message: string | null } | undefined;
+type RunState = {
+  status: string; error_message: string | null; pause_reason: string | null; user_id: string;
+  access_token_id: string | null;
+} | undefined;
 
 // The run or record a started step made: how it is now. Each statement is
 // written out in its own prepare, so the SQL check reads it.
 function stateOf(st: StepRecord): RunState {
   const id = st.runId ?? st.recordId;
   switch (st.kind as StepKind) {
-    case 'ai': return db.prepare('SELECT status, error_message FROM ai_runs WHERE id = ?').get(id) as RunState;
-    case 'http': return db.prepare('SELECT status, error_message FROM http_runs WHERE id = ?').get(id) as RunState;
+    case 'ai': return db.prepare(`SELECT status, error_message, pause_reason, user_id, access_token_id FROM ai_runs
+      WHERE id = ?`).get(id) as RunState;
+    case 'http': return db.prepare(`SELECT status, error_message, pause_reason, user_id, access_token_id
+      FROM http_runs WHERE id = ?`).get(id) as RunState;
     case 'clean':
-      return db.prepare('SELECT fill_status AS status, error_message FROM clean_columns WHERE id = ?').get(id) as
-        RunState;
+      return db.prepare(`SELECT fill_status AS status, error_message, NULL AS pause_reason, user_id,
+        NULL AS access_token_id FROM clean_columns WHERE id = ?`).get(id) as RunState;
     case 'formula':
-      return db.prepare('SELECT fill_status AS status, error_message FROM formula_columns WHERE id = ?').get(id) as
-        RunState;
+      return db.prepare(`SELECT fill_status AS status, error_message, NULL AS pause_reason, user_id,
+        NULL AS access_token_id FROM formula_columns WHERE id = ?`).get(id) as RunState;
   }
 }
 
@@ -44,11 +52,14 @@ function madeSince(kind: StepKind, r: SetupRunRow, column: string): string | und
   }
 }
 
-export type Progress = 'working' | 'done' | 'failed' | 'cancelled' | 'gone' | 'stopped';
+export type Progress = 'working' | 'done' | 'failed' | 'cancelled' | 'gone' | 'stopped' | 'paused';
 
 // Where a started step is: 'working', or how it ended. A followed column
 // (setup-step-again.ts) is done once its auto-run caught up; 'stopped': it no
-// longer follows, so it's to be filled again.
+// longer follows, so it's to be filled again. 'paused': its run paused itself
+// (at its spend limit, its share of the ceiling, today's enrichment limit, the
+// token's cap…), which nothing resumes on its own: the setup pauses with it. A
+// run a person paused saves no reason (run-pause-words.ts): it is still working.
 export function progress(r: SetupRunRow, st: StepRecord, main: string): Progress {
   if (st.follow && (st.kind === 'clean' || st.kind === 'formula')) {
     return followProgress(r.sheet_id, r.user_id, st.kind, main);
@@ -56,7 +67,45 @@ export function progress(r: SetupRunRow, st: StepRecord, main: string): Progress
   const s = stateOf(st);
   if (!s) return 'gone';
   if (s.status === 'completed' || s.status === 'done') return 'done';
+  if (s.status === 'paused' && s.pause_reason) return 'paused';
   return s.status === 'failed' || s.status === 'cancelled' ? s.status : 'working';
+}
+
+// A step's run paused at its spend limit (its share of the ceiling): the limit, or null. Resuming the setup can't
+// raise it, so the run would pause again at once.
+function limitOf(st: StepRecord): number | null {
+  if (st.state !== 'running' || !st.runId || (st.kind !== 'ai' && st.kind !== 'http')) return null;
+  const lim = (st.kind === 'ai'
+    ? db.prepare(`SELECT spend_limit_usd FROM ai_runs WHERE id = ? AND status = 'paused'
+      AND pause_reason = 'spend_limit'`).pluck().get(st.runId)
+    : db.prepare(`SELECT CASE WHEN json_valid(config) THEN COALESCE(json_extract(config,
+      '$.enrichment.spendLimitUsd'), json_extract(config, '$.waterfall.spendLimitUsd')) END FROM http_runs
+      WHERE id = ? AND status = 'paused' AND pause_reason = 'spend_limit'`).pluck().get(st.runId)) as
+    number | null | undefined;
+  return typeof lim === 'number' ? lim : null;
+}
+
+// Why the setup paused with step i, whose run paused itself: at its spend limit, what to do (afterCeiling); else
+// the run's own words.
+export function pausedWhy(r: SetupRunRow, i: number, st: StepRecord): string {
+  const main = stepMain(planOf(r), i);
+  const lim = limitOf(st);
+  if (lim !== null) return `"${main}" paused at its ${money(lim)} spend limit. ${afterCeiling(r)}`;
+  const s = stateOf(st);
+  return `"${main}" paused: ${(s && pauseWords(s)) ?? 'its run paused itself.'}`;
+}
+
+// A resume of the setup refused while a step's run is paused at its spend limit (setup-run-control.ts), or null.
+export function limitPausedRefusal(r: SetupRunRow): string | null {
+  const plan = planOf(r);
+  for (const [i, st] of stepsOf(r).entries()) {
+    const lim = limitOf(st);
+    if (lim === null) continue;
+    const what = plan.columns ? 'resuming' : 'resuming the setup';
+    return `"${stepMain(plan, i)}" paused at its ${money(lim)} spend limit, and ${what} can't raise it. `
+      + afterCeiling(r);
+  }
+  return null;
 }
 
 export const runError = (st: StepRecord): string | null => stateOf(st)?.error_message ?? null;

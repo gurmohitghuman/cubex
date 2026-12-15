@@ -33,9 +33,11 @@ export const RUN_MANAGE_GUIDES: Record<string, ToolGuide> = {
         + 'sheet is busy meanwhile: call again with dry_run true to see how far it got).',
       'SETUP_RUN_ID: a setup being used on a sheet (apply_setup, run_columns), or a call on items: pause, resume '
         + 'or cancel it, and the runs of the steps working now follow, and no further step starts. Cancelling '
-        + 'keeps the columns and values made so far. Resume is refused while a step\'s AI run is paused at its '
-        + 'spend limit (pause_reason spend_limit), which a setup can\'t raise: cancel it and call apply_setup again '
-        + 'with a higher max_cost_usd, which carries on where it stopped.',
+        + 'keeps the columns and values made so far. A step whose run pauses itself (its spend limit, today\'s '
+        + 'enrichment limit, a cap) pauses the setup, error_message saying why. Resume is refused while a step\'s '
+        + 'run is paused at its spend limit, which a setup can\'t raise: the refusal says what to do (cancel it, then '
+        + 'apply_setup or run_columns again with a higher max_cost_usd, which carries on where it stopped; a call '
+        + 'is called again for the items it didn\'t finish).',
     ],
     spendCap: true,
   },

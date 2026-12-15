@@ -54,10 +54,11 @@ export function registerRunStartTools(server: McpServer, ctx: McpAuthCtx) {
         + 'refused with a suggestion). Model: model, else the sheet\'s default, else the account\'s (list_models). '
         + 'Ask first with estimate_only for the rows and the cost; with web_search its fees are usually most of it. '
         + 'Returns run_id at once: poll get_run (action status), then read_rows or get_run (action results). '
-        + 'COST CEILING: max_cost_usd refuses to start when the estimate\'s high end plus one row\'s most is above '
-        + 'it, or the model has no known price unless allow_unpriced is true. It is also the run\'s hard spend '
-        + 'limit; spend_limit_usd sets one without the check (with both, the lower one). A run at its limit pauses '
-        + '(pause_reason spend_limit); with web search or fetch, or a model with no listed price, spend can pass it.'
+        + 'COST CEILING: max_cost_usd is the run\'s hard spend limit: it starts even when the estimate could cost '
+        + 'more, and pauses there (pause_reason spend_limit); refused only when it can\'t hold one row at its most, '
+        + 'or the model has no known price unless allow_unpriced is true. spend_limit_usd sets a limit without those '
+        + 'checks (with both, the lower one); with web search or fetch, or a model with no listed price, spend can '
+        + 'pass it.'
         + capRunToolNote(ctx.spend ?? null) + ` ${GUIDE_POINTER}`,
       inputSchema: {
         sheet_id: z.string().describe(SHEET_ID),
@@ -103,8 +104,8 @@ export function registerRunStartTools(server: McpServer, ctx: McpAuthCtx) {
           .describe('A retry with the same key and arguments returns the first run_id instead of starting another'),
         webhook_id: webhookIdSchema,
         max_cost_usd: z.number().positive().max(RUN_SPEND_LIMIT_MAX_USD).optional().describe(
-          'Refuse to start when the estimate could cost more than this many dollars; also the run\'s hard spend '
-          + 'limit. Check it first with estimate_only.'),
+          'The most it spends, in dollars: it pauses there (its ceiling_note says when it may). Check it first with '
+          + 'estimate_only.'),
         allow_unpriced: lenientBoolean().optional().describe(
           'With max_cost_usd: start even when the model has no known price (default false). Such a run stops '
           + 'only once what was billed reaches the limit.'),

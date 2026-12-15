@@ -14,7 +14,7 @@ export const ENRICH_ITEMS = z.array(z.record(z.string(), cell)).min(1).max(ENRIC
 export const ITEMS_FIELDS = {
   fields: z.array(z.string()).optional().describe('With items: output fields to keep (default all)'),
   max_cost_usd: z.number().positive().max(RUN_SPEND_LIMIT_MAX_USD).optional()
-    .describe('With items: refuse to start when it could cost more, in dollars'),
+    .describe('With items: the most it spends, in dollars (it pauses there)'),
   allow_unpriced: lenientBoolean().optional().describe('With items: run a tool with no known price'),
 };
 const ITEMS_ONLY = ['items', ...Object.keys(ITEMS_FIELDS)];

@@ -1,8 +1,9 @@
-// The cost ceiling's one rule (lib/cost-ceiling.ts) and what run_ai_column
-// reads from its estimate (services/run-start-ceiling.ts): under, equal and
-// over the ceiling, with room for one row's most on top (the run's spend
-// limit needs it), something with no price with and without allow_unpriced,
-// no ceiling at all; the arguments refused as sent; the estimate's view;
+// The cost ceiling's rule (lib/cost-ceiling.ts) and what run_ai_column reads
+// from its estimate (services/run-start-ceiling.ts): over the ceiling a start
+// goes ahead and the estimate notes it may pause (counting one row's most on
+// top, which the run's spend limit needs); refused only when the ceiling can't
+// hold one row of what runs first, or something has no price without
+// allow_unpriced; no ceiling at all; the arguments refused as sent; the view;
 // spend_limit_usd and max_cost_usd giving the run's limit (the lower one); and
 // the idempotency hash, unchanged when they are unset (keys from before still
 // replay) and different when they are set.
@@ -10,7 +11,9 @@ import assert from 'node:assert/strict'
 import ceilingMod from '../../server/src/lib/cost-ceiling'
 import startMod from '../../server/src/services/run-start-ceiling'
 import ledgerMod from '../../server/src/lib/run-idempotency'
-const { ceilingArgsOf, ceilingProblem, ceilingView, money, moneyUp, usdLimitOf, CAMEL, roundUsd, roundUsdUp } =
+const {
+  ceilingArgsOf, ceilingNote, ceilingProblem, ceilingView, money, moneyUp, usdLimitOf, CAMEL, roundUsd, roundUsdUp,
+} =
   ceilingMod as typeof import('../../server/src/lib/cost-ceiling')
 const { aiCeilingFigures, aiRunLimitsOf, aiRunRequestHash } =
   startMod as typeof import('../../server/src/services/run-start-ceiling')
@@ -41,31 +44,36 @@ assert.equal(ceilingProblem({ highUsd: 1, unpriced: [] }, c(1)), null)
 assert.equal(ceilingProblem({ highUsd: 0.1 + 0.2, unpriced: [] }, c(0.3)), null)
 ok('under or equal to the ceiling: no problem')
 
-const over = ceilingProblem({ highUsd: 1.25, unpriced: [] }, c(1))
-assert.match(over ?? '', /could cost up to \$1\.25, more than the \$1\.00 ceiling \(max_cost_usd\)/)
-assert.match(ceilingProblem({ highUsd: 0.00002, unpriced: [] }, c(0.000001)) ?? '', /\$0\.00002.*\$0\.000001/)
-ok('over the ceiling, also below a cent: refused, both amounts said')
+// Over the ceiling it still starts: no problem, and the estimate's note says it may pause there.
+assert.equal(ceilingProblem({ highUsd: 1.25, unpriced: [] }, c(1)), null)
+assert.match(ceilingNote({ highUsd: 1.25, unpriced: [] }, c(1)) ?? '',
+  /could cost up to \$1\.25, more than the \$1\.00 ceiling \(max_cost_usd\): it starts, and pauses where/)
+assert.match(ceilingNote({ highUsd: 0.00002, unpriced: [] }, c(0.000001)) ?? '', /\$0\.00002.*\$0\.000001/)
+assert.equal(ceilingNote({ highUsd: 1, unpriced: [] }, c(1)), null)
+ok('over the ceiling, also below a cent: it starts, and the note says both amounts')
 
-// The run's spend limit starts a row only while its most fits: the ceiling holds one more on top of the high end.
-assert.equal(ceilingProblem({ highUsd: 0.05, unpriced: [], rowMostUsd: 0.12 }, c(0.17)), null)
-const tail = ceilingProblem({ highUsd: 0.05, unpriced: [], rowMostUsd: 0.12 }, c(0.1)) ?? ''
-assert.equal(tail, "It could cost up to $0.05, and its spend limit starts a row only while the row's most still "
-  + 'fits, so it needs room for one row at its most on top (up to $0.12): $0.17 in all, more than the $0.10 '
-  + 'ceiling (max_cost_usd). Raise max_cost_usd to at least $0.17, or run fewer rows.')
-assert.match(ceilingProblem({ highUsd: 0.2, unpriced: [], rowMostUsd: 0.24, rowMostSteps: 2 }, c(0.3)) ?? '',
-  /one row at its most for each of its 2 AI steps on top \(up to \$0\.24\): \$0\.44 in all/)
-assert.match(ceilingProblem({ highUsd: 0.0024, unpriced: [], rowMostUsd: 0.008 }, c(0.0064)) ?? '',
-  /\$0\.011 in all, more than the \$0\.0064 ceiling.*at least \$0\.011,/)
+// The run's spend limit starts a row only while its most fits: the note counts one row's most on top.
+assert.equal(ceilingNote({ highUsd: 0.05, unpriced: [], rowMostUsd: 0.12 }, c(0.17)), null)
+assert.match(ceilingNote({ highUsd: 0.05, unpriced: [], rowMostUsd: 0.12 }, c(0.1)) ?? '',
+  /could cost up to \$0\.17, more than the \$0\.10 ceiling/)
 assert.equal(moneyUp(0.0104), '$0.011')
 assert.equal(moneyUp(0.1693), '$0.17')
 assert.equal(moneyUp(12.341), '$12.35')
 assert.equal(moneyUp(0.000001), '$0.000001')
-ok("one row's most on top: under both refused, saying both figures and what to raise to (rounded up)")
+ok("one row's most on top: the note counts it")
+
+// Too low for one row of what runs first: nothing could run, so it is refused, saying what to raise it to.
+assert.equal(ceilingProblem({ highUsd: 0.05, unpriced: [], rowMostUsd: 0.12, minStartUsd: 0.12 }, c(0.1)),
+  'One row could cost up to $0.12, more than the $0.10 ceiling (max_cost_usd), so nothing could run. Raise '
+    + 'max_cost_usd to at least $0.12.')
+assert.equal(ceilingProblem({ highUsd: 5, unpriced: [], minStartUsd: 0.012 }, c(0.012)), null)
+assert.match(ceilingProblem({ highUsd: 5, unpriced: [], minStartUsd: 0.0104 }, c(0.01)) ?? '', /at least \$0\.011\./)
+ok('a ceiling under one row of what runs first: refused, with the amount to raise it to (rounded up)')
 
 const unpriced = ceilingProblem({ highUsd: 0.1, unpriced: ['Fit (Output)', 'Email'] }, c(1))
 assert.match(unpriced ?? '', /No price is known for "Fit \(Output\)" and "Email".*allow_unpriced: true/)
 assert.equal(ceilingProblem({ highUsd: 0.1, unpriced: ['Fit (Output)'] }, c(1, true)), null)
-const both = ceilingProblem({ highUsd: 2, unpriced: ['x'] }, c(1)) ?? ''
+const both = ceilingProblem({ highUsd: 2, unpriced: ['x'], minStartUsd: 1.5 }, c(1)) ?? ''
 assert.ok(both.includes('more than the $1.00 ceiling') && both.includes('No price is known for "x"'))
 ok('something with no price: refused unless allow_unpriced, and both reasons said together')
 
@@ -75,11 +83,14 @@ assert.deepEqual(ceilingView({ highUsd: 1e9, unpriced: ['x'] }, c(null)), {})
 ok('no ceiling: nothing is checked, allow_unpriced does nothing, the estimate adds nothing')
 
 assert.deepEqual(ceilingView({ highUsd: 2, unpriced: [] }, c(1)),
-  { max_cost_usd: 1, over_ceiling: true, ceiling_problem: ceilingProblem({ highUsd: 2, unpriced: [] }, c(1)) })
+  { max_cost_usd: 1, over_ceiling: false, ceiling_problem: null, ceiling_note: ceilingNote({ highUsd: 2, unpriced: [] },
+    c(1)) })
+assert.deepEqual(ceilingView({ highUsd: 2, unpriced: [], minStartUsd: 1.5 }, c(1)).over_ceiling, true)
 assert.deepEqual(ceilingView({ highUsd: 0.5, unpriced: [] }, c(1)),
-  { max_cost_usd: 1, over_ceiling: false, ceiling_problem: null })
-assert.match(ceilingProblem({ highUsd: 2, unpriced: ['x'] }, c(1), CAMEL) ?? '', /\(maxCostUsd\).*allowUnpriced: true/)
-ok('an estimate says over_ceiling and ceiling_problem; the app gets its own field names')
+  { max_cost_usd: 1, over_ceiling: false, ceiling_problem: null, ceiling_note: null })
+assert.match(ceilingProblem({ highUsd: 2, unpriced: ['x'], minStartUsd: 1.5 }, c(1), CAMEL) ?? '',
+  /\(maxCostUsd\).*allowUnpriced: true/)
+ok('an estimate says over_ceiling and ceiling_problem when refused, ceiling_note when it may pause; app names too')
 
 // --- The arguments ----------------------------------------------------------------
 for (const bad of [0, -1, 'ten', Number.NaN, 2_000_000, true]) {
@@ -117,13 +128,13 @@ const est = (over: Record<string, unknown>) => ({
   assumptions: { avg_input_tokens: 1, input_tokens: { low: 1, high: 1 }, output_tokens: { low: 1, high: 1 },
     sampled_rows: 1, history_rows: 0 }, ...over,
 }) as never
-assert.deepEqual(aiCeilingFigures(est({})), { highUsd: 0.2, unpriced: [], rowMostUsd: 0.12 })
+assert.deepEqual(aiCeilingFigures(est({})), { highUsd: 0.2, unpriced: [], rowMostUsd: 0.12, minStartUsd: 0.12 })
 assert.deepEqual(aiCeilingFigures(est({ estimated_cost_usd: null, pricing_available: false, row_most_usd: null })),
-  { highUsd: 0, unpriced: ['m/x'], rowMostUsd: 0 })
+  { highUsd: 0, unpriced: ['m/x'], rowMostUsd: 0, minStartUsd: 0 })
 assert.deepEqual(aiCeilingFigures(est({ web_search: { price_per_search_usd: null } })),
-  { highUsd: 0.2, unpriced: ['web search'], rowMostUsd: 0.12 })
+  { highUsd: 0.2, unpriced: ['web search'], rowMostUsd: 0.12, minStartUsd: 0.12 })
 assert.deepEqual(aiCeilingFigures(est({ web_search: { price_per_search_usd: null }, basis: 'measured' })),
-  { highUsd: 0.2, unpriced: [], rowMostUsd: 0.12 })
+  { highUsd: 0.2, unpriced: [], rowMostUsd: 0.12, minStartUsd: 0.12 })
 ok("an AI estimate: a model with no price, or search fees neither priced nor measured, is unpriced; a row's most")
 
 // --- The idempotency hash -----------------------------------------------------------

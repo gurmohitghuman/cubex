@@ -1,10 +1,10 @@
 // What web fetch adds to an AI estimate and to the money checks that read it (lib/ai-web-cost.ts,
-// services/run-start-ceiling.ts, lib/ai-spend-limit.ts), on a stand-in for OpenRouter (ai-spend-kit.ts) whose
-// web fetch entry says test/priced fetches pages itself: a model's own fetch counts $0 to $0.001 a page, so a
-// max_cost_usd that only covers the tokens is refused and the ceiling reads the estimate's high end; with limits the
-// pages go through Exa at $0.001 a page at both ends and nothing is unpriced; the per-row worst case follows limits
-// that allow more than 3 pages of 6,000 tokens (never fewer); the column menu prices a rerun with the column's
-// limits and its own history first, as run_ai_column does, and it and a setup's estimate (a step carried on
+// services/run-start-ceiling.ts, lib/ai-spend-limit.ts), on a stand-in for OpenRouter (ai-spend-kit.ts) whose web
+// fetch entry says test/priced fetches pages itself: a model's own fetch counts $0 to $0.001 a page, so a
+// max_cost_usd that only covers the tokens notes it may pause and the ceiling reads the estimate's high end; with
+// limits the pages go through Exa at $0.001 a page at both ends and nothing is unpriced; the per-row worst case
+// follows limits that allow more than 3 pages of 6,000 tokens (never fewer); the column menu prices a rerun with the
+// column's limits and its own history first, as run_ai_column does, and it and a setup's estimate (a step carried on
 // included) say when the fetch fee is the provider's own price.
 import assert from 'node:assert/strict'
 import { v4 as uuid } from 'uuid'
@@ -49,14 +49,16 @@ await ok("a model's own fetch counts $0 to $0.001 a page, and the ceiling reads 
   assert.deepEqual(figures.unpriced, [])
 })
 
-await ok('a max_cost_usd that covers only the tokens is refused', async () => {
+await ok('a max_cost_usd that covers only the tokens notes it may pause: the pages count', async () => {
   const e = await estimate()
   const tokensOnly = e.estimated_cost_usd.high - e.web_fees_usd.high
   const max = Math.round((tokensOnly + e.row_most_usd + 0.004) * 1e6) / 1e6
-  const out = await tokenStartAiRun(caller, { ...base, max_cost_usd: max })
-  assert.ok('fail' in out && out.fail === 'over_ceiling', JSON.stringify(out))
-  const shown = (out as { estimate: Est }).estimate
-  assert.equal(shown.estimated_cost_usd.high, e.estimated_cost_usd.high, 'the figure checked is the estimate\'s')
+  const short = await estimate({ max_cost_usd: max }) as Est & { over_ceiling: boolean; ceiling_note: string | null }
+  assert.equal(short.over_ceiling, false)
+  assert.match(short.ceiling_note ?? '', /^It could cost up to \$[\d.]+, more than the \$[\d.]+ ceiling/)
+  assert.equal(short.estimated_cost_usd.high, e.estimated_cost_usd.high, 'the figure checked is the estimate\'s')
+  const all = Math.ceil((e.estimated_cost_usd.high + e.row_most_usd) * 1e6) / 1e6
+  assert.equal((await estimate({ max_cost_usd: all }) as { ceiling_note?: string | null }).ceiling_note, null)
   assert.equal(db.prepare('SELECT COUNT(*) FROM ai_runs WHERE sheet_id = ?').pluck().get(sid), 0)
 })
 

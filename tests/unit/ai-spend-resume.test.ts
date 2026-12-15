@@ -119,7 +119,8 @@ await ok("a setup's resume is refused while a step's AI run is paused at its lim
     const out = await controlSetupRun(uid, id, 'resume', true)
     assert.ok('fail' in out && out.fail === 'conflict', JSON.stringify(out))
     assert.equal(out.message, `"${OUT}" paused at its $0.01 spend limit, and resuming the setup can't raise it. `
-      + 'Stop the setup and apply it again with a higher max_cost_usd: that carries on where this one stopped.')
+      + 'Stop the setup, then use it again with a higher max_cost_usd: it carries on where it stopped, and the new '
+      + 'ceiling counts only what it spends from then on.')
     assert.equal(getSetupRun(uid, id)!.status, 'paused')
     assert.deepEqual(runRow(runId), before)
     db.prepare('UPDATE ai_runs SET pause_reason = NULL WHERE id = ?').run(runId)

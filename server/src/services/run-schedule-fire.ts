@@ -1,3 +1,4 @@
+// Over 200 lines: a firing's whole path (its sheets, the shares of its ceiling, the firing before it, the sweep).
 // Firing run schedules (run-schedule-store.ts): every RUN_SCHEDULE_SWEEP_MS the sweep takes the schedules due,
 // moves each one's next_at on first (compare-and-set: one firing per time, even if two sweeps overlap), then fires it:
 // for its sheet, or each live sheet of its table, one column run (services/column-run.ts) of its columns (or every
@@ -5,8 +6,9 @@
 // token's spend cap, the daily enrichment limit, History and run webhooks are a column run's own). next_at comes
 // from now, so a firing missed while Cubex was stopped fires once (every N hours keeps its own times). A table's
 // max_cost_usd is for the whole firing: each sheet's column run gets what its estimate needs out of what is left.
-// Fire now runs as the caller. What a firing couldn't start (over the ceiling, the sheet busy or in the trash, a
-// column gone, the token revoked) is kept as last_error; the schedule goes on.
+// Fire now runs as the caller. What a firing couldn't start (no ceiling left for one row, the sheet busy or in the
+// trash, a column gone, the token revoked) is kept as last_error; the schedule goes on. The firing before, if still
+// paused (at its ceiling, a limit, or by hand), is stopped first: each firing spends its own max_cost_usd.
 import { db } from '../lib/db';
 import { RUN_SCHEDULE_SWEEP_MS } from '../lib/constants-setups';
 import { currentActor, runAs, type Actor } from '../lib/actor';
@@ -14,6 +16,8 @@ import { micro } from '../lib/cost-ceiling';
 import { getSheetColumns } from '../lib/sql-helpers';
 import { sheetColumnKinds } from '../lib/column-types';
 import { runColumns } from './column-run';
+import { cancelStepRuns } from './setup-run-control';
+import { loadSetupRun } from './setup-run-store';
 import {
   loadSchedule, msOf, nextAtOf, scheduleView, sqlTime, type ScheduleRow, type ScheduleView,
 } from './run-schedule-store';
@@ -44,7 +48,8 @@ const SPENT = 'The firing\'s max_cost_usd went to the sheets before it.';
 // A sheet's share of a table firing's max_cost_usd: what max_cost_usd is checked against in its estimate (the high
 // end, and one row's most for each AI column), out of what is left, and need, the micro-dollars it takes from what
 // is left: just that, so a max_cost_usd equal to the sheets' estimates summed covers every sheet. One that needs
-// nothing now runs under a millionth of a dollar (a ceiling is more than $0) and takes nothing.
+// more than is left takes what is left and pauses where it runs out (the sheets after it get nothing). One that
+// needs nothing now runs under a millionth of a dollar (a ceiling is more than $0) and takes nothing.
 async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, secrets: boolean)
   : Promise<{ usd: number; need: number } | { error: string }> {
   const est = await runColumns(s.user_id, sheetId, { ...run, estimateOnly: true, maxCostUsd: Math.max(left, 1e-6) },
@@ -57,6 +62,7 @@ async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, 
     return { error: left <= 0 && need > 0 ? SPENT
       : e.ceiling_problem ?? 'It could cost more than what is left of max_cost_usd.' };
   }
+  if (need > micro(left)) return { usd: left, need: micro(left) };
   return { usd: Math.max(1, need) / 1e6, need };
 }
 
@@ -105,6 +111,20 @@ export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boo
   return errors;
 }
 
+// The column runs of the firing before still paused are stopped (compare-and-set on paused: one resumed meanwhile goes
+// on), as control_run's cancel stops them: a paused one would hold its columns from every firing after it.
+export const STOPPED_BY_NEXT = 'The next firing of its schedule stopped it.';
+async function stopPausedFirings(s: ScheduleRow): Promise<void> {
+  const stop = db.prepare(`UPDATE setup_runs SET status = 'cancelled', error_message = ?, updated_at = datetime('now')
+    WHERE id = ? AND user_id = ? AND status = 'paused'`);
+  for (const id of s.last_run_ids ? JSON.parse(s.last_run_ids) as string[] : []) {
+    if (stop.run(STOPPED_BY_NEXT, id, s.user_id).changes === 0) continue;
+    try { await cancelStepRuns(loadSetupRun(id)!); } catch (err) {
+      console.error(`Column run ${id} of schedule ${s.id} couldn't stop all its runs:`, err);
+    }
+  }
+}
+
 // One firing: the column runs it started, and what it couldn't start. by: fire now's caller, else whoever the
 // schedule fires as (a token gone or revoked since stops it).
 type By = { actor: Actor; secrets: boolean };
@@ -120,6 +140,7 @@ async function fire(s: ScheduleRow, by?: By): Promise<{ runIds: string[]; errors
   }
   const actor: Actor = by?.actor ?? { via: 'cubex', tokenName: s.token_name, tokenId: s.access_token_id };
   const secrets = by ? by.secrets : s.allow_secrets === 1;
+  await stopPausedFirings(s);
   const errors = await eachFiringSheet(s, actor, secrets, async ({ sheetId, run, max, said }) => {
     const out = await runAs(actor, () => runColumns(s.user_id, sheetId,
       { ...run, estimateOnly: false, maxCostUsd: max }, { hasSecretsScope: secrets }));

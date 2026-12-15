@@ -1,19 +1,21 @@
 // Over 200 lines: one ceiling, checked at the call and at each step, on one stand-in and sheet.
-// A setup's cost ceiling (apply_setup max_cost_usd): checked at the call
-// against the estimate (services/setup-apply.ts) and, once it runs, each
-// spending step's limit as it starts (services/setup-ceiling.ts), on a
-// migrated throwaway DB with OpenRouter's model list served by a stand-in:
+// A setup's cost ceiling (apply_setup max_cost_usd): priced at the call
+// (services/setup-apply.ts) and, once it runs, each spending step's limit as
+// it starts (services/setup-ceiling.ts), on a migrated throwaway DB with
+// OpenRouter's model list served by a stand-in:
 //   - a free setup (clean and formula) passes a $0.01 ceiling;
-//   - an AI step priced over the ceiling, or with no known price and no
-//     allow_unpriced, is refused with the estimate: nothing is created (no
-//     setup_runs record, no run, no column); estimate_only says so instead;
-//   - the ceiling also holds one row's most for each AI step (its run's spend
-//     limit starts a row only while that fits): under it, refused with both
-//     figures; covering it, it goes ahead;
-//   - each AI step starts with the ceiling less what the steps started spent or
-//     may still spend, less what the steps not started need (their high ends
-//     and an AI step's row most); a step with no price gets no limit; one left
-//     no room (for its high end and its row most) is refused with words;
+//   - a ceiling under one row of its first AI step, or a step with no known
+//     price and no allow_unpriced, is refused with the estimate: nothing is
+//     created (no setup_runs record, no run, no column); estimate_only says so;
+//   - a ceiling over one row but under the estimate (one row's most on top for
+//     each AI step) isn't refused: its estimate notes it may pause;
+//   - covering every step, each AI step starts with the ceiling less what the
+//     steps started spent or may still spend, less what the steps not started
+//     need (their high ends and an AI step's row most); a step with no price
+//     gets no limit; one left no room is refused with words;
+//   - under that, nothing is held for later layers, steps side by side share
+//     what is left by their high ends, and a step starts while its share holds
+//     one row of it;
 //   - an earlier AI step's calls cut off before they answered count as spent.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -102,33 +104,44 @@ assert.equal(est.ok.estimate.over_ceiling, true)
 assert.match(est.ok.estimate.ceiling_problem ?? '', /more than the \$0\.000001 ceiling/)
 const refused = await apply(pricedId, { max_cost_usd: 0.000001 })
 assert.ok('fail' in refused && refused.fail === 'over_ceiling')
-assert.match(refused.message, /^It could cost up to \$[\d.]+, and its spend limit starts a row only while the row's /)
-assert.match(refused.message, /more than the \$0\.000001 ceiling \(max_cost_usd\)/)
+assert.match(refused.message,
+  /^One row could cost up to \$0\.25, more than the \$0\.000001 ceiling \(max_cost_usd\), so /)
 assert.equal((refused.estimate as { over_ceiling: boolean }).over_ceiling, true)
 assert.equal(count('SELECT COUNT(*) FROM setup_runs'), 0)
 assert.equal(count('SELECT COUNT(*) FROM ai_runs'), 0)
 assert.deepEqual(columns(), ['Name'])
-ok('an AI step over the ceiling: estimate_only says over_ceiling, a start is refused and creates nothing')
+ok('a ceiling under one row: estimate_only says over_ceiling, a start is refused and creates nothing')
 
 // One row's most for the AI step: its prompt's bytes and 8,000 output tokens at $30/M, about $0.24.
 const fit = est.ok.estimate
 const high = fit.high_usd, most = fit.row_most_usd
 assert.equal(fit.steps[0].row_most_usd, most)
 assert.ok(most > 0.24 && most < 0.25 && most > high, `row most ${most}, high ${high}`)
-const short = await apply(pricedId, { max_cost_usd: Math.round((high + most / 2) * 1e6) / 1e6 })
-assert.ok('fail' in short && short.fail === 'over_ceiling')
-assert.match(short.message, /needs room for one row at its most on top \(up to \$0\.24\): \$0\.\d+ in all, more than/)
+// Over one row, under the high end plus one row's most: it would start, and the estimate notes it may pause.
+const short = await apply(pricedId, { estimate_only: true, max_cost_usd: Math.ceil((high / 2 + most) * 1e6) / 1e6 })
+assert.ok('ok' in short && 'estimate' in short.ok)
+assert.equal(short.ok.estimate.over_ceiling, false)
+assert.match(short.ok.estimate.ceiling_note ?? '', /it starts, and pauses where the ceiling runs out/)
 assert.equal(count('SELECT COUNT(*) FROM setup_runs'), 0)
 const covers = await apply(pricedId, { estimate_only: true, max_cost_usd: Math.ceil((high + most) * 1e6) / 1e6 })
 assert.ok('ok' in covers && 'estimate' in covers.ok && covers.ok.estimate.over_ceiling === false)
+assert.equal(covers.ok.estimate.ceiling_note, null)
 const twoId = setupOf('Two', {
   v: 1, inputs: ['Name'], keys: [], steps: [ai('P', 'test/priced'), ai('Q', 'test/priced')],
 })
 const two = await apply(twoId, { estimate_only: true, max_cost_usd: Math.ceil((2 * high + most) * 1e6) / 1e6 })
 assert.ok('ok' in two && 'estimate' in two.ok)
 assert.equal(two.ok.estimate.row_most_usd, Math.round(2 * most * 1e6) / 1e6)
-assert.match(two.ok.estimate.ceiling_problem ?? '', /one row at its most for each of its 2 AI steps on top/)
-ok("the ceiling holds one row's most for each AI step: under it refused with both figures, covering it fine")
+// Side by side they share the ceiling by their estimates: half of it is under one row of each.
+assert.equal(two.ok.estimate.over_ceiling, true)
+assert.match(two.ok.estimate.ceiling_problem ?? '', new RegExp('^The 2 columns it runs first share the \\$[\\d.]+ '
+  + 'ceiling \\(max_cost_usd\\) by their estimates, and each share must hold one row of its column, so it needs at '
+  + `least \\$${(Math.ceil(2 * most * 100) / 100).toFixed(2)} to start\\.`))
+const both = await apply(twoId, { estimate_only: true, max_cost_usd: Math.ceil(2 * most * 1e6) / 1e6 })
+assert.ok('ok' in both && 'estimate' in both.ok)
+assert.equal(both.ok.estimate.ceiling_problem, null)
+assert.match(both.ok.estimate.ceiling_note ?? '', /could cost up to \$[\d.]+, more than the/)
+ok("the note counts one row's most for each AI step; two side by side need a share holding one row each")
 
 // A negative listed price (one that varies) is no known price; a routing variant is priced as its model.
 const unpricedId = setupOf('Unpriced', { v: 1, inputs: ['Name'], keys: [], steps: [ai('Guess', 'test/varies')] })
@@ -152,8 +165,8 @@ const chain: Spec = { v: 1, inputs: ['Name'], keys: [], steps: [ai('A', 'test/pr
 const ceiling = setupCeilingOf({ rows: 5, low_usd: 0, high_usd: 0.6, unpriced: [], steps: [
   { high_usd: 0.2 }, { high_usd: 0.3 }, { high_usd: 0.1 }, { high_usd: null, free: true },
 ] } as never, { maxCostUsd: 1, allowUnpriced: false })
-assert.deepEqual(ceiling,
-  { maxCostUsd: 1, allowUnpriced: false, highUsd: [0.2, 0.3, 0.1, 0], rowMostUsd: [0, 0, 0, 0] })
+assert.deepEqual(ceiling, { maxCostUsd: 1, allowUnpriced: false, highUsd: [0.2, 0.3, 0.1, 0], rowMostUsd: [0, 0, 0, 0],
+  rowStartUsd: [0.2, 0.3, 0.1, 0] })
 const rec = insertSetupRun({ userId: uid, sheetId: sid, setupId: pricedId, setupName: 'Chain',
   plan: { spec: chain, layers: [0, 0, 1, 0], ceiling }, targetRowIds: null, allowSecrets: true, autoRun: false })
 const r = () => loadSetupRun(rec)!
@@ -237,5 +250,34 @@ gate = stepGate(r(), 2, cut)
 // Past its own limit with them: it counts what it spent and they hold, not its limit.
 assert.ok('limitUsd' in gate && near(gate.limitUsd, 0.5), JSON.stringify(gate))
 ok("an earlier AI step's cut-off calls count as spent: $1 - $0.15 - ($0.25 + $0.10), also while it runs")
+
+// --- A ceiling below every step's high end ($0.30 for $0.60): it starts and pauses where it runs out -------------
+// Each step's one row is its high end over its 10 rows; A and B share the first layer, C waits for it.
+const under = setupCeilingOf({ rows: 10, low_usd: 0, high_usd: 0.6, unpriced: [], steps: [
+  { high_usd: 0.2, rows: 10, layer: 1 }, { high_usd: 0.3, rows: 10, layer: 1 }, { high_usd: 0.1, rows: 10, layer: 2 },
+  { high_usd: null, free: true, layer: 1 },
+] } as never, { maxCostUsd: 0.3, allowUnpriced: false })
+assert.deepEqual(under.rowStartUsd, [0.02, 0.03, 0.01, 0])
+const underRec = insertSetupRun({ userId: uid, sheetId: sid, setupId: pricedId, setupName: 'Chain',
+  plan: { spec: chain, layers: [0, 0, 1, 0], ceiling: under }, targetRowIds: null, allowSecrets: true, autoRun: false })
+const u = () => loadSetupRun(underRec)!
+gate = stepGate(u(), 0, waiting())
+assert.ok('limitUsd' in gate && near(gate.limitUsd, 0.12), JSON.stringify(gate))
+const side = waiting()
+side[0] = { state: 'running', kind: 'ai', runId: aiRun('running', 0.12, 0.01) }
+gate = stepGate(u(), 1, side)
+assert.ok('limitUsd' in gate && near(gate.limitUsd, 0.18), JSON.stringify(gate))
+ok('under the ceiling, steps side by side share it by their high ends ($0.12 and $0.18); none is held for later')
+
+side[0] = { state: 'done', kind: 'ai', runId: aiRun('completed', 0.12, 0.08) }
+side[1] = { state: 'done', kind: 'ai', runId: aiRun('completed', 0.18, 0.15) }
+gate = stepGate(u(), 2, side)
+assert.ok('limitUsd' in gate && near(gate.limitUsd, 0.07), JSON.stringify(gate))
+side[1] = { state: 'done', kind: 'ai', runId: aiRun('completed', 0.18, 0.215) }
+gate = stepGate(u(), 2, side)
+assert.ok('refused' in gate, JSON.stringify(gate))
+assert.match(gate.refused, /^the \$0\.30 ceiling \(max_cost_usd\) has \$0\.005 left, less than one row of it can cost /)
+assert.match(gate.refused, /Stop the setup, then use it again with a higher max_cost_usd: it carries on where/)
+ok('a later step gets what the ones before it left ($0.07); left less than one row of it, it is refused with words')
 
 server.close()
