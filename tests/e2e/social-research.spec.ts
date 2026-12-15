@@ -29,6 +29,8 @@ test('social_research: create, find posts, find again, run a step', async () => 
     .toMatch(/needs max_cost_usd/)
 
   const today = new Date().toISOString().slice(0, 10)
+  const day = (back: number) =>
+    new Date(Date.parse(`${today}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10)
   const found = await call(client, 'social_research', { action: 'find_posts', id: made.id, estimate_only: false,
     max_cost_usd: est.high_usd })
   expect(found.day).toBe(today)
@@ -42,15 +44,13 @@ test('social_research: create, find posts, find again, run a step', async () => 
     .toEqual(['sunny_side_studio', 'mila_mornings', 'calm_kettle'])
   expect(await column(api, tiktok, 'First seen')).toEqual([today, today, today])
   expect(await column(api, tiktok, 'Search')).toEqual(['morning routine', 'morning routine', 'morning routine'])
-  await expect.poll(() => column(api, tiktok, 'Posted'), { timeout: 15_000 })
-    .toEqual([1795000000, 1794740800, 1794481600].map(s => new Date(s * 1000).toISOString().slice(0, 10)))
+  // The stand-in serves TikTok's posts 3, 6 and 9 days back from today (tests/mock-treg/calls.mjs, recentPosts).
+  await expect.poll(() => column(api, tiktok, 'Posted'), { timeout: 15_000 }).toEqual([day(3), day(6), day(9)])
   // A list run's rows are added just after it ends (the drain), so they're waited for.
   await expect.poll(async () => (await column(api, youtube, 'Video id')).length, { timeout: 15_000 }).toBeGreaterThan(0)
   const ytPosts = await column(api, youtube, 'Video id')
   await expect.poll(async () => (await column(api, youtube, 'Post'))[0], { timeout: 15_000 })
     .toBe(`https://www.youtube.com/watch?v=${ytPosts[0]}`)
-  const day = (back: number) =>
-    new Date(Date.parse(`${today}T00:00:00Z`) - back * 86_400_000).toISOString().slice(0, 10)
   await expect.poll(async () => (await column(api, youtube, 'Posted'))[0], { timeout: 15_000 }).toBe(day(1))
 
   // Again: every post is there already, so none is added twice.
