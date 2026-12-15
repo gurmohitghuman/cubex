@@ -72,7 +72,7 @@ function singleTool(toolId, req, body) {
     : isJobSearch(toolId) ? jobSearchAnswer(body)
     : isEmployeeSearch(toolId) ? employeesAnswer(body)
     : isLocalTool(toolId) ? localAnswer(toolId, body, req.query)
-    : isMapsFree(toolId) ? mapsFreeAnswer(toolId, body, req.query) : d.example_response ?? { ok: true }
+    : isMapsFree(toolId) ? mapsFreeAnswer(toolId, body, req.query) : recentPosts(d.example_response ?? { ok: true })
   if (answered.refusal) return { status: 422, refusal: answered.refusal.detail }
   // The provider's own error, relayed as it answered (no X-Treg-Error): a lookup's 404 miss, free.
   if (answered.providerStatus) {
@@ -85,6 +85,19 @@ function singleTool(toolId, req, body) {
     status: 200, body: nobody && !isEmployeeSearch(toolId) ? {} : answered,
     costMicro: own ? null : Math.round((d.endpoint.cost?.usd ?? 0) * 1e6) * per, servedBy: toolId, single: true,
   }
+}
+
+// A social example's post times (createdUtc, Unix seconds) are fixed days. Served as they are, they age out of a
+// search's "posted within N days" (TikTok's oldest post left the 30-day window on 2026-12-12 and broke
+// social-research.spec). So they're moved by whole days, gaps and times of day kept, the newest 3 days back from
+// today (UTC).
+function recentPosts(answer) {
+  const times = []
+  JSON.stringify(answer, (k, v) => { if (k === 'createdUtc' && typeof v === 'number') times.push(v); return v })
+  if (!times.length) return answer
+  const day = 86_400
+  const shift = (Math.floor(Date.now() / 1000 / day) - 3 - Math.floor(Math.max(...times) / day)) * day
+  return JSON.parse(JSON.stringify(answer, (k, v) => (k === 'createdUtc' && typeof v === 'number' ? v + shift : v)))
 }
 
 function answer(toolId, req) {
