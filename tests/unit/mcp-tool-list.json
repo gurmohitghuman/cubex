@@ -1,17 +1,10 @@
 {
-  "release": "v0.8.56",
+  "release": "v0.8.57",
   "lines": [
     {
       "change": "changed",
       "tools": [
-        "run_http_enrichment",
-        "waterfall_column"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "run_ai_column"
+        "get_tool_guide"
       ]
     }
   ],
@@ -904,6 +897,10 @@
     },
     "get_tool_guide": {
       "properties": {
+        "skill": {
+          "maxLength": 200,
+          "type": "string"
+        },
         "tool": {
           "maxLength": 200,
           "type": "string"
