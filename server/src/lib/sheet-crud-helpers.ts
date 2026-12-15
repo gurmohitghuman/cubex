@@ -2,6 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from './db';
 import { seedEmptySheet } from './seed-sheet';
 import { createDefaultView } from '../services/view-store';
+import { TAB_ACTIVITY_COLUMNS } from './sheet-tab-activity';
 
 // Shared helpers for the sheet (tab) CRUD routes in routes/tables-sheets.ts.
 
@@ -74,17 +75,12 @@ export function verifySheetInTable(sheetId: string, tableId: string, userId: str
 // REST / MCP / structure-op responses (needless internal-schema exposure —
 // flagged in a security review). Keep these in sync with the client `Sheet` /
 // `Table` interfaces (utils/api/types.ts).
-// adding_rows: a list enrichment is adding rows to the sheet (its run into it
-// is going, or its results are being added): the tab shows a dot.
-export const ADDING_ROWS_SQL = `(EXISTS (SELECT 1 FROM http_runs r WHERE r.dest_sheet_id = sheets.id
-    AND r.status IN ('pending', 'running'))
-  OR EXISTS (SELECT 1 FROM enrichment_list_items li WHERE li.dest_sheet_id = sheets.id
-    AND li.status = 'pending' AND li.wait_reason IS NULL AND li.user_id = sheets.user_id))`;
+// adding_rows, runs_going, runs_paused: what the sheet's tab shows next to its name (lib/sheet-tab-activity.ts).
 const SHEET_CLIENT_COLUMNS =
   `id, table_id, name, description, position, created_at, updated_at,
    sort_state, empty_filter, column_filters, row_filter, active_view_id,
    default_ai_model, default_ai_concurrency, row_generation, data_version,
-   ${ADDING_ROWS_SQL} AS adding_rows`;
+   ${TAB_ACTIVITY_COLUMNS}`;
 const TABLE_CLIENT_COLUMNS = `id, name, created_at, updated_at, starred, last_opened_at`;
 
 // A table as the app and the API show it (no user_id). starred: stored 0 or 1 (migration 064), shown as true or

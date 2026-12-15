@@ -210,9 +210,17 @@ test('Runs: a run started, paused and stopped elsewhere shows as it goes, and li
     expect(start.status(), await start.text()).toBe(202)
     const runId = (await start.json()).run_id as string
     await expect(runs).toHaveText('1 running', { timeout: 10_000 })
+    // Its dot, as a sheet's tab shows it: green and blinking while a run goes, gray while paused.
+    const dot = runs.getByTestId('table-runs-dot')
+    await expect(dot).toHaveAttribute('data-state', 'going')
+    await expect(dot).toHaveClass(/bg-green-500/)
+    await expect(dot).toHaveClass(/animate-pulse/)
     await waitRunsSetUp(sheetId)
     expect((await v1.post(`/api/v1/http-runs/${runId}/pause`)).status()).toBe(200)
     await expect(runs).toHaveText('1 paused', { timeout: 10_000 })
+    await expect(dot).toHaveAttribute('data-state', 'paused')
+    await expect(dot).toHaveClass(/bg-gray-400/)
+    await expect(dot).not.toHaveClass(/animate-pulse/)
 
     await runs.click()
     await expect(page).toHaveURL(new RegExp(`/table/${tableId}/${sheetId}$`))

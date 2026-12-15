@@ -113,15 +113,19 @@ test('the destination waits while rows are added; its tab shows a dot', async ({
   expect(del.status()).toBe(409)
   const replace = await importCsv(api, destId, 'A\n1', { replaceData: true, filename: 'r.csv' })
   expect(replace.status()).toBe(409)
-  // The tab bar's dot.
+  // The tab bar's dots, green: on the sheet the run is on, and on the sheet its rows go to.
   await context.addCookies((await api.storageState()).cookies)
   await page.goto(`${BASE}/table/${tableId}`)
-  await expect(page.getByTestId('sheet-tab-adding')).toBeVisible({ timeout: 15_000 })
+  const dot = (name: string) =>
+    page.getByRole('button', { name: new RegExp(`^${name}\\b`) }).getByTestId('sheet-tab-activity')
+  await expect(dot('Prospects')).toHaveAttribute('title', 'Rows are being added', { timeout: 15_000 })
+  await expect(dot('Prospects')).toHaveAttribute('data-state', 'going')
+  await expect(dot('Sheet1')).toHaveAttribute('title', '1 run going')
 
   await waitRun(api, runId, ['completed'], 60_000)
   await mockTreg.set({ delayMs: 0 })
   await waitAdded(sheetId)
-  await expect(page.getByTestId('sheet-tab-adding')).toHaveCount(0, { timeout: 30_000 })
+  await expect(page.getByTestId('sheet-tab-activity')).toHaveCount(0, { timeout: 30_000 })
   expect(await destRows(api, destId)).toHaveLength(21)
   // Done: the sort goes through.
   const after = await api.post(`/api/sheets/${destId}/sort`, { data: { column: 'First name', direction: 'asc' } })
