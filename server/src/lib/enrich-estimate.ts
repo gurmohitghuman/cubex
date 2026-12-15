@@ -7,6 +7,7 @@
 import { ENRICH_MAX_DEFAULT_ROW_CAP_USD } from './constants';
 import { providerCanAnswer } from './enrich-accepts';
 import type { EnrichTool, ToolProvider } from './enrich-tool';
+import { providerListOf } from './enrich-provider-list';
 
 const EPS = 1e-9;
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
@@ -19,22 +20,24 @@ export function billsMisses(p: ToolProvider): boolean {
   return p.usdPerHit === null || p.usdPerHit > p.usd + EPS;
 }
 
-// What the user picked for a waterfall: providers switched off, the inputs
-// they mapped (null: don't filter by inputs), their order, and "stop after the
-// first provider" (X-Treg-Route-Waterfall: 0). limit is a page size.
+// What the user picked for a waterfall: its provider list (absent or null:
+// every provider, lib/enrich-provider-list.ts), providers switched off, the
+// inputs they mapped (null: don't filter by inputs), their order, and "stop
+// after the first provider" (X-Treg-Route-Waterfall: 0). limit is a page size.
 export interface ProviderPick {
+  providers?: string[] | null;
   skip?: string[]; given?: string[] | null; order?: string[]; stopAtFirst?: boolean; limit?: number | null;
 }
 
-// The providers a row can reach: switched on, usable in a sheet, with an
-// identity the mapped inputs cover. With stop-at-first, only the first of them
-// in the user's order (catalog order for the rest).
+// The providers a row can reach: in the list, switched on, usable in a sheet,
+// with an identity the mapped inputs cover. With stop-at-first, only the first
+// of them in the user's order (catalog order for the rest).
 export function enabledProviders(tool: EnrichTool, pick: ProviderPick = {}): ToolProvider[] {
-  const skipped = new Set((pick.skip ?? []).map(s => s.toLowerCase()));
+  const listed = new Set(providerListOf(tool, pick.providers, pick.skip) ?? []);
   const sent = pick.given ? new Set(pick.given) : null;
   const known = new Set((tool.inputs ?? []).map(i => i.name));
   const usable = (tool.providers ?? []).filter(p => !p.exhausted && !p.unavailable
-    && !skipped.has(p.provider.toLowerCase())
+    && listed.has(p.provider.toLowerCase())
     && (!sent || providerCanAnswer(p.accepts, sent, tool.derive, known)));
   if (!pick.stopAtFirst || usable.length === 0) return usable;
   const order = (pick.order ?? []).map(s => s.toLowerCase());
@@ -134,9 +137,11 @@ export function defaultMaxCostPerRow(tool: EnrichTool, opts: ProviderPick = {}):
   return round6(singleCallHold(tool, opts.limit ?? null));
 }
 
-// The verified work email loop's checks: an email to check, none of the run's
-// skipped providers (the run's provider order is for its finds).
-export const verifyPick = (skip: string[] = []): ProviderPick => ({ given: ['email'], skip });
+// The verified work email loop's checks: an email to check, the checkers in
+// its list (null: every one), none of the run's skipped providers (the run's
+// provider order is for its finds).
+export const verifyPick = (skip: string[] = [], providers: string[] | null = null): ProviderPick =>
+  ({ given: ['email'], skip, providers });
 
 // Verified work email: up to a few finds plus checks per row.
 export function defaultEmailLoopCap(findCap: number, verifyCap: number): number {

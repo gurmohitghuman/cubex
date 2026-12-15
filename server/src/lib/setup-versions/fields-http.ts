@@ -64,7 +64,9 @@ function enrichmentRows(f: HttpFill, ctx: HttpContext): Row[] {
   const names = (ids: unknown) => list(ids).map(id => e.providerNames?.[id] ?? id).join(', ') || null;
   return [
     ['Tool', text(e.toolName ?? e.toolId)], ['Inputs', inputWords(f.config.requestConfig?.body)],
-    ['Providers, in order', names(e.route?.prefer)], ['Skipped providers', names(e.route?.exclude)],
+    // A run with a provider list asks only those (Skipped would list every other provider in the catalog).
+    ['Providers, in order', names(e.route?.prefer)], ['Providers it asks', names(e.route?.only)],
+    ['Skipped providers', e.route?.only ? null : names(e.route?.exclude)],
     ['Stop at first match', e.route ? yesNo(e.route.stopAtFirst) : null],
     ['Max cost per row', usd(e.maxCostPerRowUsd)],
     ['Clean domains', yesNo(e.cleanDomains)], ['Always call again', yesNo(e.fresh)],

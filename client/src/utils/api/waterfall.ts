@@ -14,6 +14,8 @@ export interface EnrichmentChoices {
   kind: 'enrichment'; toolId: string; inputs: Record<string, string | { value: string }>;
   providerOrder: string[]; skipProviders: string[]; stopAtFirst: boolean; valuePath: string | null;
   maxCostUsd: number | null
+  // The only providers the step asks, saved by its runs (left out: every provider).
+  providers?: string[]
 }
 // webFetch: read pages on the sites in the step's inputs; absent on steps saved before it (off).
 export interface AiChoices { kind: 'ai'; prompt: string; model: string | null; webSearch: boolean; webFetch?: boolean }
@@ -32,7 +34,7 @@ export type EmailAccept = 'safest' | 'balanced' | 'wide'
 // A check on the value a step finds: treg's email verify (its providers picked as a find step's; a check saved
 // before it could pick them has neither list), or a formula over {{value}} (truthy passes).
 export type CheckChoices =
-  | { kind: 'verify'; accept: EmailAccept; providerOrder?: string[]; skipProviders?: string[] }
+  | { kind: 'verify'; accept: EmailAccept; providerOrder?: string[]; skipProviders?: string[]; providers?: string[] }
   | { kind: 'formula'; formula: string }
 
 export interface StepInput {

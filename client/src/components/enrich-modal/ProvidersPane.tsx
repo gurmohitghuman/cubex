@@ -13,19 +13,28 @@ interface Props {
   skip: string[]
   stopAtFirst?: boolean            // left out: no "Stop after the first provider" (a waterfall's email check)
   sent: Set<string>
-  update: (patch: { providerOrder?: string[]; skipProviders?: string[]; stopAtFirst?: boolean }) => void
+  // A waterfall step's provider list (left out: every provider): one not in it is switched off.
+  providers?: string[]
+  update: (patch: ProviderPatch) => void
+}
+
+export interface ProviderPatch {
+  providerOrder?: string[]; skipProviders?: string[]; providers?: string[]; stopAtFirst?: boolean
 }
 
 // The waterfall's providers, as rows the user can switch off and reorder.
 // treg always tries the team's own keys and free sources first, so those are
 // pinned on top; the rest run in the order shown, cheapest first by default.
-export function providerStates(p: Pick<Props, 'tool' | 'access' | 'order' | 'skip' | 'sent'>) {
+export function providerStates(p: Pick<Props, 'tool' | 'access' | 'order' | 'skip' | 'sent' | 'providers'>) {
   const rows = orderRows(providerRows(p.tool.providers ?? [], p.access), p.order)
   const known = new Set(p.tool.inputs.map(i => i.name))
   const skipped = new Set(p.skip.map(s => s.toLowerCase()))
+  const listed = p.providers ? new Set(p.providers.map(s => s.toLowerCase())) : null
+  const isOff = (r: ProviderRow) => skipped.has(r.provider.toLowerCase())
+    || (listed !== null && !listed.has(r.provider.toLowerCase()))
   const stateOf = (r: ProviderRow): ProviderState => r.unavailable ? 'locked' : r.exhausted ? 'out'
     : !providerCanAnswer(r.accepts, p.sent, p.tool.derive, known) ? 'inputs'
-      : skipped.has(r.provider.toLowerCase()) ? 'off' : 'on'
+      : isOff(r) ? 'off' : 'on'
   return { rows, stateOf }
 }
 
@@ -47,10 +56,16 @@ export const ProvidersPane: React.FC<Props> = (p) => {
   const visible = ordered.map(r => r.provider)
 
   const setOrder = (next: string[]) => p.update({ providerOrder: [...pinned.map(r => r.provider), ...next] })
+  // Switching on a provider the step's list leaves out adds it to the list.
   const toggle = (r: ProviderRow) => {
     const lower = r.provider.toLowerCase()
-    const off = p.skip.some(s => s.toLowerCase() === lower)
-    p.update({ skipProviders: off ? p.skip.filter(s => s.toLowerCase() !== lower) : [...p.skip, r.provider] })
+    const skipped = p.skip.some(s => s.toLowerCase() === lower)
+    const unlisted = !!p.providers && !p.providers.some(s => s.toLowerCase() === lower)
+    if (!skipped && !unlisted) return p.update({ skipProviders: [...p.skip, r.provider] })
+    p.update({
+      skipProviders: p.skip.filter(s => s.toLowerCase() !== lower),
+      ...(unlisted ? { providers: [...p.providers!, lower] } : {}),
+    })
   }
   // The shortest identity a provider accepts, to say what it needs.
   const needs = (r: ProviderRow) => {

@@ -10,7 +10,7 @@
 import { createHash } from 'node:crypto';
 import { extractColumnReferences, normalizeColumnName } from '../prompt';
 import { extractTemplateTokenNames } from '../template-tokens';
-import type { WaterfallBlock, WaterfallStep } from './config';
+import type { CheckChoices, WaterfallBlock, WaterfallStep } from './config';
 
 const sha = (v: unknown): string => createHash('sha256').update(JSON.stringify(v)).digest('hex').slice(0, 40);
 
@@ -42,8 +42,17 @@ export function settingsKey(w: Pick<WaterfallBlock, 'resultType' | 'phone'>, ste
   return sha(['wf1', w.resultType, w.phone ?? null, settingsOf(step)]);
 }
 
+// A check's choices as its keys read them: without its provider list, which each start saves with it (a check
+// from before lists gets one on its next start and keeps its keys; its order and skips are hashed).
+function keyedCheck(c: CheckChoices | undefined): CheckChoices | null {
+  if (!c) return null;
+  if (c.kind !== 'verify' || !c.providers) return c;
+  const { providers: _list, ...rest } = c;
+  return rest;
+}
+
 export function tallyKey(w: Pick<WaterfallBlock, 'resultType' | 'phone'>, step: WaterfallStep): string {
-  const check = step.check?.choices ?? null;
+  const check = keyedCheck(step.check?.choices);
   return check ? sha(['wft1', settingsKey(w, step), check]) : settingsKey(w, step);
 }
 
@@ -51,7 +60,7 @@ const formulaRefs = (formula: string): string[] => [...formula.matchAll(/\{\{([^
 
 // A check's result on a value: its setup, the value, and the inputs a formula check reads.
 export function checkKey(step: WaterfallStep, value: string, inputs: Record<string, string>): string | null {
-  const ch = step.check?.choices;
+  const ch = keyedCheck(step.check?.choices);
   if (!ch) return null;
   const reads = ch.kind === 'formula' ? [...new Set(formulaRefs(ch.formula))].filter(k => k !== 'value').sort() : [];
   const built = step.check?.built.kind === 'verify' ? step.check.built.tool.id : null;

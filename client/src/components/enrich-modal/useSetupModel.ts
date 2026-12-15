@@ -5,7 +5,7 @@ import { buildSetup } from './setup-defaults'
 import { applyRecall } from './recall'
 import { boundInputs, inputProblem } from './readiness'
 import { namesProblem } from './outputs'
-import { continuing, reusableNames, runRequest } from './run-request'
+import { continuing, listedProviders, reusableNames, runRequest } from './run-request'
 import { conditionsProblem } from './ConditionsField'
 import { providerStates } from './ProvidersPane'
 import { useSetupData } from './useSetupData'
@@ -87,7 +87,8 @@ export function useSetupModel(a: Args) {
   // A list job asks one provider (its own pick), so the waterfall's provider list isn't shown.
   const list = draft.list
   const providers = tool?.providers && !list
-    ? providerStates({ tool, access: data.access, order: draft.providerOrder, skip: draft.skipProviders, sent })
+    ? providerStates({ tool, access: data.access, order: draft.providerOrder, skip: draft.skipProviders, sent,
+      providers: draft.providers ?? undefined })
     : null
   const providersOn = providers ? providers.rows.filter(r => providers.stateOf(r) === 'on') : null
 
@@ -128,7 +129,9 @@ export function useSetupModel(a: Args) {
   const dial = dialName && sent.has(dialName) ? draft.bindings[dialName] : undefined
   const request: EnrichEstimateRequest | null = ready && priced !== null && tool && card ? {
     toolId: tool.id, rows: priced, preset: card.preset ?? null, given: [...sent].sort(), skip: draft.skipProviders,
-    order, stopAtFirst: draft.stopAtFirst, maxCostPerRowUsd: draft.maxCostPerRowUsd,
+    order, ...listedProviders(order, draft.skipProviders, draft.providers),
+    ...(draft.checkProviders ? { checkProviders: draft.checkProviders } : {}),
+    stopAtFirst: draft.stopAtFirst, maxCostPerRowUsd: draft.maxCostPerRowUsd,
     ...(list ? { list: estimateList(list) } : {}),
     ...(dialName && dial?.kind === 'fixed' ? { fixed: { [dialName]: dial.value } } : {}),
   } : null

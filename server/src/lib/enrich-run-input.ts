@@ -29,6 +29,11 @@ export interface EnrichRunInput {
   inputs: Record<string, InputBinding>;
   cleanDomains: boolean;
   providerOrder: string[]; skipProviders: string[]; stopAtFirst: boolean;
+  // The waterfall's provider list: the only providers it asks (lib/enrich-provider-list.ts). An agent's
+  // provider_order, the drawer's switched-on rows, or the list an earlier run froze (reruns, auto-run, setups).
+  // Absent or null: every provider the catalog lists now. checkProviders: the same for a verified email's checks.
+  providers?: string[] | null;
+  checkProviders?: string[] | null;
   email: { accept: EmailStrategy; guess: boolean; pattern: string } | null;
   outputs: OutputInput[];
   rows: { mode: EnrichRowsMode; status: EnrichRowsStatus; test: number | null; rowIndexes: number[] | null };
@@ -76,6 +81,9 @@ const str = (v: unknown, max = MAX_NAME): string | null => (typeof v === 'string
 const names = (v: unknown): string[] | null => (v === undefined ? []
   : Array.isArray(v) && v.length <= ENRICH_ESTIMATE_MAX_LIST && v.every(s => typeof s === 'string' && NAME_RE.test(s))
     ? v as string[] : null);
+// A provider list that may be left out: null when absent, undefined when it isn't a list of names.
+const listOrNull = (v: unknown): string[] | null | undefined =>
+  (v === undefined || v === null ? null : names(v) ?? undefined);
 const usd = (v: unknown, max: number): number | null | undefined => (v === undefined || v === null ? null
   : typeof v === 'number' && Number.isFinite(v) && v > 0 && v <= max ? v : undefined);
 export const CONCURRENCY_ERROR = `concurrency must be a whole number from 1 to ${HTTP_MAX_CONCURRENCY}.`;
@@ -193,6 +201,10 @@ export function parseEnrichRunInput(body: unknown, opts: { templates?: boolean }
   if (typeof inputs === 'string') return { error: inputs };
   const order = names(b.providerOrder), skip = names(b.skipProviders);
   if (!order || !skip) return { error: 'providerOrder and skipProviders must be lists of provider names.' };
+  const providers = listOrNull(b.providers), checkProviders = listOrNull(b.checkProviders);
+  if (providers === undefined || checkProviders === undefined) {
+    return { error: 'providers and checkProviders must be lists of provider names.' };
+  }
   const outputs = parseOutputs(b.outputs);
   if (typeof outputs === 'string') return { error: outputs };
   const conditions = parseConditions(b.conditions);
@@ -224,6 +236,7 @@ export function parseEnrichRunInput(body: unknown, opts: { templates?: boolean }
       toolId: b.toolId, preset: b.preset === 'verified_email' ? 'verified_email' : null,
       columnName: columnName.trim(), continueColumn, inputs,
       cleanDomains: b.cleanDomains !== false, providerOrder: order, skipProviders: skip,
+      ...(providers ? { providers } : {}), ...(checkProviders ? { checkProviders } : {}),
       stopAtFirst: b.stopAtFirst === true, email, outputs, rows, conditions, runIf: runIf.ok,
       maxCostPerRowUsd: cap, spendLimitUsd: limit, concurrency, rateLimitRetries, fresh: b.fresh === true,
       rowGeneration: generationOf(b), list, saveOnly: b.saveOnly === true,

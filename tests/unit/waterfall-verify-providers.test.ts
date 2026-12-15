@@ -88,8 +88,9 @@ await ok('MCP and /api/v1: provider_order and skip_providers on a verify check; 
   assert.ok('ok' in r, JSON.stringify(r))
   const parsed = parseWaterfallInput(JSON.parse(JSON.stringify(r.ok)))
   assert.ok('ok' in parsed, JSON.stringify(parsed))
+  // provider_order is the check's list too: the only checkers it asks.
   assert.deepEqual(parsed.ok.steps[0].check, { kind: 'verify', accept: 'wide', providerOrder: ['dropleads'],
-    skipProviders: ['trykitt'] })
+    providers: ['dropleads'], skipProviders: ['trykitt'] })
   const camel = agentWaterfallBody(args({ kind: 'verify', skipProviders: ['trykitt'] }), null, null, target)
   assert.ok('error' in camel && camel.error.includes('skipProviders'), JSON.stringify(camel))
   const formula = agentWaterfallBody(args({ kind: 'formula', formula: '{{value}}' }), null, null, target)
@@ -150,9 +151,12 @@ await ok('describe: the lists in waterfall_column\'s names, only when the check 
     columns: { answeredBy: null, steps: {} }, activeRunId: null, autoRun: false, toolNames: {}, sheetNames: {},
   }) as unknown as Setup
   const steps = (check: unknown) => (agentSetup(setup(check), { secrets: false }).steps as any[])[0].check
+  // providers: null (a check from before lists asks every provider), so the setup sent back asks the same ones.
   assert.deepEqual(steps({ kind: 'verify', accept: 'safest', providerOrder: ['dropleads'], skipProviders: ['hunter'] }),
-    { kind: 'verify', accept: 'safest', provider_order: ['dropleads'], skip_providers: ['hunter'] })
-  assert.deepEqual(steps({ kind: 'verify', accept: 'safest' }), { kind: 'verify', accept: 'safest' })
+    { kind: 'verify', accept: 'safest', provider_order: ['dropleads'], skip_providers: ['hunter'], providers: null })
+  assert.deepEqual(steps({ kind: 'verify', accept: 'safest' }), { kind: 'verify', accept: 'safest', providers: null })
+  assert.deepEqual(steps({ kind: 'verify', accept: 'safest', providers: ['trykitt'] }),
+    { kind: 'verify', accept: 'safest', providers: ['trykitt'] })
 })
 
 const presetBody = (over: Record<string, unknown> = {}) => ({
@@ -182,10 +186,14 @@ await ok("preset: the run's skips keep those providers out of its checks; its or
   assert.ok(e.route.exclude.includes('quickenrich') && e.route.exclude.includes('trykitt'), JSON.stringify(e.route))
   assert.ok(!e.route.exclude.includes('millionverifier'), 'a checker only is no finder to skip')
   assert.deepEqual(e.route.prefer, ['hunter'])
-  // A rerun from the column keeps the skip that only checks.
+  // A rerun from the column keeps both lists (a run with lists recalls no skips): the finds without the skipped
+  // finders, the checks without the skipped checkers, and a finder left out of the finds still checks.
   const recalled = recallChoices({ ...skipped.ok }, 'Work email')
-  assert.ok(recalled.skipProviders.includes('millionverifier') && recalled.skipProviders.includes('quickenrich'),
-    JSON.stringify(recalled.skipProviders))
+  assert.deepEqual(recalled.skipProviders, [])
+  assert.ok(!recalled.providers!.includes('quickenrich') && !recalled.providers!.includes('trykitt'),
+    JSON.stringify(recalled.providers))
+  assert.ok(!recalled.checkProviders!.includes('millionverifier') && !recalled.checkProviders!.includes('trykitt')
+    && recalled.checkProviders!.includes('hunter'), JSON.stringify(recalled.checkProviders))
 })
 
 await ok('preset: checks priced on the checkers left; skips that leave none are refused', async () => {

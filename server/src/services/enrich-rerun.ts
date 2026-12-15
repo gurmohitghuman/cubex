@@ -78,6 +78,7 @@ export async function rerunEnrichmentColumn(
   const est = await estimateEnrichment(userId, {
     toolId: choices.toolId, rows: paid, preset: choices.preset, given: Object.keys(choices.inputs).sort(),
     skip: choices.skipProviders, order: choices.providerOrder, stopAtFirst: choices.stopAtFirst,
+    providers: choices.providers, checkProviders: choices.checkProviders,
     maxCostPerRowUsd: choices.maxCostPerRowUsd, limit: null, list: estimateListOf(choices),
     fixed: fixedInputs(choices.inputs),
   });

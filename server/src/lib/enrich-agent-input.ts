@@ -184,6 +184,8 @@ export function agentRunBody(
   return {
     toolId: tool.id, preset, columnName: a.column_name, continueColumn: f.add_to_column === true, inputs,
     cleanDomains: f.clean_domains !== false, providerOrder: a.provider_order, skipProviders: a.skip_providers,
+    // provider_order is the list: only those providers, in that order (none given: every provider).
+    ...(Array.isArray(a.provider_order) && a.provider_order.length ? { providers: a.provider_order } : {}),
     stopAtFirst: f.stop_at_first === true, outputs, rows, conditions, runIf: a.run_if,
     maxCostPerRowUsd: a.max_cost_per_row_usd, spendLimitUsd: a.spend_limit_usd, concurrency: a.concurrency,
     rateLimitRetries: a.rate_limit_retries, fresh: f.fresh === true,

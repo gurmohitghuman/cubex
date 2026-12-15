@@ -39,6 +39,27 @@ export const CHANGES_RECORDED_AFTER = 'v0.8.12';
 // Newest first.
 export const AGENT_CHANGES: ReleaseChanges[] = [
   {
+    version: 'v0.8.58',
+    changes: [
+      {
+        change: 'changed',
+        tools: ['run_enrichment', 'waterfall_column'],
+        summary: 'provider_order is now the list of the only providers a waterfall asks, in that order: a provider '
+          + 'not in it is never asked. Without it, every provider the tool lists when the column first runs.',
+        details: 'The column keeps its list for reruns, auto-run, run_columns and setups, so a provider treg adds '
+          + 'later is asked only once you add it. To put some first and still ask the rest, list them all.',
+      },
+      {
+        change: 'changed',
+        tools: ['waterfall_column'],
+        summary: 'Steps and email checks also take providers, their provider list (null: every provider), and '
+          + 'describe gives back provider_order and providers as the step holds them.',
+        details: 'Send a described setup back as it is and it asks the same providers. To change the list, change '
+          + 'provider_order and leave providers out.',
+      },
+    ],
+  },
+  {
     version: 'v0.8.57',
     changes: [
       {

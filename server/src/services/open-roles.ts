@@ -137,6 +137,7 @@ async function estimateOf(userId: string, sheetId: string, o: OpenRolesOptions, 
       toolId: HIRING_DIRECT_TOOL_ID, rows: companies, preset: null, maxCostPerRowUsd: null, limit: null,
       list: { provider: null, maxItems: o.perCompany, destSheetId: setup?.rolesSheetId ?? null },
       skip: [], given: Object.keys(input.inputs), order: [], stopAtFirst: false, fixed: fixedInputs(input.inputs),
+      providers: null, checkProviders: null,
     }),
     buildEnrichmentConfig(input, columns, companies),
   ]);

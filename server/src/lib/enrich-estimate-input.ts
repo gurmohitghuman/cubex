@@ -12,10 +12,11 @@ import type { ProviderPick } from './enrich-estimate';
 export interface EstimateList { provider: string | null; maxItems: number; destSheetId: string | null }
 
 // fixed: the inputs sent as a value, by name (the rest of given are columns), so a per-result tool's dial is priced
-// at the results it asks for, as a run prices it (lib/enrich-estimate.ts reservedRows).
+// at the results it asks for, as a run prices it (lib/enrich-estimate.ts reservedRows). providers and
+// checkProviders: the finds' and a verified email's checks' provider lists (null: every provider).
 export interface EstimateInput extends Required<Omit<ProviderPick, 'limit'>> {
   toolId: string; rows: number; preset: 'verified_email' | null; maxCostPerRowUsd: number | null; limit: number | null;
-  list: EstimateList | null; fixed: Record<string, string>;
+  list: EstimateList | null; fixed: Record<string, string>; checkProviders: string[] | null;
 }
 
 function parseList(v: unknown): EstimateList | null | undefined {
@@ -67,6 +68,11 @@ export function parseEstimateInput(body: unknown): { ok: EstimateInput } | { err
   const given = b.given === undefined || b.given === null ? null : names(b.given);
   const skip = names(b.skip), order = names(b.order);
   if ((b.given != null && !given) || !skip || !order) return { error: 'given, skip and order must be lists of names.' };
+  const providers = b.providers === undefined || b.providers === null ? null : names(b.providers);
+  const checkProviders = b.checkProviders === undefined || b.checkProviders === null ? null : names(b.checkProviders);
+  if ((b.providers != null && !providers) || (b.checkProviders != null && !checkProviders)) {
+    return { error: 'providers and checkProviders must be lists of names.' };
+  }
   const cap = b.maxCostPerRowUsd ?? null;
   if (cap !== null && (typeof cap !== 'number' || !Number.isFinite(cap) || cap <= 0 || cap > ENRICH_MAX_ROW_CAP_USD)) {
     const max = ENRICH_MAX_ROW_CAP_USD.toLocaleString('en-US');
@@ -85,7 +91,8 @@ export function parseEstimateInput(body: unknown): { ok: EstimateInput } | { err
   if (!fixed) return { error: `fixed must map input names to text of at most ${FIXED_MAX_CHARS} characters.` };
   return {
     ok: {
-      toolId: b.toolId, rows, given, skip, order, stopAtFirst: b.stopAtFirst === true, maxCostPerRowUsd: cap, limit,
+      toolId: b.toolId, rows, given, skip, order, providers, checkProviders,
+      stopAtFirst: b.stopAtFirst === true, maxCostPerRowUsd: cap, limit,
       preset: b.preset === 'verified_email' ? 'verified_email' : null, list, fixed,
     },
   };

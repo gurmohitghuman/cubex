@@ -111,7 +111,7 @@ export async function estimateAutorunRows(
     const est = await within(estimateEnrichment(userId, {
       toolId: c.toolId, rows, preset: c.preset, given: Object.keys(c.inputs).sort(), skip: c.skipProviders,
       order: c.providerOrder, stopAtFirst: c.stopAtFirst, maxCostPerRowUsd: c.maxCostPerRowUsd, limit: null,
-      list: estimateListOf(c), fixed: fixedInputs(c.inputs),
+      providers: c.providers, checkProviders: c.checkProviders, list: estimateListOf(c), fixed: fixedInputs(c.inputs),
     }), opts.priceWithinMs);
     if (est === TIMED_OUT) {
       return { ...base, kind: 'enrichment', rows, lowUsd: null, highUsd: null, priceTimedOut: true };

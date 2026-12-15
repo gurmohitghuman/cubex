@@ -54,7 +54,7 @@ export function buildSetup(
     columnName,
     bindings,
     providerOrder: tool.providers ? providerRows(tool.providers, null).map(r => r.provider) : [],
-    skipProviders: [],
+    skipProviders: [], providers: null, checkProviders: null,
     outputs: defaultOutputs(tool, card.preset, inputNames, columns, columnName, addsRows),
     list: addsRows ? buildListDraft(tool, bindings, columns, sheets) : null,
   }

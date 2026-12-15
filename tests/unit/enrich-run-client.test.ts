@@ -11,7 +11,9 @@ import toolMod from '../../server/src/lib/enrich-tool'
 import { emptyDraft } from '../../client/src/components/enrich-modal/draft'
 import { buildSetup } from '../../client/src/components/enrich-modal/setup-defaults'
 import { applyRecall } from '../../client/src/components/enrich-modal/recall'
-import { canTest, quotedLimit, rowsPhrase, runRequest } from '../../client/src/components/enrich-modal/run-request'
+import {
+  canTest, listedProviders, providersPatch, quotedLimit, rowsPhrase, runRequest,
+} from '../../client/src/components/enrich-modal/run-request'
 import { RERUN_STATUS, rerunMessage } from '../../client/src/components/enrich-modal/rerun-copy'
 import {
   callAgainNote, reuseConfirmLine, reuseEstimateLine, reusedRunLine,
@@ -50,7 +52,7 @@ check('rows phrases', rowsPhrase(1199, 'not_enriched', true) === '1,199 rows not
 
 // --- Edit enrichment ----------------------------------------------------------
 const built = buildSetup(card, find, ['Name', 'Website', 'Work email', 'Email', 'Found by'], null)
-const recalled = applyRecall(built, {
+const back: any = {
   toolId: find.id, toolName: 'Verified work email', preset: 'verified_email', columnName: 'Work email',
   inputs: { full_name: { column: 'Name' }, domain: { value: 'acme.example' } }, cleanDomains: false,
   providerOrder: ['tomba', 'nope'], skipProviders: ['wiza'], stopAtFirst: true,
@@ -60,7 +62,8 @@ const recalled = applyRecall(built, {
     { key: 'found_by', path: null, columnName: 'Found by' },
   ],
   conditions: [{ column: 'Website', op: 'not_empty', value: '' }], maxCostPerRowUsd: 0.04, fresh: true,
-}, 'Work email')
+}
+const recalled = applyRecall(built, back, 'Work email')
 check('it adds to the column, rows not enriched yet', recalled.continueColumn === 'Work email'
   && recalled.columnName === 'Work email' && recalled.rowsStatus === 'not_enriched')
 check('inputs: a column and a fixed value', recalled.bindings?.full_name?.kind === 'column'
@@ -73,6 +76,31 @@ check('email checks and switches come back', recalled.emailChecks?.accept === 'w
 const on = (recalled.outputs ?? []).filter(o => o.enabled).map(o => `${o.key}=${o.columnName}`)
 check('its outputs on with their names, the rest off', on.join() === 'email=Email,found_by=Found by')
 check('a new run limit (sized to the rows it takes)', recalled.spendLimitUsd === null && recalled.recall === null)
+check('a column from before lists: its skips as they were, every checker', recalled.skipProviders?.join() === 'wiza'
+  && recalled.checkProviders === null)
+
+// --- Provider lists -----------------------------------------------------------
+const order3 = { ...choice, order: ['quickenrich', 'hunter', 'tomba'] }
+const listed = runRequest({ ...fresh, skipProviders: ['Hunter'], checkProviders: ['trykitt'] }, order3)
+check('a run asks only the rows switched on, and keeps the checks\' list',
+  listed?.providers?.join() === 'quickenrich,tomba' && listed?.checkProviders?.join() === 'trykitt')
+check('no order known yet: no list (every provider)', runRequest(fresh, choice)?.providers === undefined)
+const inList = runRequest({ ...fresh, providers: ['tomba', 'hunter'], skipProviders: ['hunter'] }, order3)
+check('a column\'s list: only its providers that are switched on, in the drawer\'s order',
+  inList?.providers?.join() === 'tomba' && inList?.skipProviders.join() === 'hunter')
+const kept = applyRecall(built, { ...back, providers: ['tomba'], skipProviders: [], checkProviders: ['trykitt'] },
+  'Work email')
+check('the column\'s list comes back beside its switches (a provider outside it shows off)',
+  kept.providers?.join() === 'tomba' && kept.skipProviders?.length === 0)
+check('the checks\' list comes back as it was', kept.checkProviders?.join() === 'trykitt')
+check('a name of the list no row shows (treg dropped it) stays in it',
+  listedProviders(['tomba', 'hunter'], [], ['tomba', 'gone']).providers?.join() === 'tomba,gone')
+check('a list goes out before the rows are known', listedProviders([], ['b'], ['a', 'b']).providers?.join() === 'a')
+const back2 = providersPatch({ providers: ['tomba'], checkProviders: ['trykitt'] }, { providers: ['tomba', 'Hunter'] })
+check('switched back on, a provider checks again too', back2.checkProviders?.join() === 'trykitt,hunter'
+  && back2.providers?.join() === 'tomba,Hunter')
+check('no checks\' list: the switches go as they are',
+  providersPatch({ providers: null, checkProviders: null }, { skipProviders: ['x'] }).checkProviders === undefined)
 
 // --- Column menu confirm ------------------------------------------------------
 const est = {

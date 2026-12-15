@@ -44,6 +44,10 @@ const list = <T>(v: unknown, what: string, item: (x: unknown) => T): T[] => {
 };
 const obj = (v: unknown, what: string): Obj => { need(isObj(v), `${what} must be an object.`); return v as Obj; };
 
+// A provider list that may be absent (null: every provider; lib/enrich-provider-list.ts).
+const providerList = (v: unknown, what: string): string[] | null =>
+  (v === undefined || v === null ? null : list(v, what, p => str(p, 'A provider', 100)));
+
 function autoRun(v: unknown): AutoRunSpec | null {
   if (v === null || v === undefined) return null;
   const a = obj(v, 'autoRun');
@@ -128,6 +132,9 @@ function build(s: Obj): SetupStep {
         cleanDomains: bool(s.cleanDomains, 'cleanDomains'),
         providerOrder: list(s.providerOrder, 'providerOrder', p => str(p, 'A provider', 100)),
         skipProviders: list(s.skipProviders, 'skipProviders', p => str(p, 'A provider', 100)),
+        // A setup saved before provider lists has none: it asks every provider, as it did then.
+        providers: providerList(s.providers, 'providers'),
+        checkProviders: providerList(s.checkProviders, 'checkProviders'),
         stopAtFirst: bool(s.stopAtFirst, 'stopAtFirst'),
         email: email && {
           accept: str(email.accept, 'email.accept', 50) as never, guess: bool(email.guess, 'email.guess'),

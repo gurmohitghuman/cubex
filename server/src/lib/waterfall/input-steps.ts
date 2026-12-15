@@ -11,7 +11,7 @@ import {
 } from '../constants';
 import { strayKey } from '../enrich-agent-args';
 import { STEP_ID_PATTERN, type CheckChoices, type StepChoices } from './config';
-import { formulaText, parseCheck, PROVIDER_RE, providerList } from './input-check';
+import { formulaText, optionalProviderList, parseCheck, PROVIDER_RE, providerList } from './input-check';
 import { INPUT_KEY_PATTERN } from './inputs';
 
 type Json = Record<string, unknown>;
@@ -45,8 +45,8 @@ export function parseRequires(v: unknown, where: string): Parsed<string[][] | nu
 }
 
 function enrichment(c: Json, where: string): Parsed<StepChoices> {
-  const stray = strayKey(c, ['kind', 'toolId', 'inputs', 'providerOrder', 'skipProviders', 'stopAtFirst',
-    'valuePath', 'maxCostUsd'], where);
+  const stray = strayKey(c, ['kind', 'toolId', 'inputs', 'providerOrder', 'skipProviders', 'providers',
+    'stopAtFirst', 'valuePath', 'maxCostUsd'], where);
   if (stray) return bad(stray);
   if (typeof c.toolId !== 'string' || !TREG_TOOL_ID_PATTERN.test(c.toolId)) {
     return bad(`${where}: toolId isn't a treg tool id.`);
@@ -67,6 +67,8 @@ function enrichment(c: Json, where: string): Parsed<StepChoices> {
   if ('error' in order) return order;
   const skip = providerList(c.skipProviders, `${where}: skipProviders`);
   if ('error' in skip) return skip;
+  const listed = optionalProviderList(c.providers, `${where}: providers`);
+  if ('error' in listed) return listed;
   const cap = c.maxCostUsd;
   if (cap !== undefined && cap !== null
     && !(typeof cap === 'number' && Number.isFinite(cap) && cap > 0 && cap <= ENRICH_MAX_ROW_CAP_USD)) {
@@ -82,7 +84,8 @@ function enrichment(c: Json, where: string): Parsed<StepChoices> {
   return {
     ok: {
       kind: 'enrichment', toolId: c.toolId, inputs, providerOrder: order.ok, skipProviders: skip.ok,
-      stopAtFirst: c.stopAtFirst === true, valuePath: (c.valuePath as string | null | undefined) ?? null,
+      ...(listed.ok ? { providers: listed.ok } : {}), stopAtFirst: c.stopAtFirst === true,
+      valuePath: (c.valuePath as string | null | undefined) ?? null,
       maxCostUsd: (cap as number | null | undefined) ?? null,
     },
   };

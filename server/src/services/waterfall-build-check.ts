@@ -7,6 +7,7 @@
 import { ENRICH_VERIFY_TOOL_ID } from '../lib/constants';
 import { defaultMaxCostPerRow, noProviderCanRun, type ProviderPick } from '../lib/enrich-estimate';
 import { checkStepProviders, type SavedProviderNames } from '../lib/enrich-provider-names';
+import { listWithoutPlan, NO_PLAN_FOR_LIST } from '../lib/enrich-provider-list';
 import { providerNamesOf, requestToolOf, routeFor } from '../lib/enrich-run-config';
 import { compileFormula, FormulaError, type CompiledFormula } from '../lib/formula/refs';
 import type { CheckChoices, StepCheck } from '../lib/waterfall/config';
@@ -49,18 +50,20 @@ export async function buildCheck(
   // Its providers as a find step's: unknown names are refused unless already saved on this check.
   const order = check.providerOrder ?? [], skip = check.skipProviders ?? [];
   const providers = checkStepProviders({
-    where, order, skip, orderTools: [tool], saved,
-    orderField: 'check.providerOrder', skipField: 'check.skipProviders',
+    where, order, skip, orderTools: [tool], saved, list: check.providers,
+    orderField: 'check.providerOrder', skipField: 'check.skipProviders', listField: 'check.providers',
   });
   if (providers.error) return bad(providers.error);
-  const pick: ProviderPick = { skip, order, given: ['email'] };
+  if (listWithoutPlan(tool, check.providers)) return { fail: 'upstream', message: `${where}: ${NO_PLAN_FOR_LIST}` };
+  const pick: ProviderPick = { providers: check.providers ?? null, skip, order, given: ['email'] };
   if (noProviderCanRun(tool, pick)) return bad(`${where}: no provider can verify the email with these switches. `
     + 'Switch providers on.');
-  const route = routeFor(tool, order, skip, false);
+  const route = routeFor(tool, order, skip, false, check.providers);
   const priceKnown = tool.kind === 'waterfall' || tool.price.usd !== null || tool.price.type === 'free';
   return {
     ok: {
-      choices: check,
+      // The list this start read is saved with the check, as a find step's.
+      choices: { ...check, ...(route.only ? { providers: route.only } : {}) },
       built: {
         kind: 'verify', tool: requestToolOf(tool), toolKind: tool.kind, prefer: route.prefer, exclude: route.exclude,
         providerNames: providerNamesOf(tool), capUsd: priceKnown ? defaultMaxCostPerRow(tool, pick) : null,

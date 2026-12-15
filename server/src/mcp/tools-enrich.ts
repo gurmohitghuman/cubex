@@ -106,7 +106,8 @@ export function registerEnrichTools(server: McpServer, ctx: McpAuthCtx) {
         pattern: z.enum(GUESS_PATTERNS).optional().describe('The guess\'s pattern'),
       }).strict().optional().describe('preset verified_email only'),
       provider_order: z.array(z.string()).max(100).optional()
-        .describe('Waterfall tools: providers to ask first, in this order (the finds, not the checks)'),
+        .describe('Waterfall tools: the only providers to ask, in this order (the finds, not the checks). Default: '
+          + 'every one the tool lists. The column keeps the list'),
       skip_providers: z.array(z.string()).max(100).optional()
         .describe('Waterfall tools: providers left out (of the checks too)'),
       stop_at_first: lenientBoolean().optional().describe('Waterfall tools: stop after the first answer, even empty'),

@@ -31,6 +31,7 @@ export async function agentEnrichEstimate(userId: string, from: EstimateRowsFrom
     toolId: input.toolId, rows: Math.max(0, upperBound - reuse.rows), preset: input.preset,
     given: Object.keys(input.inputs).sort(),
     skip: input.skipProviders, order: input.providerOrder, stopAtFirst: input.stopAtFirst,
+    providers: input.providers ?? null, checkProviders: input.checkProviders ?? null,
     maxCostPerRowUsd: e.maxCostPerRowUsd, limit: null, fixed: fixedInputs(input.inputs),
     list: list ? { provider: list.provider, maxItems: list.maxItems, destSheetId: listPlan?.sheetId ?? null } : null,
   });

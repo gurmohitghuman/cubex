@@ -11,6 +11,7 @@ import {
   type ProviderPick,
 } from '../lib/enrich-estimate';
 import { checkStepProviders, type SavedProviderNames } from '../lib/enrich-provider-names';
+import { listWithoutPlan, NO_PLAN_FOR_LIST } from '../lib/enrich-provider-list';
 import { missingInputs } from '../lib/enrich-request';
 import { validateHttpJsonPath } from '../lib/jsonpath-extract';
 import {
@@ -56,6 +57,13 @@ function outputMapping(input: EnrichRunInput, tool: EnrichTool): ResponseMapping
     mapping.push({ columnName: o.columnName, jsonPath });
   }
   return mapping;
+}
+
+// A verified email's checks: excluded as the run's skips and the checks' list say, and that list kept so reruns
+// check with the same providers (none of the run's provider order: that is for its finds).
+function verifyRouteOf(verify: EnrichTool, input: EnrichRunInput): { verifyExclude: string[]; verifyOnly?: string[] } {
+  const route = routeFor(verify, [], input.skipProviders, false, input.checkProviders);
+  return { verifyExclude: route.exclude, ...(route.only ? { verifyOnly: route.only } : {}) };
 }
 
 function answerFieldsOf(input: EnrichRunInput): { answerFields?: string[] } {
@@ -115,10 +123,14 @@ export async function buildEnrichmentConfig(
   }
   const providers = checkStepProviders({
     order: input.providerOrder, skip: input.skipProviders,
-    orderTools: [tool], skipTools: verify ? [tool, verify] : [tool], saved,
+    orderTools: [tool], skipTools: verify ? [tool, verify] : [tool], saved, list: input.providers,
   });
   if (providers.error) return bad(providers.error);
-  if (verify && noProviderCanRun(verify, verifyPick(input.skipProviders))) {
+  if (listWithoutPlan(tool, input.providers) || (verify && listWithoutPlan(verify, input.checkProviders))) {
+    return { fail: 'upstream', message: NO_PLAN_FOR_LIST };
+  }
+  const checks = verifyPick(input.skipProviders, input.checkProviders ?? null);
+  if (verify && noProviderCanRun(verify, checks)) {
     // The run's skips keep those providers out of its checks too; its order is for the finds.
     return bad('No provider can verify the email with these switches. Switch providers on.');
   }
@@ -147,8 +159,8 @@ export async function buildEnrichmentConfig(
       skip: list.route.exclude, given, order: list.route.prefer, stopAtFirst: true,
       limit: listLimit ?? reservedRows(tool, dial),
     }
-    : { skip: input.skipProviders, given, order: input.providerOrder, stopAtFirst: input.stopAtFirst,
-      limit: reservedRows(tool, dial) };
+    : { providers: input.providers ?? null, skip: input.skipProviders, given, order: input.providerOrder,
+      stopAtFirst: input.stopAtFirst, limit: reservedRows(tool, dial) };
   if (noProviderCanRun(tool, pick)) {
     return bad('No provider can run with these inputs and switches. Map more inputs or switch providers on.');
   }
@@ -170,8 +182,7 @@ export async function buildEnrichmentConfig(
     cap = input.maxCostPerRowUsd ?? (list?.provider
       ? (await listRowPrices(tool, list.provider, given, input.list!.maxItems)).highUsd
       : verify
-        ? defaultEmailLoopCap(defaultMaxCostPerRow(tool, pick),
-          defaultMaxCostPerRow(verify, verifyPick(input.skipProviders)))
+        ? defaultEmailLoopCap(defaultMaxCostPerRow(tool, pick), defaultMaxCostPerRow(verify, checks))
         : defaultMaxCostPerRow(tool, pick));
   }
   // A max per row under what one call holds is turned down at treg on every row: refused here, in plain words.
@@ -196,7 +207,8 @@ export async function buildEnrichmentConfig(
     toolName: toolTitle(tool,
       ENRICH_FEATURED.find(j => j.id === tool.id && (j.preset ?? null) === input.preset)?.title),
     toolSnapshot: requestToolOf(tool), providerNames: providerNamesOf(tool, ...(verify ? [verify] : [])),
-    route: list ? list.route : routeFor(tool, input.providerOrder, input.skipProviders, input.stopAtFirst),
+    route: list ? list.route
+      : routeFor(tool, input.providerOrder, input.skipProviders, input.stopAtFirst, input.providers),
     ...answerFieldsOf(input),
     // The destination and its column names are settled at start (services/enrich-list-dest.ts).
     ...(list && input.list ? {
@@ -217,8 +229,7 @@ export async function buildEnrichmentConfig(
     rows: { mode: input.rows.mode, status: input.rows.status, test: input.rows.test, where: input.conditions },
     email: verify && input.email ? {
       strategy: input.email.accept, guess: input.email.guess, pattern: input.email.pattern,
-      verifyTool: requestToolOf(verify), verifyExclude: routeFor(verify, [], input.skipProviders, false).exclude,
-      verifyKind: verify.kind,
+      verifyTool: requestToolOf(verify), ...verifyRouteOf(verify, input), verifyKind: verify.kind,
     } : null,
   };
   // Shown in run details only; calls are always built from the tool id and

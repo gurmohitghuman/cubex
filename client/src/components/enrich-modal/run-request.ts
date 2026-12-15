@@ -18,6 +18,34 @@ export interface RunChoice {
   spendLimitUsd?: number | null
 }
 
+const lower = (s: string) => s.toLowerCase()
+
+// The only providers a run asks: the rows in order that are switched on (in the column's list, when it has one,
+// and not switched off). A name of the list no row shows (treg's catalog dropped it) stays in it. Without a list
+// and before the rows are known, none is sent (the server then reads every provider).
+export function listedProviders(
+  order: string[], skip: string[], list: string[] | null = null,
+): { providers?: string[] } {
+  const off = new Set(skip.map(lower))
+  if (!list) return order.length ? { providers: order.filter(p => !off.has(lower(p))) } : {}
+  const listed = new Set(list.map(lower))
+  const shown = order.filter(p => listed.has(lower(p)) && !off.has(lower(p)))
+  const seen = new Set(shown.map(lower))
+  return { providers: [...shown, ...list.filter(p => !seen.has(lower(p)) && !off.has(lower(p)))] }
+}
+
+// The drawer's provider switches as a change to the draft. Switching on a provider the column's list left out
+// brings it back to a verified email's checks too, as switching it off kept it out of them.
+export function providersPatch(
+  d: Pick<EnrichDraft, 'providers' | 'checkProviders'>, patch: Partial<EnrichDraft>,
+): Partial<EnrichDraft> {
+  if (!patch.providers || !d.checkProviders) return patch
+  const before = new Set((d.providers ?? []).map(lower))
+  const checks = new Set(d.checkProviders.map(lower))
+  const added = patch.providers.filter(p => !before.has(lower(p)) && !checks.has(lower(p)))
+  return added.length ? { ...patch, checkProviders: [...d.checkProviders, ...added.map(lower)] } : patch
+}
+
 // True when the next run adds to the column a run of this draft made.
 export const continuing = (d: EnrichDraft) => !!d.continueColumn && d.continueColumn === d.columnName.trim()
 
@@ -50,6 +78,8 @@ export function runRequest(d: EnrichDraft, c: RunChoice): EnrichRunRequest | nul
     cleanDomains: d.cleanDomains,
     providerOrder: c.order,
     skipProviders: d.skipProviders,
+    ...listedProviders(c.order, d.skipProviders, d.providers),
+    ...(d.checkProviders ? { checkProviders: d.checkProviders } : {}),
     stopAtFirst: d.stopAtFirst,
     email: d.card.preset === 'verified_email'
       ? { accept: d.emailChecks.accept, guess: d.emailChecks.guess, pattern: d.emailChecks.pattern } : null,

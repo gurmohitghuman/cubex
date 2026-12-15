@@ -10,6 +10,7 @@ import {
   defaultMaxCostPerRow, dialOf, noProviderCanRun, reservedRows, type ProviderPick,
 } from '../lib/enrich-estimate';
 import { checkStepProviders, type SavedProviderNames } from '../lib/enrich-provider-names';
+import { listWithoutPlan, NO_PLAN_FOR_LIST } from '../lib/enrich-provider-list';
 import { missingInputs } from '../lib/enrich-request';
 import { validateHttpJsonPath } from '../lib/jsonpath-extract';
 import { providerNamesOf, requestToolOf, routeFor } from '../lib/enrich-run-config';
@@ -82,11 +83,13 @@ export async function buildEnrichmentStep(
   if (missing) return bad(`${where}: map a column to an input the tool needs (${missing}).`);
   const providers = checkStepProviders({
     where, order: choices.providerOrder, skip: choices.skipProviders, orderTools: [tool], saved,
+    list: choices.providers,
   });
   if (providers.error) return bad(providers.error);
+  if (listWithoutPlan(tool, choices.providers)) return { fail: 'upstream', message: `${where}: ${NO_PLAN_FOR_LIST}` };
   const pick: ProviderPick = {
-    skip: choices.skipProviders, given, order: choices.providerOrder, stopAtFirst: choices.stopAtFirst,
-    limit: stepDialRows(tool, inputs, given),
+    providers: choices.providers ?? null, skip: choices.skipProviders, given, order: choices.providerOrder,
+    stopAtFirst: choices.stopAtFirst, limit: stepDialRows(tool, inputs, given),
   };
   if (noProviderCanRun(tool, pick)) {
     return bad(`${where}: no provider can run with these inputs and switches. Map more inputs or switch providers on.`);
@@ -102,13 +105,15 @@ export async function buildEnrichmentStep(
   const priceKnown = tool.kind === 'waterfall' || tool.price.usd !== null || tool.price.type === 'free'
     || tool.price.overflowUsd !== null;
   const capUsd = priceKnown ? choices.maxCostUsd ?? defaultMaxCostPerRow(tool, pick) : null;
+  const route = routeFor(tool, choices.providerOrder, choices.skipProviders, choices.stopAtFirst, choices.providers);
   return {
     ok: {
       tool, pick, ignored: providers.ignored,
-      choices: { ...choices, inputs },
+      // The list this start read is saved with the step, so its reruns and auto-run ask the same providers.
+      choices: { ...choices, inputs, ...(route.only ? { providers: route.only } : {}) },
       built: {
         kind: 'enrichment', toolName: toolTitle(tool), toolKind: tool.kind, toolSnapshot: requestToolOf(tool),
-        route: routeFor(tool, choices.providerOrder, choices.skipProviders, choices.stopAtFirst),
+        route,
         providerNames: providerNamesOf(tool), capUsd, valuePath, cleanDomains: true,
       },
     },

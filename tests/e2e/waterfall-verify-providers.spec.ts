@@ -65,7 +65,11 @@ test('REST: an email check asks its own providers in its order, never a skipped 
     expect(header(c.headers, 'x-treg-route-prefer')).toEqual(['dropleads'])
     expect(header(c.headers, 'x-treg-route-exclude')).toEqual(expect.arrayContaining(SKIP))
   }
-  expect(await checkOf(sheetId)).toEqual(check)
+  // The run saves the list it read (every verifier but the skipped ones), so a later run asks the same.
+  const stored = await checkOf(sheetId)
+  expect(stored).toMatchObject(check)
+  expect(stored.providers.length).toBeGreaterThan(1)
+  expect(stored.providers.filter((p: string) => SKIP.includes(p))).toEqual([])
 
   // Its skips alone: treg's order, without them.
   await freshTreg(api)
@@ -86,7 +90,10 @@ test('REST: a check without the lists asks as before; bad lists are refused in a
     expect(c.headers['x-treg-route-prefer']).toBeUndefined()
     expect(header(c.headers, 'x-treg-route-exclude')).not.toContain('trykitt')
   }
-  expect(await checkOf(sheetId)).toEqual({ kind: 'verify', accept: 'safest' })
+  // No lists given: it saves the list it read (every verifier), and no order or skips.
+  const stored = await checkOf(sheetId)
+  expect(stored).toEqual({ kind: 'verify', accept: 'safest', providers: expect.arrayContaining(['trykitt']) })
+  expect(stored.providers.length).toBeGreaterThan(5)
 
   const refused = async (check: Record<string, unknown>) => {
     const res = await api.post(`/api/waterfall/sheets/${sheetId}/runs`, { data: body(check) })
@@ -120,7 +127,8 @@ test('MCP: waterfall_column takes provider_order and skip_providers on a check; 
   }
   const setup = await call(mcp, 'waterfall_column',
     { action: 'describe', sheet_id: sheetId, column_name: 'Work email' })
-  expect(setup.steps[0].check).toEqual(check)
+  // Its order and skips as given, and the list its run read (provider_order's providers).
+  expect(setup.steps[0].check).toEqual({ ...check, providers: ['tomba', 'dropleads'] })
   // What describe gives goes back in as it is.
   const again = await call(mcp, 'waterfall_column',
     { sheet_id: sheetId, column_name: 'Work email', add_to_column: true, steps: setup.steps, rows: 'any' })

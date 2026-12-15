@@ -42,8 +42,10 @@ export const CheckField: React.FC<Props> = ({ check, resultType, inputs, onChang
             onChange={v => onChange({ ...check, accept: v as EmailAccept })}
             options={ACCEPT.map(([v, l]) => ({ value: v, label: l }))} />
           <StepProviders toolId={VERIFY_TOOL} title="Verify providers" sent={EMAIL} order={check.providerOrder ?? []}
-            skip={check.skipProviders ?? []} onChange={({ providerOrder, skipProviders }) => onChange({
+            skip={check.skipProviders ?? []} providers={check.providers}
+            onChange={({ providerOrder, skipProviders, providers }) => onChange({
               ...check, ...(providerOrder ? { providerOrder } : {}), ...(skipProviders ? { skipProviders } : {}),
+              ...(providers ? { providers } : {}),
             })} />
         </>
       )}
