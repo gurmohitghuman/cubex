@@ -6,6 +6,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Table } from '@/utils/api'
+import { runDotClass } from '@/lib/run-dot'
 import { sortTables, type SortKey, type TableSort, useTableSort } from './tableSort'
 
 const formatDate = (s: string) =>
@@ -140,8 +141,8 @@ export const TablesTable: React.FC<TablesTableProps> = (
                   data-testid="table-runs" data-table-id={table.id} title="Open the sheet with the runs"
                   className="inline-flex max-w-full items-center gap-1.5 rounded px-1.5 py-0.5 text-gray-700
                     hover:bg-gray-100 hover:text-gray-900">
-                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${
-                    table.runs.running ? 'bg-cube-black' : 'bg-gray-400'}`} />
+                  <span className={`h-1.5 w-1.5 flex-shrink-0 rounded-full ${runDotClass(table.runs.running > 0)}`}
+                    data-testid="table-runs-dot" data-state={table.runs.running ? 'going' : 'paused'} />
                   <span className="truncate">{runs}</span>
                 </Link>
               )}
