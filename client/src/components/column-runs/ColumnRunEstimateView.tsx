@@ -53,6 +53,9 @@ export const ColumnRunEstimateView: React.FC<{ state: PreviewState<ColumnRunEsti
       {e.ceiling_problem && (
         <p className="mt-2 text-xs text-red-600" data-testid="column-run-over">{e.ceiling_problem}</p>
       )}
+      {!e.ceiling_problem && e.ceiling_note && (
+        <p className="mt-2 text-xs text-amber-700" data-testid="column-run-may-pause">{e.ceiling_note}</p>
+      )}
     </div>
   )
 }

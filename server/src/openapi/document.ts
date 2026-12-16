@@ -19,7 +19,8 @@ const ERRORS: Record<number, [string, string]> = {
   404: ['NotFound', 'Nothing with that id or name in this account.'],
   409: ['Conflict', 'A conflict: a name already taken, a run already active, the sheet busy with an import or '
     + 'a sort (busy: true, try again shortly), a sheet that changed while you paged, an idempotency key sent '
-    + 'before with other arguments, or a start over its cost ceiling (over_ceiling: true, with the estimate).'],
+    + 'before with other arguments, or a start its cost ceiling can\'t hold one row of, or with no known price '
+    + '(over_ceiling: true, with the estimate).'],
   413: ['PayloadTooLarge', `The JSON body is over ${MB} MB.`],
   429: ['TooManyRequests', `Rate limited: ${API_V1_RATE_PER_MIN} requests a minute per token, or the run-start `
     + 'or sheet-copy limit. Retry-After says when to try again.'],

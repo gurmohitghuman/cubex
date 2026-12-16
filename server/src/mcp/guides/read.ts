@@ -78,8 +78,9 @@ export const READ_GUIDES: Record<string, ToolGuide> = {
       'With setup_id: the file\'s header names the setup\'s inputs (a column the setup doesn\'t read is ignored, '
         + 'an input the file lacks reads as empty), and the call starts once the file is in: curl prints the '
         + 'import\'s summary with the setup_call (get_run (action setup) follows it). Nobody sees an estimate first, '
-        + 'so max_cost_usd is required: a file whose estimate could pass it starts nothing (curl prints the estimate), '
-        + 'and so does a file with no rows. Price it first with apply_setup on a few items. mode stays append, and '
+        + 'so max_cost_usd is required: the most it spends (it pauses there, even when its estimate could pass it; '
+        + 'only one below a row of what runs first starts nothing, as does a file with no rows: curl prints the '
+        + 'estimate). Price it first with apply_setup on a few items. mode stays append, and '
         + 'making the link counts as a run start.',
       'download: Save a sheet, or the columns and rows you pick (as in read_rows), as a CSV file of any size without '
         + 'its contents passing through your context. format jsonl saves JSON lines instead: one {"id", "data"} '

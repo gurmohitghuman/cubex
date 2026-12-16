@@ -195,9 +195,10 @@ export async function buildEnrichmentConfig(
   // Under a setup's ceiling: no more than what is left of it (services/setup-ceiling.ts).
   const ceiling = input.spendCeilingUsd ?? null;
   const spendLimit = sized !== null && ceiling !== null ? Math.min(sized, round6(ceiling)) : sized;
-  // A micro of slack: a quoted limit is the estimate rounded to 6 decimals.
-  if (cap !== null && spendLimit !== null && spendLimit + 1e-6 < cap) {
-    return bad(`The run limit ($${spendLimit}) is below the max per row ($${cap}), so no row could run. `
+  // A micro of slack: a quoted limit is the estimate rounded to 6 decimals. Only the run's own limit: a share of a
+  // setup's ceiling below one row starts, and pauses at the first row that would pay (found answers go through).
+  if (cap !== null && sized !== null && sized + 1e-6 < cap) {
+    return bad(`The run limit ($${sized}) is below the max per row ($${cap}), so no row could run. `
       + 'Raise the run limit.');
   }
 

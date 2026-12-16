@@ -9,11 +9,12 @@ import { waitRunsSetUp } from './helpers-enrich'
 // (docs/mcp.md, "Cost ceiling and spend limits"). OpenRouter's public price
 // list prices the model; the key is fake, so a row that runs fails for free
 // and spends nothing.
-//   - max_cost_usd under the estimate's high end plus one row's most (the
-//     room the run's spend limit keeps for its next row): run_ai_column and
-//     apply_setup refuse it (MCP error, REST 409 over_ceiling with the
-//     estimate) and create nothing; estimate_only says over_ceiling,
-//     ceiling_problem (both figures) and row_most_usd instead;
+//   - max_cost_usd under one row's most: run_ai_column and apply_setup refuse
+//     it (MCP error, REST 409 over_ceiling with the estimate) and create
+//     nothing; estimate_only says over_ceiling, ceiling_problem and
+//     row_most_usd instead; over one row's most but under the high end plus
+//     it (the room the run's spend limit keeps for its next row), the estimate
+//     notes it may pause there (ceiling_note) and a start isn't refused;
 //   - spend_limit_usd sets a limit without that check: one below a row's most
 //     pauses the run before any call (pause_reason spend_limit) with its rows
 //     still ⏳; a resume that leaves no room is refused; in the app, Resume asks
@@ -51,7 +52,7 @@ async function priced(client: Client, sheetId: string): Promise<boolean> {
   return est.pricing_available === true
 }
 
-test('an AI run: refused over its ceiling, paused at its spend limit, resumed with a higher one', async ({
+test('an AI run: refused under one row, paused at its spend limit, resumed with a higher one', async ({
   page, context,
 }) => {
   test.setTimeout(180_000)
@@ -68,14 +69,14 @@ test('an AI run: refused over its ceiling, paused at its spend limit, resumed wi
     // The agent is told, in the tools it starts and controls runs with.
     const tools = (await client.listTools()).tools
     const text = (name: string) => tools.find(x => x.name === name)?.description ?? ''
-    expect(text('run_ai_column')).toContain('COST CEILING: max_cost_usd refuses to start')
+    expect(text('run_ai_column')).toContain('COST CEILING: max_cost_usd is the run\'s hard spend limit')
     expect(text('run_ai_column')).toContain('pause_reason spend_limit')
-    expect(text('apply_setup')).toContain('COST CEILING: max_cost_usd refuses to start')
+    expect(text('apply_setup')).toContain('COST CEILING: max_cost_usd is the most it spends')
 
     // estimate_only says it is over, and starts nothing.
     const est = await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: TINY })
     expect(est).toMatchObject({ max_cost_usd: TINY, over_ceiling: true })
-    expect(est.ceiling_problem).toMatch(/^It could cost up to \$[\d.]+, and its spend limit starts a row only /)
+    expect(est.ceiling_problem).toMatch(/^One row could cost up to \$[\d.]+, more than the /)
     expect(est.ceiling_problem).toContain('more than the $0.000001 ceiling (max_cost_usd)')
     expect(est.row_most_usd).toBeGreaterThan(est.estimated_cost_usd.high)
     const roomy = await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: 1000 })
@@ -99,18 +100,15 @@ test('an AI run: refused over its ceiling, paused at its spend limit, resumed wi
     expect((await api.post(`${BASE}/api/v1/sheets/${sheetId}/ai-runs`,
       { headers: auth, data: { ...base, sheet_id: undefined, max_cost_usd: 0 } })).status()).toBe(400)
 
-    // Above the high end but short of one row's most on top: a run limited to it would stop before its rows.
+    // Over one row's most, short of the high end plus it: not refused, and the estimate notes it may pause there.
     const high = est.estimated_cost_usd.high, most = est.row_most_usd
-    const short = Math.round((high + most / 2) * 1e6) / 1e6
-    const shortEst = await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: short })
-    expect(shortEst.over_ceiling).toBe(true)
-    expect(shortEst.ceiling_problem).toContain('needs room for one row at its most on top (up to $')
-    expect(shortEst.ceiling_problem).toMatch(/Raise max_cost_usd to at least \$[\d.]+, or run fewer rows\.$/)
-    expect(await callError(client, 'run_ai_column', { ...base, max_cost_usd: short }))
-      .toContain('needs room for one row at its most on top')
+    const between = Math.ceil((most + high / 2) * 1e6) / 1e6
+    const mayEst = await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: between })
+    expect(mayEst).toMatchObject({ over_ceiling: false, ceiling_problem: null })
+    expect(mayEst.ceiling_note).toMatch(/more than the \$[\d.]+ ceiling \(max_cost_usd\): it starts, and pauses where/)
     const need = Math.ceil((high + most) * 1e6) / 1e6
-    expect((await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: need })).over_ceiling)
-      .toBe(false)
+    const fits = await call(client, 'run_ai_column', { ...base, estimate_only: true, max_cost_usd: need })
+    expect(fits).toMatchObject({ over_ceiling: false, ceiling_note: null })
     expect((await call(client, 'get_sheet', { sheet_id: sheetId })).columns).not.toContain('Hi (Output)')
     expect((await call(client, 'get_run', { action: 'list', sheet_id: sheetId })).runs).toEqual([])
 
@@ -224,6 +222,33 @@ test('an AI run: refused over its ceiling, paused at its spend limit, resumed wi
     await raise.click()
     await expect(dialog).toBeHidden()
     for (const r of two) expect((await aiStatus(client, r.run_id, ['completed', 'failed'])).spend_limit_usd).toBe(5)
+
+    // Data → Run columns with "Spend at most": under one row of each column it says why and can't start; with the
+    // least (the three start side by side, so one row at its most of each) but under the estimate, it can start,
+    // and says it may pause where that runs out. Nothing is started here.
+    const names = ['Hi (Output)', 'Two (Output)', 'Three (Output)']
+    const colEst = await call(client, 'run_columns', { sheet_id: sheetId, columns: names, mode: 'all' })
+    const tiny = await call(client, 'run_columns', { sheet_id: sheetId, columns: names, mode: 'all',
+      max_cost_usd: TINY })
+    expect(tiny.estimate.ceiling_problem).toMatch(new RegExp('^The 3 columns it runs first need room for one row '
+      + 'each, up to \\$[\\d.]+ together, more than the \\$0\\.000001 ceiling'))
+    const overRow = Math.round(colEst.estimate.columns.reduce((n: number, c: any) => n + c.row_most_usd, 0) * 1e6) / 1e6
+    expect(overRow).toBeLessThan(colEst.estimate.high_usd + colEst.estimate.row_most_usd)
+    await page.getByTestId('data-menu').click()
+    await page.getByTestId('run-columns').click()
+    const form = page.getByTestId('run-columns-form')
+    await form.getByRole('radio', { name: 'All rows' }).check()
+    const spend = page.getByTestId('run-columns-max-cost')
+    await spend.fill(String(TINY))
+    await expect(page.getByTestId('column-run-over')).toContainText('so they couldn\'t all start')
+    await expect(page.getByTestId('run-columns-start')).toBeDisabled()
+    await spend.fill(String(overRow))
+    await expect(page.getByTestId('column-run-may-pause')).toContainText('it starts, and pauses where the ceiling')
+    await expect(page.getByTestId('column-run-over')).toHaveCount(0)
+    await expect(page.getByTestId('run-columns-start')).toBeEnabled()
+    await expect(form).toContainText('It pauses once it has spent this much.')
+    await page.keyboard.press('Escape')
+    await expect(form).toBeHidden()
   } finally {
     await api.delete('/api/settings/openrouter-key')
   }
@@ -290,7 +315,8 @@ test("the AI drawer's Resume on a run at its spend limit asks for a higher one; 
   }
 })
 
-test('apply_setup: refused over its ceiling over MCP and REST; its AI step gets the ceiling as its limit', async () => {
+test('apply_setup: refused under one row over MCP and REST, noted under its estimate; its AI step gets the ceiling',
+  async () => {
   test.setTimeout(150_000)
   const api = await authedApi()
   const { sheetId } = await seedSheet(api, 3)
@@ -337,6 +363,13 @@ test('apply_setup: refused over its ceiling over MCP and REST; its AI step gets 
     const columns = (await call(client, 'get_sheet', { sheet_id: sheetId })).columns
     expect(columns).not.toContain('Shout')
     expect(columns).not.toContain('Greet (Output)')
+
+    // Over one row but under the estimate (plus its row's most): not refused, the estimate notes it may pause.
+    const roomy = await call(client, 'apply_setup', { sheet_id: sheetId, setup_id: setupId, max_cost_usd: 5 })
+    const oneRow = Math.ceil(roomy.estimate.row_most_usd * 1e6) / 1e6
+    const under = await call(client, 'apply_setup', { sheet_id: sheetId, setup_id: setupId, max_cost_usd: oneRow })
+    expect(under.estimate).toMatchObject({ over_ceiling: false, ceiling_problem: null })
+    expect(under.estimate.ceiling_note).toMatch(/it starts, and pauses where the ceiling runs out/)
 
     // Under a roomy ceiling it starts; its AI step's run carries the ceiling as its hard limit.
     const ok = await api.post(url, { headers: auth, data: { max_cost_usd: 5 } })

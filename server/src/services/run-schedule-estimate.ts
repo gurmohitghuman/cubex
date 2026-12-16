@@ -19,7 +19,7 @@ export interface FiringEstimate {
   low_usd: number; high_usd: number;
   // Their row_most_usd, summed: a max_cost_usd of high_usd plus this covers every sheet's run.
   row_most_usd: number;
-  // What wouldn't start now, and why: over max_cost_usd, a column gone, the sheet in the trash.
+  // What wouldn't start now, and why: max_cost_usd too low for one row, a column gone, the sheet in the trash.
   problems: string[];
 }
 

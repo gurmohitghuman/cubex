@@ -33,6 +33,9 @@ export interface StepEstimate {
   low_usd: number | null; high_usd: number | null;
   // An AI step's most for one row, which its run's spend limit keeps room for (run-estimate.ts); else null.
   row_most_usd: number | null;
+  // An enrichment step's most for one row (its run limit is never under it): the least its share of a max_cost_usd
+  // must hold to start. Only on enrichment steps with a price.
+  max_per_row_usd?: number;
   sends_requests: boolean; free: boolean;
   note: string | null;
 }
@@ -117,7 +120,10 @@ export async function estimateSetup(
       });
       if (!('ok' in out)) steps.push({ ...base, note: out.message });
       else if (!out.ok.priceKnown) steps.push({ ...base, note: 'Billed by the provider on your own key.' });
-      else steps.push({ ...base, low_usd: round(out.ok.estimate.lowUsd), high_usd: roundUp(out.ok.estimate.highUsd) });
+      else {
+        const { lowUsd, highUsd, perRowHighUsd } = out.ok.estimate;
+        steps.push({ ...base, low_usd: round(lowUsd), high_usd: roundUp(highUsd), max_per_row_usd: perRowHighUsd });
+      }
       continue;
     }
     const out = await aiEstimate(userId, from, s, sheetColumns, made, rowIndexes, changes);

@@ -1,13 +1,15 @@
-// The cost ceiling a run or a setup is checked against before it starts
-// (pure): max_cost_usd refuses a start whose estimate's high end is above it,
-// or that holds something with no known price unless allow_unpriced is true.
-// Without max_cost_usd, allow_unpriced does nothing. An estimate only reports
-// the outcome (over_ceiling, ceiling_problem); a start is refused with
-// fail 'over_ceiling' (REST 409) and creates nothing. For an AI run the
-// ceiling is also its hard spend limit (lib/ai-spend-limit.ts), which starts a
-// row only while that row's most still fits: so the ceiling must also hold one
-// row's most on top of the high end (rowMostUsd; a setup: one for each AI
-// step), or the run would stop before its last rows even at the estimate.
+// The cost ceiling a run or a setup is held to (pure). max_cost_usd is the
+// most it spends: a start whose estimate's high end is above it still starts,
+// and pauses where the ceiling runs out (since 2026-12-15; it used to be
+// refused). For an AI run the ceiling is its hard spend limit
+// (lib/ai-spend-limit.ts), which starts a row only while that row's most still
+// fits; a setup's and a column run's steps each start with what is left of it
+// (services/setup-ceiling.ts). A start is refused (fail 'over_ceiling', REST
+// 409, nothing made) only when the ceiling can't hold one row of what runs
+// first (minStartUsd), or when something has no known price unless
+// allow_unpriced is true (without max_cost_usd, allow_unpriced does nothing).
+// An estimate reports both: over_ceiling and ceiling_problem for a refusal,
+// ceiling_note when the run may pause before its last rows.
 import { RUN_SPEND_LIMIT_MAX_USD } from './constants';
 
 // A column run's, a setup's and a schedule's estimates carry four decimals (an AI run's own estimate keeps two
@@ -86,26 +88,32 @@ const listOf = (names: string[]): string => {
 // what has a price; unpriced: what costs something with no known price (an AI
 // model, a step, web search); rowMostUsd: the room an AI run's spend limit
 // keeps for one row at its most (summed over a setup's AI steps, rowMostSteps
-// of them).
-export interface CeilingFigures { highUsd: number; unpriced: string[]; rowMostUsd?: number; rowMostSteps?: number }
+// of them); minStartUsd: the least the ceiling must hold for what runs first to
+// start (0 or absent: nothing asked): one row of each of the minStartShared steps
+// that start first (services/setup-ceiling.ts minStartOf).
+export interface CeilingFigures {
+  highUsd: number; unpriced: string[]; rowMostUsd?: number; rowMostSteps?: number; minStartUsd?: number;
+  minStartShared?: number;
+}
+
+// Whether the run could reach the ceiling before its last rows (it starts, and pauses there).
+export const mayPassCeiling = (e: CeilingFigures, c: CeilingArgs): boolean =>
+  c.maxCostUsd !== null && micro(e.highUsd) + micro(e.rowMostUsd ?? 0) > micro(c.maxCostUsd);
 
 // Why a start must not go ahead under the ceiling, or null.
 export function ceilingProblem(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE): string | null {
   if (c.maxCostUsd === null) return null;
   const parts: string[] = [];
-  const tail = e.rowMostUsd ?? 0;
-  if (micro(e.highUsd) + micro(tail) > micro(c.maxCostUsd)) {
-    if (micro(tail) > 0) {
-      const each = (e.rowMostSteps ?? 1) > 1 ? ` for each of its ${e.rowMostSteps} AI steps` : '';
-      const need = moneyUp(e.highUsd + tail);
-      parts.push(`It could cost up to ${money(e.highUsd)}, and its spend limit starts a row only while the row's `
-        + `most still fits, so it needs room for one row at its most${each} on top (up to ${money(tail)}): `
-        + `${need} in all, more than the ${money(c.maxCostUsd)} ceiling (${names.max}). Raise ${names.max} to at `
-        + `least ${need}, or run fewer rows.`);
-    } else {
-      parts.push(`It could cost up to ${money(e.highUsd)}, more than the ${money(c.maxCostUsd)} ceiling `
-        + `(${names.max}). Raise ${names.max}, or run fewer rows.`);
-    }
+  const least = e.minStartUsd ?? 0;
+  if (micro(least) > micro(c.maxCostUsd)) {
+    const need = moneyUp(least);
+    const shared = e.minStartShared ?? 1;
+    parts.push(shared > 1
+      ? `The ${shared} columns it runs first need room for one row each, up to ${need} together, more than the `
+        + `${money(c.maxCostUsd)} ceiling (${names.max}), so they couldn't all start. Raise ${names.max} to at least `
+        + `${need}.`
+      : `One row could cost up to ${need}, more than the ${money(c.maxCostUsd)} ceiling (${names.max}), so `
+        + `nothing could run. Raise ${names.max} to at least ${need}.`);
   }
   if (e.unpriced.length > 0 && !c.allowUnpriced) {
     parts.push(`No price is known for ${listOf(e.unpriced)}, so Cubex can't tell whether it stays within the `
@@ -114,10 +122,22 @@ export function ceilingProblem(e: CeilingFigures, c: CeilingArgs, names: Ceiling
   return parts.length ? parts.join(' ') : null;
 }
 
-// What an estimate answer adds once a ceiling is given (nothing without one).
+// What the estimate says when the run may pause at the ceiling, or null.
+export function ceilingNote(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE): string | null {
+  if (!mayPassCeiling(e, c)) return null;
+  return `It could cost up to ${moneyUp(e.highUsd + (e.rowMostUsd ?? 0))}, more than the ${money(c.maxCostUsd!)} `
+    + `ceiling (${names.max}): it starts, and pauses where the ceiling runs out. Most runs cost less than their `
+    + 'high end.';
+}
+
+// What an estimate answer adds once a ceiling is given (nothing without one): over_ceiling and ceiling_problem
+// when a start would be refused, ceiling_note when it may pause before its last rows.
 export function ceilingView(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE)
-  : { max_cost_usd?: number; over_ceiling?: boolean; ceiling_problem?: string | null } {
+  : { max_cost_usd?: number; over_ceiling?: boolean; ceiling_problem?: string | null; ceiling_note?: string | null } {
   if (c.maxCostUsd === null) return {};
   const problem = ceilingProblem(e, c, names);
-  return { max_cost_usd: c.maxCostUsd, over_ceiling: problem !== null, ceiling_problem: problem };
+  return {
+    max_cost_usd: c.maxCostUsd, over_ceiling: problem !== null, ceiling_problem: problem,
+    ceiling_note: ceilingNote(e, c, names),
+  };
 }

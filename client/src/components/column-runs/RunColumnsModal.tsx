@@ -101,8 +101,7 @@ export const RunColumnsModal: React.FC<Props> = ({ isOpen, onClose, sheetId, fil
                   onChange={e => f.setMaxCost(e.target.value)} data-testid="run-columns-max-cost" />
               </span>
               <span className="block text-xs text-gray-500 mt-1">
-                {f.costOk ? 'It won\'t start if it could cost more, and stops before it would.'
-                  : 'Enter a dollar amount, like 5.'}
+                {f.costOk ? 'It pauses once it has spent this much.' : 'Enter a dollar amount, like 5.'}
               </span>
             </label>
           </>

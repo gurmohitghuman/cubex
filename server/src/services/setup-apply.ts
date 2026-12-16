@@ -8,10 +8,11 @@
 // layer starts at once and the rest as the ones before finish
 // (setup-runner.ts). A token without 'secrets' can't use a setup whose
 // requests read a saved key. firstRows tests it on the top rows of the sheet
-// (auto-run isn't turned on after a test). With a ceiling (maxCostUsd), a start
-// whose estimate could pass it, or that has a step with no price (unless
-// allowUnpriced), is refused ('over_ceiling') and creates nothing; the ceiling
-// is kept in the record's plan for its steps' limits (setup-ceiling.ts). The
+// (auto-run isn't turned on after a test). With a ceiling (maxCostUsd), it is
+// kept in the record's plan for its steps' limits (setup-ceiling.ts): the setup
+// starts even when its estimate could pass it, and pauses where it runs out. A
+// ceiling that can't hold one row of what runs first, or a step with no price
+// (unless allowUnpriced), is refused ('over_ceiling') and creates nothing. The
 // check for another live setup making the same columns is made again right
 // before the record is written, so two uses at once start one.
 // fitSetup is the half before the price, shared with a setup call's estimate

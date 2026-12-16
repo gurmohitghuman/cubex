@@ -34,6 +34,8 @@ export interface RunControlEstimate {
   reusedRows: number;        // an enrichment's rows reusing a found answer at $0
   // An AI run's most for one row, which its hard spend limit keeps room for (a column run's ceiling); else null.
   rowMostUsd?: number | null;
+  // An enrichment's or a waterfall's most for one row: its run limit is never under it (a column run's ceiling).
+  maxPerRowUsd?: number | null;
   note: string | null;
 }
 type Outcome = { ok: RunControlEstimate } | RunFail;
@@ -130,7 +132,8 @@ export async function estimateRunControl(
       ok: {
         kind: 'enrichment', column: col.main, rows: e.rows, lowUsd: e.priceKnown ? e.lowUsd : null,
         highUsd: e.priceKnown ? e.highUsd : null, basis: 'range', spendLimitUsd: e.spendLimitUsd,
-        reusedRows: e.reusedRows, note: e.priceKnown ? null : 'Billed by the provider on your own key.',
+        reusedRows: e.reusedRows, maxPerRowUsd: e.maxCostPerRowUsd,
+        note: e.priceKnown ? null : 'Billed by the provider on your own key.',
       },
     };
   }
@@ -144,7 +147,8 @@ export async function estimateRunControl(
   return {
     ok: {
       kind: 'waterfall', column: col.main, rows: e.rows, lowUsd: e.total.average_usd, highUsd: e.total.max_usd,
-      basis: 'average_max', spendLimitUsd: e.run_limit_usd, reusedRows: 0, note: e.notes[0] ?? null,
+      basis: 'average_max', spendLimitUsd: e.run_limit_usd, reusedRows: 0, maxPerRowUsd: e.per_row.max_usd,
+      note: e.notes[0] ?? null,
     },
   };
 }

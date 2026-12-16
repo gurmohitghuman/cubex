@@ -2,10 +2,11 @@
 // An enrichment call's estimate (services/enrich-call-estimate.ts), on a migrated throwaway DB with treg served by
 // the repo's mock (tests/mock-treg, started here and stopped by its PID) and one tool with no known price beside it:
 //   - it is a pure read: every table's row count and SQLite's change count stay as they were, for an estimate and
-//     for a start refused up front (max_cost_usd, no known price, today's limit, the treg balance, the token's cap);
+//     for a start refused up front (a max_cost_usd under one item's most, no known price);
 //   - its numbers are the estimate on a working table holding the same items (what an items call's estimate
 //     gave when it made one): a waterfall and a single tool, items missing an input or empty, items that reuse a found
-//     answer for the same inputs, a "status" field, a tool with no known price, today's limit and the treg balance.
+//     answer for the same inputs, a "status" field, a tool with no known price, today's limit and the treg balance;
+//     past today's limit, the treg balance or the token's cap it adds one note: it starts and pauses there.
 import fs from 'node:fs'
 import net from 'node:net'
 import { spawn } from 'node:child_process'
@@ -148,19 +149,28 @@ async function answersFor(toolId: string, items: Item[], which: number[], fields
 type Estimate = {
   rows_to_process: number; price_known: boolean; reuse: { rows: number };
   estimated_cost_usd: { low: number; high: number } | null; may_pass_daily_limit: boolean; may_pass_balance?: boolean;
+  notes?: string[];
 }
 // The call's estimate: written nothing, and the same as on a working table.
-async function same(label: string, toolId: string, items: Item[], fields?: string[]): Promise<Estimate | null> {
+// A call past a limit adds one note to the table's (it starts and pauses there): compared without it.
+async function same(label: string, toolId: string, items: Item[], fields?: string[], c = caller)
+  : Promise<Estimate | null> {
   const before = snapshot()
-  const out = await callEnrichment(caller, { toolId, items, fields, estimateOnly: true })
+  const out = await callEnrichment(c, { toolId, items, fields, estimateOnly: true })
   const after = snapshot()
   check(`${label}: the estimate writes nothing`, JSON.stringify(before) === JSON.stringify(after), { before, after })
   if (!('ok' in out) || !('estimate' in out.ok)) { check(`${label}: priced`, false, out); return null }
-  const old = await onATable(toolId, items, fields)
-  check(`${label}: the same estimate as on a working table`, JSON.stringify(out.ok.estimate) === JSON.stringify(old),
-    { call: out.ok.estimate, table: old })
+  const old = await onATable(toolId, items, fields) as Record<string, unknown> & { notes?: string[] }
+  const { notes: callNotes = [], ...call } = out.ok.estimate as Record<string, unknown> & { notes?: string[] }
+  const { notes: tableNotes = [], ...table } = old
+  const extra = callNotes.slice(tableNotes.length)
+  check(`${label}: the same estimate as on a working table`, JSON.stringify(call) === JSON.stringify(table)
+    && JSON.stringify(callNotes.slice(0, tableNotes.length)) === JSON.stringify(tableNotes) && extra.length <= 1,
+  { call: out.ok.estimate, table: old })
   return out.ok.estimate as unknown as Estimate
 }
+const pauses = (e: Estimate | null, says: RegExp) =>
+  (e?.notes ?? []).some(n => says.test(n) && n.includes('it starts, and pauses where that runs out'))
 
 // A start refused up front: says why, with the estimate, and writes nothing (no working table made and dropped).
 async function refused(label: string, says: RegExp, input: Record<string, unknown>, c = caller) {
@@ -195,20 +205,23 @@ await same('an email check, whose "status" field moves the status column aside',
 const unpriced = await same('a tool with no known price', OWN, [{ email: 'ada@acme.example' }])
 check('...says so', unpriced?.price_known === false && unpriced.estimated_cost_usd === null, unpriced)
 
-// Starts refused before anything is made, the estimate's numbers the same as on a table.
-await refused('over max_cost_usd, with items reusing an answer', /max_cost_usd/, { maxCostUsd: 0.000001 })
+// Starts refused before anything is made: a max_cost_usd under one item's most, a tool with no known price.
+await refused('max_cost_usd under one item\'s most, with items reusing an answer', /One item could cost up to/,
+  { maxCostUsd: 0.000001 })
 await refused('no known price', /allow_unpriced/, { toolId: OWN, items: [{ email: 'ada@acme.example' }] })
+// Past a limit it starts and pauses there: the estimate says so in one note, its numbers the same as on a table.
 setDailyLimitMicro(uid, 1)
 const daily = await same('today\'s limit nearly spent', FIND, people)
-check('...may pass it', daily?.may_pass_daily_limit === true, daily)
-await refused('past today\'s limit', /today's enrichment limit/, {})
+check('...may pass it, and the note says it pauses there', daily?.may_pass_daily_limit === true
+  && pauses(daily, /today's enrichment limit left/), daily)
 setDailyLimitMicro(uid, null)
 await mockState({ balanceMicro: 1 })
 const poor = await same('a treg balance nearly spent', FIND, people)
-check('...may pass it', poor?.may_pass_balance === true, poor)
-await refused('past the treg balance', /treg balance/, {})
+check('...may pass it, and the note says it pauses there', poor?.may_pass_balance === true
+  && pauses(poor, /treg balance/), poor)
 await fetch(`${TREG}/__mock/reset`, { method: 'POST' })
-await refused('past the token\'s spend cap', /spend cap/, {}, token(0.000001))
+const capped = await same('the token\'s spend cap nearly spent', FIND, people, undefined, token(0.000001))
+check('...the note says it pauses there', pauses(capped, /spend cap/), capped)
 
 treg.kill()
 if (failures > 0) { console.error(`${failures} enrich-call-estimate check(s) failed`); process.exit(1) }

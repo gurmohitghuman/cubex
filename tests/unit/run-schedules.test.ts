@@ -11,7 +11,9 @@
 //   - a table's schedule fires on each of its sheets that has the columns, never on a test's copy; fire now; delete;
 //   - a misspelled field and a column the sheet doesn't run are refused; every N hours keeps its own times;
 //   - change and resume make the schedule the caller's, fire now runs as the caller;
-//   - a table's max_cost_usd is shared by its sheets (OpenRouter's model list from a stand-in, for a price).
+//   - a table's max_cost_usd is shared by its sheets (OpenRouter's model list from a stand-in, for a price): a
+//     sheet that needs more than is left starts with what is left (it pauses there), never its whole estimate;
+//   - a firing first stops the firing before it on a sheet when that one is still paused (a running one stays).
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
@@ -35,6 +37,7 @@ const store = await import('../../server/src/services/run-schedule-store')
 const fireMod = await import('../../server/src/services/run-schedule-fire')
 const { runAs } = await import('../../server/src/lib/actor')
 const { runColumns } = await import('../../server/src/services/column-run')
+const { sheetBusyWith } = await import('../../server/src/lib/sheet-busy')
 runMigrations()
 console.warn = () => {}
 
@@ -219,13 +222,14 @@ await check('the sheet in the trash: the firing says so', async () => {
   db.prepare('UPDATE sheets SET trash_id = NULL WHERE id = ?').run(sid)
 })
 
-await check('a table\'s max_cost_usd is for the whole firing: its sheets share it', async () => {
+// A table of two sheets, each with a priced AI column on three rows.
+function pricedTable(name: string): { tableId: string; sheets: string[] } {
   const t2 = uuid()
-  db.prepare('INSERT INTO tables (id,user_id,name) VALUES (?,?,?)').run(t2, uid, 'Priced')
-  const priced = ['P1', 'P2'].map((name, k) => {
+  db.prepare('INSERT INTO tables (id,user_id,name) VALUES (?,?,?)').run(t2, uid, name)
+  const sheets = ['P1', 'P2'].map((sheet, k) => {
     const id2 = uuid()
     db.prepare('INSERT INTO sheets (id,table_id,user_id,name,column_order,position) VALUES (?,?,?,?,?,?)')
-      .run(id2, t2, uid, name, JSON.stringify(['Name', 'Fit (Output)']), k)
+      .run(id2, t2, uid, sheet, JSON.stringify(['Name', 'Fit (Output)']), k)
     for (let i = 0; i < 3; i++) {
       db.prepare('INSERT INTO rows (id,sheet_id,user_id,row_index,data) VALUES (?,?,?,?,?)')
         .run(uuid(), id2, uid, i, JSON.stringify({ Name: `P${i}`, 'Fit (Output)': 'x' }))
@@ -234,6 +238,11 @@ await check('a table\'s max_cost_usd is for the whole firing: its sheets share i
       VALUES (?,?,?,'Fit (Output)','Describe /name','test/priced','completed',3)`).run(uuid(), id2, uid)
     return id2
   })
+  return { tableId: t2, sheets }
+}
+
+await check('a table\'s max_cost_usd is for the whole firing: its sheets share it', async () => {
+  const { tableId: t2, sheets: priced } = pricedTable('Priced')
   const est = ok(await runColumns(uid, priced[0], { columns: ['Fit (Output)'], mode: 'all', rowIds: null, where: null,
     estimateOnly: true, maxCostUsd: null, allowUnpriced: false, webhookId: null }, caller))
   assert.ok('estimate' in est)
@@ -247,6 +256,43 @@ await check('a table\'s max_cost_usd is for the whole firing: its sheets share i
   const plan = JSON.parse(db.prepare('SELECT plan FROM setup_runs WHERE id = ?').pluck()
     .get(fired.last_run_ids[0]) as string) as { ceiling: { maxCostUsd: number } }
   assert.ok(plan.ceiling.maxCostUsd <= need + 0.000002, `${plan.ceiling.maxCostUsd} for ${need}`)
+  db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
+  db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
+  ok(store.deleteSchedule(uid, s.id))
+
+  // Left with one row's most for P2 (less than its estimate): it starts with just that, and pauses there.
+  const most = est.estimate.row_most_usd
+  const left = Math.ceil(most * 1e6) / 1e6 + 0.000002
+  const t3 = pricedTable('Priced again').tableId
+  const s2 = ok(store.createSchedule(uid, { table_id: t3, rows: 'all', cadence: 'daily', at_time: '09:00',
+    time_zone: 'UTC', max_cost_usd: Math.ceil(need * 1e6) / 1e6 + left }, caller))
+  const both = ok(await fireMod.fireScheduleNow(uid, s2.id, caller))
+  assert.equal(both.last_run_ids.length, 2, JSON.stringify(both))
+  const second = JSON.parse(db.prepare('SELECT plan FROM setup_runs WHERE id = ?').pluck()
+    .get(both.last_run_ids[1]) as string) as { ceiling: { maxCostUsd: number } }
+  assert.ok(second.ceiling.maxCostUsd < need && second.ceiling.maxCostUsd <= left + 0.000002,
+    `${second.ceiling.maxCostUsd}, left ${left}, need ${need}`)
+  db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
+  db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
+  ok(store.deleteSchedule(uid, s2.id))
+})
+
+await check('a firing first stops the one before it when that one is still paused; a running one stays', async () => {
+  const { tableId: t4, sheets: both } = pricedTable('Paused before')
+  const s = ok(store.createSchedule(uid, { table_id: t4, rows: 'all', cadence: 'daily', at_time: '09:00',
+    time_zone: 'UTC', max_cost_usd: 50 }, caller))
+  const first = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
+  assert.equal(first.last_run_ids.length, 2, JSON.stringify(first))
+  // Its runs' placeholders written (a firing hours later finds them so; a sheet writing them is busy).
+  for (let i = 0; i < 200 && both.some(id => sheetBusyWith(id)); i++) await new Promise(r => setTimeout(r, 25))
+  const [paused, going] = first.last_run_ids
+  db.prepare("UPDATE setup_runs SET status = 'paused' WHERE id = ?").run(paused)
+  const next = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
+  const old = db.prepare('SELECT status, error_message FROM setup_runs WHERE id = ?').get(paused)
+  assert.deepEqual(old, { status: 'cancelled', error_message: fireMod.STOPPED_BY_NEXT })
+  assert.equal(db.prepare('SELECT status FROM setup_runs WHERE id = ?').pluck().get(going), 'running')
+  assert.equal(next.last_run_ids.length, 1, JSON.stringify(next))
+  assert.match(next.last_error ?? '', /^P2: A setup or column run working on this sheet fills/)
   db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
   db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
   ok(store.deleteSchedule(uid, s.id))

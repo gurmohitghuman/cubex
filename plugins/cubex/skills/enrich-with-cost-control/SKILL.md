@@ -29,6 +29,7 @@ Tell the user: how many rows, the cost range, what it buys, and how much of the 
 
 - Enrichment: `test: true` runs the first 5 rows. Show them with `get_run` (action `results`) before going on. For the rest, `control_run` with `action: "rerun"` and `mode: "empty"` runs the rows not enriched yet.
 - Set limits on a full enrichment: `max_cost_per_row_usd` (each row's cap) and `spend_limit_usd` (the run pauses there).
+- Several columns, a setup or an AI column: `max_cost_usd` on `run_columns`, `apply_setup` or `run_ai_column` is the most it spends. One that could cost more starts and pauses there (the estimate's `ceiling_note` says when it may). Agree the amount with the user first.
 - Keep `concurrency` modest; lower it if the provider answers 429.
 - Follow with `get_run` (action `status`) (`wait_seconds` up to 25). Report `cost_usd` and failed rows. A paused enrichment says why in `enrichment.pause_reason`; resume with `control_run` and raise `spend_limit_usd` only when the user agrees.
 

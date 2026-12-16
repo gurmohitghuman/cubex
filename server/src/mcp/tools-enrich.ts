@@ -43,10 +43,10 @@ export const RUN_ENRICHMENT_DESCRIPTION =
   + 'chained_auto_run this sheet\'s auto-runs that read what the run writes (HTTP ones send real requests). '
   + 'Returns run_id at once: poll get_run (action status, run_type "enrichment"). '
   + 'ITEMS: with items instead of sheet_id it runs on items without a sheet, for a script or another app, and '
-  + 'estimate_only DEFAULTS TO TRUE; refused before it starts, never halfway, when it could pass max_cost_usd, '
-  + 'the daily limit, the treg balance or the token\'s cap. get_run (action results, status_filter all) gives each '
-  + 'item, '
-  + 'row_index being its place in items.';
+  + 'estimate_only DEFAULTS TO TRUE; it starts even when it could pass max_cost_usd, the daily limit, the treg '
+  + 'balance or the token\'s cap, and pauses where one runs out (get_run status says why and how many items are '
+  + 'left; control_run resumes it). get_run (action results, status_filter all) gives each item, row_index being '
+  + 'its place in items.';
 
 export function registerEnrichTools(server: McpServer, ctx: McpAuthCtx) {
   // search (search_enrichments before) and get (get_enrichment before): treg.to's catalog, free.

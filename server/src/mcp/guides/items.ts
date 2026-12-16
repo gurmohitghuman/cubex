@@ -47,10 +47,14 @@ export const ENRICH_ITEMS_TEXT = [
     + 'fields, estimate_only, max_cost_usd, allow_unpriced and webhook_id.',
   'With items, the estimate only reads: it prices the items as the estimate on a sheet prices rows (items that '
     + 'reuse an answer found for the same inputs cost $0) and makes nothing. A tool with no known price is refused, '
-    + 'unless allow_unpriced. Started, its spend limit is the estimate\'s high end.',
+    + 'unless allow_unpriced, and so is a max_cost_usd under one item\'s most. Started, its spend limit is the '
+    + 'estimate\'s high end, or max_cost_usd when lower; it pauses at that, at the daily limit, the treg balance or '
+    + 'the token\'s cap, as a sheet run does (the estimate\'s notes say when it may). get_run (action status) gives '
+    + 'pause_reason and the items left; control_run resumes it once the limit is raised.',
   'With items, the call is an enrichment run on a working table of its own: get_run (action results) gives each '
     + 'item\'s '
-    + 'status, fields and error, control_run stops it, and webhook_id names a run webhook for it. Each output field '
+    + 'status, fields and error, control_run pauses, resumes or stops it, and webhook_id names a run webhook for '
+    + 'it. Each output field '
     + 'keeps its name; status_column names the column with each item\'s status (Status, or Status 2 for a tool that '
     + 'answers a status field, as an email check does).',
   `A call left paused for ${SETUP_CALL_KEEP_HOURS} hours is stopped, and its results are then kept `

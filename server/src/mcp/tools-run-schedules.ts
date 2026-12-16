@@ -12,8 +12,9 @@ export function registerRunScheduleTools(server: McpServer, ctx: McpAuthCtx): vo
   registerTool(server, 'manage_run_schedule', {
     description:
       'Rerun a sheet\'s run columns (or a table\'s, sheet by sheet) on a schedule. Each firing is a column run '
-      + '(as run_columns, as this token: COSTS MONEY each time) on the rows picked; max_cost_usd refuses a firing '
-      + 'that could cost more (a table\'s sheets share it). change and resume make the schedule this token\'s; '
+      + '(as run_columns, as this token: COSTS MONEY each time) on the rows picked; max_cost_usd is the most each '
+      + 'firing spends: one that could cost more starts and pauses where it runs out (a table\'s sheets share it), '
+      + 'and the next firing stops it if still paused. change and resume make the schedule this token\'s; '
       + 'fire_now runs as this token. A firing missed while Cubex was stopped runs once. last_error says why one '
       + 'didn\'t start. list needs read; the rest run.',
     inputSchema: z.object({

@@ -94,12 +94,13 @@ export const setupRoutes = (): RouteDoc[] => [
     method: 'post', path: '/setups/{setupId}/calls/file', operationId: 'callSetupOnFile', tag: 'setups',
     scope: 'run', summary: "Run a saved setup on a CSV file's rows without a sheet.",
     description: "The file's header names the setup's inputs (a column it doesn't read is ignored). Nobody sees an "
-      + 'estimate first, so max_cost_usd is required: a file whose estimate could pass it starts nothing (409 with '
-      + 'over_ceiling and the estimate). Results: GET /setup-calls/{callId}, a page at a time.',
+      + 'estimate first, so max_cost_usd is required: the most it spends (it pauses there). One that can\'t hold a '
+      + 'row of what runs first starts nothing (409 with over_ceiling and the estimate). Results: '
+      + 'GET /setup-calls/{callId}, a page at a time.',
     form: z.object({
       file: z.file().mime('text/csv')
         .describe(`The .csv file, up to ${Math.round(MAX_CSV_UPLOAD_BYTES / (1024 * 1024))} MB.`),
-      max_cost_usd: z.string().describe('Start nothing when the estimate could cost more than this, in dollars.'),
+      max_cost_usd: z.string().describe('The most it spends, in dollars: it pauses there.'),
       allow_unpriced: z.enum(['true', 'false']).optional()
         .describe('true starts even when a step has no known price. Default false.'),
       webhook_id: z.string().optional().describe('A run webhook to notify when the call finishes.'),
@@ -109,9 +110,10 @@ export const setupRoutes = (): RouteDoc[] => [
   op({
     method: 'post', path: '/enrichments/{toolId}/calls', operationId: 'callEnrichment', tag: 'enrich', scope: 'run',
     summary: 'Run one enrichment tool on 1-1,000 items without a sheet, or price that first.',
-    description: "Same as MCP's run_enrichment with items, but estimate_only defaults to false here. Refused (409, "
-      + "over_ceiling) instead of pausing halfway when it could pass max_cost_usd, today's daily limit, the treg "
-      + "balance or the token's cap. GET /http-runs/{id} and its /results answer for the run; row_index is the item.",
+    description: "Same as MCP's run_enrichment with items, but estimate_only defaults to false here. It starts even "
+      + "when it could pass max_cost_usd, today's daily limit, the treg balance or the token's cap, and pauses where "
+      + 'one runs out (refused, 409 over_ceiling, only for a tool with no known price or a max_cost_usd under one '
+      + "item's most). GET /http-runs/{id} and its /results answer for the run; row_index is the item.",
     body: toolBody('run_enrichment', {
       pick: ['fields', 'max_cost_usd', 'allow_unpriced', 'webhook_id'],
       extend: { items: ENRICH_ITEMS, estimate_only },
