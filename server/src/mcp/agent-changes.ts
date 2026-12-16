@@ -65,8 +65,8 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         summary: 'A setup or column run whose step\'s run pauses itself (at its share of max_cost_usd, a limit or a '
           + 'cap) now pauses too, its error_message saying why.',
         details: 'Resuming one whose step is at its spend limit is refused, saying what to do. Estimates give an '
-          + 'enrichment or waterfall column\'s max_per_row_usd. A schedule\'s firing stops the one before it if still '
-          + 'paused.',
+          + 'enrichment or waterfall column\'s max_per_row_usd. A schedule\'s firing stops the one before it if that '
+          + 'paused itself; one paused by hand stays.',
       },
       {
         change: 'changed',

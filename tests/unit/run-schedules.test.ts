@@ -13,7 +13,8 @@
 //   - change and resume make the schedule the caller's, fire now runs as the caller;
 //   - a table's max_cost_usd is shared by its sheets (OpenRouter's model list from a stand-in, for a price): a
 //     sheet that needs more than is left starts with what is left (it pauses there), never its whole estimate;
-//   - a firing first stops the firing before it on a sheet when that one is still paused (a running one stays).
+//   - a firing first stops the firing before it on a sheet that Cubex paused (it says why); one paused by hand stays
+//     paused and its sheet is skipped, saying so, until it is resumed or stopped; a running one stays.
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import assert from 'node:assert/strict'
@@ -38,6 +39,7 @@ const fireMod = await import('../../server/src/services/run-schedule-fire')
 const { runAs } = await import('../../server/src/lib/actor')
 const { runColumns } = await import('../../server/src/services/column-run')
 const { sheetBusyWith } = await import('../../server/src/lib/sheet-busy')
+const { controlSetupRun } = await import('../../server/src/services/setup-run-control')
 runMigrations()
 console.warn = () => {}
 
@@ -277,22 +279,38 @@ await check('a table\'s max_cost_usd is for the whole firing: its sheets share i
   ok(store.deleteSchedule(uid, s2.id))
 })
 
-await check('a firing first stops the one before it when that one is still paused; a running one stays', async () => {
+await check('a firing stops the one before it that Cubex paused, skips one paused by hand, and says so', async () => {
   const { tableId: t4, sheets: both } = pricedTable('Paused before')
+  const idle = async () => {
+    // Runs' placeholders written (a firing hours later finds them so; a sheet writing them is busy).
+    for (let i = 0; i < 200 && both.some(id => sheetBusyWith(id)); i++) await new Promise(r => setTimeout(r, 25))
+  }
   const s = ok(store.createSchedule(uid, { table_id: t4, rows: 'all', cadence: 'daily', at_time: '09:00',
     time_zone: 'UTC', max_cost_usd: 50 }, caller))
   const first = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
   assert.equal(first.last_run_ids.length, 2, JSON.stringify(first))
-  // Its runs' placeholders written (a firing hours later finds them so; a sheet writing them is busy).
-  for (let i = 0; i < 200 && both.some(id => sheetBusyWith(id)); i++) await new Promise(r => setTimeout(r, 25))
-  const [paused, going] = first.last_run_ids
-  db.prepare("UPDATE setup_runs SET status = 'paused' WHERE id = ?").run(paused)
+  await idle()
+  const [itself, byHand] = first.last_run_ids
+  // P1's paused itself (it says why); P2's was paused by hand (control_run's pause: no message).
+  db.prepare(`UPDATE setup_runs SET status = 'paused', error_message = '"Fit (Output)" paused at its $0.01 spend limit.'
+    WHERE id = ?`).run(itself)
+  assert.ok('ok' in await controlSetupRun(uid, byHand, 'pause', true))
   const next = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
-  const old = db.prepare('SELECT status, error_message FROM setup_runs WHERE id = ?').get(paused)
-  assert.deepEqual(old, { status: 'cancelled', error_message: fireMod.STOPPED_BY_NEXT })
-  assert.equal(db.prepare('SELECT status FROM setup_runs WHERE id = ?').pluck().get(going), 'running')
-  assert.equal(next.last_run_ids.length, 1, JSON.stringify(next))
-  assert.match(next.last_error ?? '', /^P2: A setup or column run working on this sheet fills/)
+  const row = (id: string) => db.prepare('SELECT status, error_message FROM setup_runs WHERE id = ?').get(id)
+  assert.deepEqual(row(itself), { status: 'cancelled', error_message: fireMod.STOPPED_BY_NEXT })
+  assert.deepEqual(row(byHand), { status: 'paused', error_message: null })
+  assert.equal(next.last_error, `P2: ${fireMod.PAUSED_BY_HAND}`)
+  assert.equal(next.last_run_ids.length, 2, JSON.stringify(next))
+  assert.ok(next.last_run_ids.includes(byHand), 'the run paused by hand stays in last_run_ids')
+
+  // Stopped by hand, its sheet runs again at the next firing (P1's run from the last one still goes: it says so).
+  await idle()
+  assert.ok('ok' in await controlSetupRun(uid, byHand, 'cancel', true))
+  const third = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
+  assert.equal(third.last_run_ids.length, 1, JSON.stringify(third))
+  assert.notEqual(third.last_run_ids[0], byHand)
+  assert.match(third.last_error ?? '', /^P1: A setup or column run working on this sheet fills/)
+  await idle()
   db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
   db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
   ok(store.deleteSchedule(uid, s.id))

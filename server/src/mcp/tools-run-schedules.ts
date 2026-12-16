@@ -14,7 +14,8 @@ export function registerRunScheduleTools(server: McpServer, ctx: McpAuthCtx): vo
       'Rerun a sheet\'s run columns (or a table\'s, sheet by sheet) on a schedule. Each firing is a column run '
       + '(as run_columns, as this token: COSTS MONEY each time) on the rows picked; max_cost_usd is the most each '
       + 'firing spends: one that could cost more starts and pauses where it runs out (a table\'s sheets share it), '
-      + 'and the next firing stops it if still paused. change and resume make the schedule this token\'s; '
+      + 'and the next firing stops it if it paused itself (one paused by hand stays, and its sheet is skipped until '
+      + 'it is resumed or stopped). change and resume make the schedule this token\'s; '
       + 'fire_now runs as this token. A firing missed while Cubex was stopped runs once. last_error says why one '
       + 'didn\'t start. list needs read; the rest run.',
     inputSchema: z.object({
