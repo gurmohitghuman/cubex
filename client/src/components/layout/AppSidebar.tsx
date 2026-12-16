@@ -28,20 +28,26 @@ const rowClass = (on: boolean) => `${ROW} ${on
   ? 'bg-white text-gray-900 font-medium shadow-[0_0_0_1px_theme(colors.gray.200)]'
   : 'text-gray-600 hover:bg-gray-100 hover:text-gray-900'}`
 
+// A row's words: kept in the page when collapsed (they name the row), faded out and clipped (no "…") as the
+// sidebar slides.
+const label = (collapsed: boolean) => 'overflow-hidden whitespace-nowrap transition-opacity duration-200 '
+  + `motion-reduce:transition-none ${collapsed ? 'opacity-0' : 'opacity-100'}`
+
 const NavLink: React.FC<{ item: Item; on: boolean; collapsed: boolean; children?: React.ReactNode }> = (
   { item, on, collapsed, children },
 ) => (
   <Link to={item.to} title={collapsed ? item.label : undefined} aria-current={on ? 'page' : undefined}
     data-testid={item.testId} className={rowClass(on)}>
     <item.icon className="h-4 w-4 flex-shrink-0" />
-    <span className={collapsed ? 'sr-only' : 'truncate'}>{item.label}</span>
+    <span className={label(collapsed)}>{item.label}</span>
     {children}
   </Link>
 )
 
 // The left sidebar of the home, Settings and Trash (the sheet page keeps its full width for the grid): the pages,
 // then at the bottom Trash, Settings, the docs, a new release when one is out, the version and Sign out. Collapsed
-// it shows its icons only (hooks/useSidebarCollapsed.ts).
+// it shows its icons only (hooks/useSidebarCollapsed.ts). It slides between the two widths (200 ms; at once with
+// reduced motion), its icons staying where they are and its words fading; a page opens at its width, unmoving.
 export const AppSidebar: React.FC = () => {
   const { pathname } = useLocation()
   const { logout } = useAuth()
@@ -55,12 +61,12 @@ export const AppSidebar: React.FC = () => {
   const trash: Item = { to: '/trash', label: 'Trash', icon: Trash2, testId: 'open-trash', current: p => p === '/trash' }
   return (
     <aside data-testid="app-sidebar" data-collapsed={collapsed ? 'true' : 'false'}
-      className={`flex h-screen flex-shrink-0 flex-col border-r border-gray-200 bg-gray-50 ${
-        collapsed ? 'w-14' : 'w-56'}`}>
-      <div className={`flex h-14 items-center gap-2 border-b border-gray-200 ${collapsed ? 'justify-center' : 'px-3'}`}>
+      className={'flex h-screen flex-shrink-0 flex-col overflow-hidden border-r border-gray-200 bg-white '
+        + `transition-[width] duration-200 ease-in-out motion-reduce:transition-none ${collapsed ? 'w-14' : 'w-56'}`}>
+      <div className="flex h-14 items-center gap-2 border-b border-gray-200 px-3.5">
         <Link to="/" className="flex min-w-0 items-center gap-2" title="Tables">
           <CubeLogo size="md" />
-          {!collapsed && <span className="truncate text-base font-brand-semibold text-gray-900">Cubex</span>}
+          <span className={`${label(collapsed)} text-base font-brand-semibold text-gray-900`}>Cubex</span>
         </Link>
         {!collapsed && (
           <button type="button" onClick={toggle} aria-label="Collapse the sidebar" title="Collapse the sidebar"
@@ -93,23 +99,23 @@ export const AppSidebar: React.FC = () => {
         <a href={`${DOCS}/${version?.version ?? 'main'}/docs`} target="_blank" rel="noopener noreferrer"
           title={collapsed ? 'Docs' : undefined} className={rowClass(false)} data-testid="open-docs">
           <BookOpen className="h-4 w-4 flex-shrink-0" />
-          <span className={collapsed ? 'sr-only' : 'truncate'}>Docs</span>
+          <span className={label(collapsed)}>Docs</span>
         </a>
         {newRelease && !collapsed && (
           <Link to="/settings/account" data-testid="sidebar-new-release"
-            className={'mx-1 my-1 rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs text-gray-700 '
-              + 'hover:border-gray-300'}>
+            className={'mx-1 my-1 w-[12.5rem] flex-shrink-0 rounded-md border border-gray-200 bg-white px-2.5 py-2 '
+              + 'text-xs text-gray-700 hover:border-gray-300'}>
             Cubex {newRelease} is out. <span className="underline">How to update</span>
           </Link>
         )}
         {!collapsed && version?.version && (
-          <p className="px-2.5 py-1 text-xs text-gray-400 tabular-nums" data-testid="sidebar-version">
+          <p className="whitespace-nowrap px-2.5 py-1 text-xs text-gray-400 tabular-nums" data-testid="sidebar-version">
             Cubex {version.version}
           </p>
         )}
         <button type="button" onClick={logout} aria-label="Sign out" title="Sign out" className={rowClass(false)}>
           <LogOut className="h-4 w-4 flex-shrink-0" />
-          <span className={collapsed ? 'sr-only' : 'truncate'}>Sign out</span>
+          <span className={label(collapsed)}>Sign out</span>
         </button>
       </nav>
     </aside>
