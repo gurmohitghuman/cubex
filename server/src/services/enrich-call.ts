@@ -135,10 +135,11 @@ export async function callEnrichment(c: TokenCaller, input: EnrichCallInput): Pr
   if ('fail' in priced) return priced;
   const est = priced.ok;
   const { status_column: _s, ...rest } = est;
-  const note = callPauseNote(est, input, c);
+  // The estimate's note: why a start would be refused, or else that it may pause at a limit (never both).
+  const no = callRefusal(est, input);
+  const note = no ?? callPauseNote(est, input, c);
   const estimate = note ? { ...rest, notes: [...(rest.notes ?? []), note] } : rest;
   if (input.estimateOnly) return { ok: { estimate_only: true, estimate } };
-  const no = callRefusal(est, input);
   if (no) return { fail: 'over_ceiling', message: no, estimate };
 
   const made = withoutChangeLog(() => createTable(c.userId, `Enrichment call ${uuidv4()}`, { hidden: true }));

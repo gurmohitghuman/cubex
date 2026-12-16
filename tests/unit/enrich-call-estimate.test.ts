@@ -153,10 +153,10 @@ type Estimate = {
 }
 // The call's estimate: written nothing, and the same as on a working table.
 // A call past a limit adds one note to the table's (it starts and pauses there): compared without it.
-async function same(label: string, toolId: string, items: Item[], fields?: string[], c = caller)
-  : Promise<Estimate | null> {
+async function same(label: string, toolId: string, items: Item[], fields?: string[], c = caller,
+  more: Record<string, unknown> = {}): Promise<Estimate | null> {
   const before = snapshot()
-  const out = await callEnrichment(c, { toolId, items, fields, estimateOnly: true })
+  const out = await callEnrichment(c, { toolId, items, fields, estimateOnly: true, ...more })
   const after = snapshot()
   check(`${label}: the estimate writes nothing`, JSON.stringify(before) === JSON.stringify(after), { before, after })
   if (!('ok' in out) || !('estimate' in out.ok)) { check(`${label}: priced`, false, out); return null }
@@ -209,6 +209,11 @@ check('...says so', unpriced?.price_known === false && unpriced.estimated_cost_u
 await refused('max_cost_usd under one item\'s most, with items reusing an answer', /One item could cost up to/,
   { maxCostUsd: 0.000001 })
 await refused('no known price', /allow_unpriced/, { toolId: OWN, items: [{ email: 'ada@acme.example' }] })
+// Its estimate says why a start would be refused, and never beside it that it starts and pauses.
+const under = await same('max_cost_usd under one item\'s most, estimate only', FIND, people, undefined, caller,
+  { maxCostUsd: 0.000001 })
+check('...its note is the refusal, with no pause note', (under?.notes ?? []).some(n => /^One item could cost up to/
+  .test(n) && n.includes('so nothing could run')) && !(under?.notes ?? []).some(n => n.includes('it starts')), under)
 // Past a limit it starts and pauses there: the estimate says so in one note, its numbers the same as on a table.
 setDailyLimitMicro(uid, 1)
 const daily = await same('today\'s limit nearly spent', FIND, people)
