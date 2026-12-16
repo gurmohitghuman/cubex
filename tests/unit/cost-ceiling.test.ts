@@ -85,7 +85,9 @@ ok('no ceiling: nothing is checked, allow_unpriced does nothing, the estimate ad
 assert.deepEqual(ceilingView({ highUsd: 2, unpriced: [] }, c(1)),
   { max_cost_usd: 1, over_ceiling: false, ceiling_problem: null, ceiling_note: ceilingNote({ highUsd: 2, unpriced: [] },
     c(1)) })
-assert.deepEqual(ceilingView({ highUsd: 2, unpriced: [], minStartUsd: 1.5 }, c(1)).over_ceiling, true)
+const refusedView = ceilingView({ highUsd: 2, unpriced: [], minStartUsd: 1.5 }, c(1))
+assert.equal(refusedView.over_ceiling, true)
+assert.equal(refusedView.ceiling_note, null, 'no "it starts" note beside a refusal')
 assert.deepEqual(ceilingView({ highUsd: 0.5, unpriced: [] }, c(1)),
   { max_cost_usd: 1, over_ceiling: false, ceiling_problem: null, ceiling_note: null })
 assert.match(ceilingProblem({ highUsd: 2, unpriced: ['x'], minStartUsd: 1.5 }, c(1), CAMEL) ?? '',

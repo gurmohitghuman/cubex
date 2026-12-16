@@ -131,13 +131,14 @@ export function ceilingNote(e: CeilingFigures, c: CeilingArgs, names: CeilingNam
 }
 
 // What an estimate answer adds once a ceiling is given (nothing without one): over_ceiling and ceiling_problem
-// when a start would be refused, ceiling_note when it may pause before its last rows.
+// when a start would be refused, ceiling_note when it would start but may pause before its last rows (never beside a
+// refusal: an estimate that said both read as a contradiction to agents in the tool-pick check, 2026-12-16).
 export function ceilingView(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE)
   : { max_cost_usd?: number; over_ceiling?: boolean; ceiling_problem?: string | null; ceiling_note?: string | null } {
   if (c.maxCostUsd === null) return {};
   const problem = ceilingProblem(e, c, names);
   return {
     max_cost_usd: c.maxCostUsd, over_ceiling: problem !== null, ceiling_problem: problem,
-    ceiling_note: ceilingNote(e, c, names),
+    ceiling_note: problem ? null : ceilingNote(e, c, names),
   };
 }
