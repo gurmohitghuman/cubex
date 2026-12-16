@@ -110,7 +110,8 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({
               onDrop={drag.handleDrop}
               onDragEnd={drag.handleDragEnd}
               className={[
-                'group relative flex items-stretch shrink-0 whitespace-nowrap transition-colors duration-150',
+                'group relative flex min-w-[7rem] items-stretch shrink-0 whitespace-nowrap',
+                'transition-colors duration-150',
                 isActive
                   ? 'bg-white text-cube-black'
                   : 'text-gray-500 hover:bg-gray-100 hover:text-gray-800',
@@ -134,7 +135,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({
                 aria-current={isActive ? 'page' : undefined}
                 // Its description shows on hover.
                 title={sheet.description || undefined}
-                className={`pl-3.5 pr-1.5 text-[13px] cursor-grab active:cursor-grabbing flex items-center gap-1.5 ${
+                className={`flex-1 pl-5 pr-2 text-[13px] cursor-grab active:cursor-grabbing flex items-center gap-1.5 ${
                   isActive ? 'font-semibold' : 'font-medium'}`}
               >
                 {sheet.name}
@@ -148,7 +149,7 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({
                   <button
                     type="button"
                     aria-label={`Sheet options for ${sheet.name}`}
-                    className={`pr-2 pl-0.5 flex items-center transition-colors ${
+                    className={`pr-3 pl-1 flex items-center transition-colors ${
                       isActive ? 'text-gray-400 hover:text-cube-black' : 'text-gray-400 hover:text-gray-700'
                     }`}
                   >

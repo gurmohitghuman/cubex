@@ -119,7 +119,7 @@ export const TablesTable: React.FC<TablesTableProps> = (
               title={table.starred ? 'Remove from Favorites' : 'Add to Favorites'}
               className="flex h-7 w-7 items-center justify-center rounded hover:bg-gray-100 focus:outline-none
                 focus-visible:ring-2 focus-visible:ring-gray-300">
-              <Star className={`h-4 w-4 ${table.starred ? 'fill-gray-900 text-gray-900'
+              <Star className={`h-4 w-4 ${table.starred ? 'fill-amber-400 text-amber-500'
                 : 'text-gray-300 group-hover:text-gray-400'}`} />
             </button>
 
