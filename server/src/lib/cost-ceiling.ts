@@ -89,8 +89,8 @@ const listOf = (names: string[]): string => {
 // model, a step, web search); rowMostUsd: the room an AI run's spend limit
 // keeps for one row at its most (summed over a setup's AI steps, rowMostSteps
 // of them); minStartUsd: the least the ceiling must hold for what runs first to
-// start (0 or absent: nothing asked), shared by minStartShared steps (each share
-// must hold one row of its step: services/setup-ceiling.ts minStartOf).
+// start (0 or absent: nothing asked): one row of each of the minStartShared steps
+// that start first (services/setup-ceiling.ts minStartOf).
 export interface CeilingFigures {
   highUsd: number; unpriced: string[]; rowMostUsd?: number; rowMostSteps?: number; minStartUsd?: number;
   minStartShared?: number;
@@ -109,9 +109,9 @@ export function ceilingProblem(e: CeilingFigures, c: CeilingArgs, names: Ceiling
     const need = moneyUp(least);
     const shared = e.minStartShared ?? 1;
     parts.push(shared > 1
-      ? `The ${shared} columns it runs first share the ${money(c.maxCostUsd)} ceiling (${names.max}) by their `
-        + `estimates, and each share must hold one row of its column, so it needs at least ${need} to start. `
-        + `Raise ${names.max} to at least ${need}.`
+      ? `The ${shared} columns it runs first need room for one row each, up to ${need} together, more than the `
+        + `${money(c.maxCostUsd)} ceiling (${names.max}), so they couldn't all start. Raise ${names.max} to at least `
+        + `${need}.`
       : `One row could cost up to ${need}, more than the ${money(c.maxCostUsd)} ceiling (${names.max}), so `
         + `nothing could run. Raise ${names.max} to at least ${need}.`);
   }

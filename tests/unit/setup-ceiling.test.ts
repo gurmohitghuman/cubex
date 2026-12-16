@@ -132,16 +132,17 @@ const twoId = setupOf('Two', {
 const two = await apply(twoId, { estimate_only: true, max_cost_usd: Math.ceil((2 * high + most) * 1e6) / 1e6 })
 assert.ok('ok' in two && 'estimate' in two.ok)
 assert.equal(two.ok.estimate.row_most_usd, Math.round(2 * most * 1e6) / 1e6)
-// Side by side they share the ceiling by their estimates: half of it is under one row of each.
+// Side by side each needs room for one row at its most first: this ceiling holds only one.
 assert.equal(two.ok.estimate.over_ceiling, true)
-assert.match(two.ok.estimate.ceiling_problem ?? '', new RegExp('^The 2 columns it runs first share the \\$[\\d.]+ '
-  + 'ceiling \\(max_cost_usd\\) by their estimates, and each share must hold one row of its column, so it needs at '
-  + `least \\$${(Math.ceil(2 * most * 100) / 100).toFixed(2)} to start\\.`))
+const least = `\\$${(Math.ceil(2 * most * 100) / 100).toFixed(2)}`
+assert.match(two.ok.estimate.ceiling_problem ?? '', new RegExp(`^The 2 columns it runs first need room for one row `
+  + `each, up to ${least} together, more than the \\$[\\d.]+ ceiling \\(max_cost_usd\\), so they couldn't all start\\. `
+  + `Raise max_cost_usd to at least ${least}\\.$`))
 const both = await apply(twoId, { estimate_only: true, max_cost_usd: Math.ceil(2 * most * 1e6) / 1e6 })
 assert.ok('ok' in both && 'estimate' in both.ok)
 assert.equal(both.ok.estimate.ceiling_problem, null)
 assert.match(both.ok.estimate.ceiling_note ?? '', /could cost up to \$[\d.]+, more than the/)
-ok("the note counts one row's most for each AI step; two side by side need a share holding one row each")
+ok("the note counts one row's most for each AI step; two side by side need room for one row each to start")
 
 // A negative listed price (one that varies) is no known price; a routing variant is priced as its model.
 const unpricedId = setupOf('Unpriced', { v: 1, inputs: ['Name'], keys: [], steps: [ai('Guess', 'test/varies')] })

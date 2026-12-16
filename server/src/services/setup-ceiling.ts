@@ -45,20 +45,17 @@ interface PricedStep {
   rows: number; high_usd: number | null; row_most_usd: number | null; max_per_row_usd?: number | null; layer: number;
 }
 const spends = (s: PricedStep): boolean => s.high_usd !== null && s.high_usd > 0;
-const needOf = (s: PricedStep): number => s.high_usd! + (s.row_most_usd ?? 0);
 export const rowStartOf = (s: PricedStep): number => (!spends(s) ? 0
   : microUsdUp(s.row_most_usd ?? s.max_per_row_usd ?? (s.rows > 0 ? s.high_usd! / s.rows : s.high_usd!)));
 
-// The least the ceiling must hold for what runs first to start (usd), and how many steps share it then (shared): the
-// steps of the first layer that spends share it by what each needs (underCeiling below), and each share must hold
-// one row of its step, or that step can't start and the setup pauses before anything finishes.
+// The least the ceiling must hold for what runs first to start (usd): one row of each step of the first layer that
+// spends (underCeiling below gives each that first), and how many steps those are (shared).
 export function minStartOf(steps: PricedStep[]): { usd: number; shared: number } {
   const paid = steps.filter(spends);
   if (!paid.length) return { usd: 0, shared: 0 };
   const first = Math.min(...paid.map(s => s.layer));
   const now = paid.filter(s => s.layer === first);
-  const whole = now.reduce((sum, s) => sum + needOf(s), 0);
-  return { usd: microUsdUp(Math.max(...now.map(s => rowStartOf(s) * whole / needOf(s)))), shared: now.length };
+  return { usd: microUsdUp(now.reduce((sum, s) => sum + rowStartOf(s), 0)), shared: now.length };
 }
 
 export function setupCeilingOf(e: SetupEstimate, c: { maxCostUsd: number | null; allowUnpriced: boolean })
@@ -129,10 +126,11 @@ const NOTHING = 1e-6;
 
 // A ceiling below the worst case of every step (it used to be refused; since 2026-12-15 the setup starts and pauses
 // where the ceiling runs out). Nothing is held for later layers, which start only once this one is done (what this
-// one leaves unspent is theirs then); the steps of this layer not started yet share what is left by their worst
-// cases. A step starts when its share holds one row of it (rowStartUsd), with that share as its limit: an AI run
-// starts a row only while the row's most fits, an enrichment or waterfall run pauses there. apply_setup and
-// run_columns refuse a ceiling that can't start every step of the first layer that spends (minStartOf).
+// one leaves unspent is theirs then). The steps of this layer not started yet each get one row of room first
+// (rowStartUsd), and share the rest of what is left by their worst cases; that share is the step's limit (an AI run
+// starts a row only while the row's most fits, an enrichment or waterfall run pauses there). When what is left can't
+// give each of them one row, none starts: the setup pauses before them. apply_setup and run_columns refuse a ceiling
+// that can't give one row to each step of the first layer that spends (minStartOf).
 function underCeiling(
   r: SetupRunRow, i: number, steps: StepRecord[], c: SetupCeiling, need: (j: number) => number,
 ): { refused: string } | { limitUsd: number | null } {
@@ -146,15 +144,19 @@ function underCeiling(
     else if ((st.state === 'waiting' || st.state === 'starting') && layers[j] === layers[i]
       && (c.highUsd[j] ?? 0) > 0) peers.push(j);
   }
+  const rowOf = (j: number) => c.rowStartUsd?.[j] ?? c.rowMostUsd?.[j] ?? 0;
   const left = floor6(c.maxCostUsd - committed);
-  const whole = need(i) + peers.reduce((sum, j) => sum + need(j), 0);
-  const share = whole > 0 ? floor6(left * need(i) / whole) : left;
-  const start = c.rowStartUsd?.[i] ?? c.rowMostUsd?.[i] ?? 0;
-  if (share > 0 && micro(start) <= micro(share)) return { limitUsd: share };
-  const shared = peers.length ? `, ${money(share)} of it for this step beside the others starting now` : '';
+  const rows = rowOf(i) + peers.reduce((sum, j) => sum + rowOf(j), 0);
+  if (left > 0 && micro(rows) <= micro(left)) {
+    const whole = need(i) + peers.reduce((sum, j) => sum + need(j), 0);
+    const share = floor6(rowOf(i) + (left - rows) * need(i) / whole);
+    if (share > 0) return { limitUsd: share };
+  }
+  const what = peers.length ? `one row of each step starting now can cost (up to ${money(rows)} together)`
+    : `one row of it can cost (up to ${money(rows)})`;
   return {
-    refused: `the ${money(c.maxCostUsd)} ceiling (max_cost_usd) has ${money(Math.max(left, 0))} left${shared}, less `
-      + `than one row of it can cost (up to ${money(start)}). ${afterCeiling(r)}`,
+    refused: `the ${money(c.maxCostUsd)} ceiling (max_cost_usd) has ${money(Math.max(left, 0))} left, less than `
+      + `${what}. ${afterCeiling(r)}`,
   };
 }
 

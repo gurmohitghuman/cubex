@@ -224,14 +224,15 @@ test('an AI run: refused under one row, paused at its spend limit, resumed with 
     for (const r of two) expect((await aiStatus(client, r.run_id, ['completed', 'failed'])).spend_limit_usd).toBe(5)
 
     // Data → Run columns with "Spend at most": under one row of each column it says why and can't start; with the
-    // least it names (the three side by side share it, each share holding one row) but under the estimate, it can
-    // start, and says it may pause where that runs out. Nothing is started here.
+    // least (the three start side by side, so one row at its most of each) but under the estimate, it can start,
+    // and says it may pause where that runs out. Nothing is started here.
     const names = ['Hi (Output)', 'Two (Output)', 'Three (Output)']
     const colEst = await call(client, 'run_columns', { sheet_id: sheetId, columns: names, mode: 'all' })
     const tiny = await call(client, 'run_columns', { sheet_id: sheetId, columns: names, mode: 'all',
       max_cost_usd: TINY })
-    expect(tiny.estimate.ceiling_problem).toMatch(/^The 3 columns it runs first share the \$0\.000001 ceiling/)
-    const overRow = Number(/to at least \$([\d.]+)\.$/.exec(tiny.estimate.ceiling_problem)![1])
+    expect(tiny.estimate.ceiling_problem).toMatch(new RegExp('^The 3 columns it runs first need room for one row '
+      + 'each, up to \\$[\\d.]+ together, more than the \\$0\\.000001 ceiling'))
+    const overRow = Math.round(colEst.estimate.columns.reduce((n: number, c: any) => n + c.row_most_usd, 0) * 1e6) / 1e6
     expect(overRow).toBeLessThan(colEst.estimate.high_usd + colEst.estimate.row_most_usd)
     await page.getByTestId('data-menu').click()
     await page.getByTestId('run-columns').click()
@@ -239,7 +240,7 @@ test('an AI run: refused under one row, paused at its spend limit, resumed with 
     await form.getByRole('radio', { name: 'All rows' }).check()
     const spend = page.getByTestId('run-columns-max-cost')
     await spend.fill(String(TINY))
-    await expect(page.getByTestId('column-run-over')).toContainText(`to at least $${overRow}.`)
+    await expect(page.getByTestId('column-run-over')).toContainText('so they couldn\'t all start')
     await expect(page.getByTestId('run-columns-start')).toBeDisabled()
     await spend.fill(String(overRow))
     await expect(page.getByTestId('column-run-may-pause')).toContainText('it starts, and pauses where the ceiling')

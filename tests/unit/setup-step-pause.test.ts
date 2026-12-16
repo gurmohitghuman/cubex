@@ -135,31 +135,40 @@ const reuse = { rows: 10, high_usd: 0.1, row_most_usd: null, max_per_row_usd: 0.
 assert.deepEqual(minStartOf([reuse]), { usd: 0.05, shared: 1 })
 assert.deepEqual(setupCeilingOf({ rows: 10, low_usd: 0, high_usd: 0.1, row_most_usd: 0, unpriced: [],
   steps: [reuse] } as never, { maxCostUsd: 0.02, allowUnpriced: false }).rowStartUsd, [0.05])
-// Side by side: X needs $1.01 ($0.01 a row), Y $5.50 ($0.50 a row): Y's share must hold its row, $0.50 * 6.51 / 5.50.
+// Side by side: X ($0.01 a row) and Y ($0.50 a row) start first, so the least is one row of each; Z waits for them.
 const x = { rows: 100, high_usd: 1, row_most_usd: 0.01, layer: 1 }
 const y = { rows: 10, high_usd: 5, row_most_usd: 0.5, layer: 1 }
 const later = { rows: 10, high_usd: 9, row_most_usd: 3, layer: 2 }
 const least = minStartOf([x, y, later])
-assert.deepEqual(least, { usd: 0.591819, shared: 2 })
-assert.match(ceilingProblem({ highUsd: 15, unpriced: [], minStartUsd: least.usd, minStartShared: least.shared },
-  { maxCostUsd: 0.4, allowUnpriced: false }) ?? '', /^The 2 columns it runs first share the \$0\.40 ceiling/)
-assert.equal(ceilingProblem({ highUsd: 15, unpriced: [], minStartUsd: least.usd, minStartShared: 2 },
-  { maxCostUsd: 0.6, allowUnpriced: false }), null)
-ok("an enrichment's one row is its max per row; side by side, each share must hold one row of its step")
+assert.deepEqual(least, { usd: 0.51, shared: 2 })
+const figures = { highUsd: 15, unpriced: [], minStartUsd: least.usd, minStartShared: least.shared }
+assert.equal(ceilingProblem(figures, { maxCostUsd: 0.4, allowUnpriced: false }), 'The 2 columns it runs first need '
+  + 'room for one row each, up to $0.51 together, more than the $0.40 ceiling (max_cost_usd), so they couldn\'t all '
+  + 'start. Raise max_cost_usd to at least $0.51.')
+assert.equal(ceilingProblem(figures, { maxCostUsd: 0.51, allowUnpriced: false }), null)
+ok("an enrichment's one row is its max per row; side by side, the least is one row of each")
 
-// The gate agrees: at $0.60 both start; Y's share is at least its row.
-const shared = insertSetupRun({ userId: uid, sheetId: sid, setupId: null, setupName: 'Two', targetRowIds: null,
-  plan: { spec, layers: [0, 0], ceiling: { maxCostUsd: 0.6, allowUnpriced: false, highUsd: [1, 5],
-    rowMostUsd: [0.01, 0.5], rowStartUsd: [0.01, 0.5] } }, allowSecrets: true, autoRun: false })
+// The gate agrees: each gets one row first and shares the rest by its worst case. At the least, exactly one row each;
+// at $0.61, X gets $0.01 + $0.10 * 1.01 / 6.51 and Y the rest; under the least, neither starts.
+const sharedAt = (max: number) => loadSetupRun(insertSetupRun({ userId: uid, sheetId: sid, setupId: null,
+  setupName: 'Two', targetRowIds: null, plan: { spec, layers: [0, 0], ceiling: { maxCostUsd: max,
+    allowUnpriced: false, highUsd: [1, 5], rowMostUsd: [0.01, 0.5], rowStartUsd: [0.01, 0.5] } }, allowSecrets: true,
+  autoRun: false }))!
 const waiting = (): Step[] => [{ state: 'waiting' }, { state: 'waiting' }]
-let gate = stepGate(loadSetupRun(shared)!, 0, waiting())
-assert.ok('limitUsd' in gate, JSON.stringify(gate))
-const xLimit = gate.limitUsd!
-const firstGone = waiting()
-firstGone[0] = running(aiRun('running', xLimit))
-gate = stepGate(loadSetupRun(shared)!, 1, firstGone)
-assert.ok('limitUsd' in gate && gate.limitUsd! >= 0.5, JSON.stringify(gate))
-ok('at that least, every step of the first layer starts')
+const both = (max: number) => {
+  const r = sharedAt(max)
+  const first = stepGate(r, 0, waiting())
+  if (!('limitUsd' in first)) return [first]
+  const after = waiting()
+  after[0] = running(aiRun('running', first.limitUsd))
+  return [first, stepGate(r, 1, after)]
+}
+assert.deepEqual(both(0.51), [{ limitUsd: 0.01 }, { limitUsd: 0.5 }])
+assert.deepEqual(both(0.61), [{ limitUsd: 0.025514 }, { limitUsd: 0.584486 }])
+const under = both(0.5)[0]
+assert.ok('refused' in under && under.refused.startsWith('the $0.50 ceiling (max_cost_usd) has $0.50 left, less than '
+  + 'one row of each step starting now can cost (up to $0.51 together). Stop the setup'), JSON.stringify(under))
+ok('at that least every step of the first layer starts with one row; under it, none does')
 
 // --- A step that pays nothing here ----------------------------------------------------------------------------------
 const zero = insertSetupRun({ userId: uid, sheetId: sid, setupId: null, setupName: 'Two', targetRowIds: null,
