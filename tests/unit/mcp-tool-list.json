@@ -1,10 +1,49 @@
 {
-  "release": "v0.8.57",
+  "release": "v0.8.58",
   "lines": [
     {
       "change": "changed",
       "tools": [
-        "get_tool_guide"
+        "run_ai_column",
+        "apply_setup",
+        "run_columns",
+        "manage_run_schedule",
+        "file_link"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "run_enrichment"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "apply_setup",
+        "run_columns",
+        "control_run",
+        "get_run",
+        "manage_run_schedule"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "run_enrichment",
+        "waterfall_column"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "waterfall_column"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "manage_sheet"
       ]
     }
   ],
@@ -4107,6 +4146,20 @@
                             "maxItems": 100,
                             "type": "array"
                           },
+                          "providers": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "skip_providers": {
                             "items": {
                               "type": "string"
@@ -4191,6 +4244,20 @@
                     "maxItems": 100,
                     "type": "array"
                   },
+                  "providers": {
+                    "anyOf": [
+                      {
+                        "items": {
+                          "type": "string"
+                        },
+                        "maxItems": 100,
+                        "type": "array"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "requires": {
                     "items": {
                       "items": {
@@ -4253,6 +4320,20 @@
                             },
                             "maxItems": 100,
                             "type": "array"
+                          },
+                          "providers": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "skip_providers": {
                             "items": {
@@ -4364,6 +4445,20 @@
                             },
                             "maxItems": 100,
                             "type": "array"
+                          },
+                          "providers": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "skip_providers": {
                             "items": {
@@ -4490,6 +4585,20 @@
                             "maxItems": 100,
                             "type": "array"
                           },
+                          "providers": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
                           "skip_providers": {
                             "items": {
                               "type": "string"
@@ -4586,6 +4695,20 @@
                             },
                             "maxItems": 100,
                             "type": "array"
+                          },
+                          "providers": {
+                            "anyOf": [
+                              {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "maxItems": 100,
+                                "type": "array"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
                           },
                           "skip_providers": {
                             "items": {
