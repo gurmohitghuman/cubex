@@ -7,8 +7,9 @@
 // from now, so a firing missed while Cubex was stopped fires once (every N hours keeps its own times). A table's
 // max_cost_usd is for the whole firing: each sheet's column run gets what its estimate needs out of what is left.
 // Fire now runs as the caller. What a firing couldn't start (no ceiling left for one row, the sheet busy or in the
-// trash, a column gone, the token revoked) is kept as last_error; the schedule goes on. The firing before, if still
-// paused (at its ceiling, a limit, or by hand), is stopped first: each firing spends its own max_cost_usd.
+// trash, a column gone, the token revoked) is kept as last_error; the schedule goes on. The firing before, if Cubex
+// paused it (at its ceiling, a limit, a cap), is stopped first: each firing spends its own max_cost_usd. One paused by
+// hand stays paused: that sheet is skipped, saying so, until it is resumed or stopped.
 import { db } from '../lib/db';
 import { RUN_SCHEDULE_SWEEP_MS } from '../lib/constants-setups';
 import { currentActor, runAs, type Actor } from '../lib/actor';
@@ -72,9 +73,12 @@ export interface FiringTurn { sheetId: string; run: Run; max: number | null; sai
 
 // The sheets a firing takes, as it takes them: each live sheet's columns (a table's: the named ones it has), and a
 // table's max_cost_usd handed out in its sheet order. go starts (or, for an estimate, prices) one sheet's column run
-// and answers whether it went; a table's share is spent only then. errors: what couldn't start, and why.
+// and answers whether it went; a table's share is spent only then. held: sheets whose run from the firing before was
+// paused by hand (skipped, taking no share). errors: what couldn't start, and why.
+export const PAUSED_BY_HAND = 'Its run from the firing before was paused by hand, so this firing skipped it: resume or '
+  + 'stop that run (it is in last_run_ids) and the next firing runs here again.';
 export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boolean,
-  go: (t: FiringTurn) => Promise<boolean>): Promise<string[]> {
+  go: (t: FiringTurn) => Promise<boolean>, held: ReadonlyMap<string, string> = new Map()): Promise<string[]> {
   const errors: string[] = [];
   const sheets = targetSheets(s);
   if (sheets.length === 0) return [`Its ${s.sheet_id ? 'sheet' : 'table'} is in the trash.`];
@@ -91,6 +95,7 @@ export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boo
       continue;
     }
     const said = (message: string) => errors.push(sheets.length > 1 ? `${sheetName(s, sheetId)}: ${message}` : message);
+    if (held.has(sheetId)) { said(PAUSED_BY_HAND); continue; }
     const run: Run = { columns, mode: s.rows, rowIds: null, where: null, allowUnpriced: s.allow_unpriced === 1,
       webhookId: null };
     let max = left;
@@ -111,22 +116,31 @@ export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boo
   return errors;
 }
 
-// The column runs of the firing before still paused are stopped (compare-and-set on paused: one resumed meanwhile goes
-// on), as control_run's cancel stops them: a paused one would hold its columns from every firing after it.
+// The column runs of the firing before that are still paused. One Cubex paused itself (at its ceiling, a limit, a
+// cap: it says why in error_message) is stopped (compare-and-set: one resumed meanwhile goes on), as control_run's
+// cancel stops it, or it would hold its columns from every firing after it. One paused by hand (a person or an agent,
+// with no message: a resume clears it) stays paused: returned by its sheet, which this firing skips.
 export const STOPPED_BY_NEXT = 'The next firing of its schedule stopped it.';
-async function stopPausedFirings(s: ScheduleRow): Promise<void> {
+async function settlePausedFirings(s: ScheduleRow): Promise<Map<string, string>> {
+  const held = new Map<string, string>();
   const stop = db.prepare(`UPDATE setup_runs SET status = 'cancelled', error_message = ?, updated_at = datetime('now')
-    WHERE id = ? AND user_id = ? AND status = 'paused'`);
+    WHERE id = ? AND user_id = ? AND status = 'paused' AND error_message IS NOT NULL`);
   for (const id of s.last_run_ids ? JSON.parse(s.last_run_ids) as string[] : []) {
-    if (stop.run(STOPPED_BY_NEXT, id, s.user_id).changes === 0) continue;
+    if (stop.run(STOPPED_BY_NEXT, id, s.user_id).changes === 0) {
+      const r = loadSetupRun(id);
+      if (r && r.user_id === s.user_id && r.status === 'paused') held.set(r.sheet_id, id);
+      continue;
+    }
     try { await cancelStepRuns(loadSetupRun(id)!); } catch (err) {
       console.error(`Column run ${id} of schedule ${s.id} couldn't stop all its runs:`, err);
     }
   }
+  return held;
 }
 
-// One firing: the column runs it started, and what it couldn't start. by: fire now's caller, else whoever the
-// schedule fires as (a token gone or revoked since stops it).
+// One firing: the column runs it started (and those from before it left paused by hand, so the next firing still
+// knows them), and what it couldn't start. by: fire now's caller, else whoever the schedule fires as (a token gone or
+// revoked since stops it).
 type By = { actor: Actor; secrets: boolean };
 async function fire(s: ScheduleRow, by?: By): Promise<{ runIds: string[]; errors: string[] }> {
   const runIds: string[] = [];
@@ -140,7 +154,8 @@ async function fire(s: ScheduleRow, by?: By): Promise<{ runIds: string[]; errors
   }
   const actor: Actor = by?.actor ?? { via: 'cubex', tokenName: s.token_name, tokenId: s.access_token_id };
   const secrets = by ? by.secrets : s.allow_secrets === 1;
-  await stopPausedFirings(s);
+  const held = await settlePausedFirings(s);
+  runIds.push(...held.values());
   const errors = await eachFiringSheet(s, actor, secrets, async ({ sheetId, run, max, said }) => {
     const out = await runAs(actor, () => runColumns(s.user_id, sheetId,
       { ...run, estimateOnly: false, maxCostUsd: max }, { hasSecretsScope: secrets }));
@@ -150,7 +165,7 @@ async function fire(s: ScheduleRow, by?: By): Promise<{ runIds: string[]; errors
       return true;
     }
     return false;
-  });
+  }, held);
   return { runIds, errors };
 }
 const sheetName = (s: ScheduleRow, id: string) =>

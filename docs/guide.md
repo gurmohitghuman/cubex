@@ -230,7 +230,7 @@ To keep the values as they are now, say before running a column again, choose **
 
 Run a sheet's columns again on a schedule: enrich the rows that came in overnight every morning, or score a list again every week. Open **⋯** in the toolbar and choose **Scheduled reruns**. Pick the columns (none ticked means every AI, HTTP API, enrichment and waterfall column), which rows (empty, out of date, failed or every row), how often (every day, every weekday, every week, every month or every few hours) and when, and if you like the most one run may spend. You see what a run would cost now before you add it.
 
-Each run costs what running those columns costs, and stops once it has spent your most: one that could cost more starts and pauses there. The next run stops a run still paused from before, so each one gets your most again. **Run now** runs a schedule once, right away, and **Pause** holds it until you resume it. A run missed while Cubex was stopped runs once when it starts again. Agents use `manage_run_schedule`; the [MCP guide](mcp.md#scheduled-reruns) has the details.
+Each run costs what running those columns costs, and stops once it has spent your most: one that could cost more starts and pauses there. The next run stops a run that paused at your most (or at a limit), so each one gets your most again. A run you paused yourself stays paused: the schedule skips that sheet, and says so, until you resume or stop it. **Run now** runs a schedule once, right away, and **Pause** holds it until you resume it. A run missed while Cubex was stopped runs once when it starts again. Agents use `manage_run_schedule`; the [MCP guide](mcp.md#scheduled-reruns) has the details.
 
 ## Trash and history
 
