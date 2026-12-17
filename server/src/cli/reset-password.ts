@@ -51,6 +51,12 @@ async function main(): Promise<void> {
     console.error(`No database at ${DB_PATH}. Set DB_PATH if Cubex keeps its data somewhere else.`);
     process.exit(1);
   }
+  // Opening the database reads the whole file first to check it (lib/db.ts), unless this mark says it was checked.
+  // The reset changes one row, a failed check only logs, and the server checks the file at each start, so the reset
+  // skips that read: on a 1.1 GB database the screen sat on "Checking the database file" with no question in sight.
+  const { DB_CHECKED_ENV } = await import('../lib/constants');
+  process.env[DB_CHECKED_ENV] = DB_PATH;
+  console.log(`Cubex data: ${DB_PATH}`);
   const { db } = await import('../lib/db');
 
   const user = db.prepare('SELECT id FROM users LIMIT 1').get() as { id: string } | undefined;
@@ -59,7 +65,8 @@ async function main(): Promise<void> {
     return;
   }
 
-  const password = await askHidden('New password: ');
+  // Nothing shows while a password is typed, so the question says so: no echo looked like a stuck command.
+  const password = await askHidden('New password (it stays hidden as you type, then press Enter): ');
   const invalid = newPasswordError(password);
   if (invalid) {
     console.error(invalid);
