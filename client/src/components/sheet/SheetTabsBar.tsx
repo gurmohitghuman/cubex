@@ -68,9 +68,10 @@ export const SheetTabsBar: React.FC<SheetTabsBarProps> = ({
     // FLAT design: a single flat bar, no shadows/gradients/raised tabs. The active tab is
     // signalled by a solid brand top-line + white fill + darker text; inactive tabs are
     // flat gray on the bar. Plain rectangles, minimal chrome.
-    <div className="flex items-stretch border-t border-gray-200 bg-gray-50 pl-6 pr-2 h-9">
-      {/* Add-rows control on the left (its original position); sheet tabs follow it. */}
-      <div className="flex items-center pr-3 mr-3 border-r border-gray-200">
+    <div className="flex items-stretch border-t border-gray-200 bg-gray-50 pl-6 pr-2 h-11">
+      {/* Add-rows control on the left (its original position); sheet tabs follow it. It keeps its width: many
+          tabs once squeezed it until "more rows" broke onto two lines. */}
+      <div className="flex shrink-0 items-center pr-3 mr-3 border-r border-gray-200">
         {onAddRows && <AddRowButton onAddRows={onAddRows} />}
       </div>
       {/* Scrolls sideways when the tabs don't fit (a wheel scrolls it too), so

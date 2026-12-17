@@ -182,7 +182,9 @@ export const AGGridSpreadsheet: React.FC<AGGridSpreadsheetProps> = (props) => {
         suppressFieldDotNotation={true}
         suppressDragLeaveHidesColumns={true} maintainColumnOrder={true}
         getRowId={getRowId}
-        alwaysShowHorizontalScroll={true} suppressAutoSize={true} skipHeaderOnAutoSize={true}
+        // The sideways scroll bar shows only when the columns are wider than the grid: forced on, it drew an empty
+        // strip above the sheet tabs wherever scroll bars always show (a Mac with a mouse, Windows).
+        suppressAutoSize={true} skipHeaderOnAutoSize={true}
       />
       </RunCellContext.Provider>
 
