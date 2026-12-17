@@ -27,7 +27,7 @@ export const AddRowButton: React.FC<AddRowButtonProps> = ({ onAddRows }) => {
   }
 
   return (
-    <div className="flex items-center space-x-2 text-xs text-gray-600">
+    <div className="flex items-center space-x-2 text-xs text-gray-600 whitespace-nowrap">
       <button
         onClick={submit}
         className="flex items-center space-x-1 px-2 py-1 hover:text-gray-700 hover:bg-gray-100 rounded transition-colors duration-150 border border-dashed border-gray-300 hover:border-gray-400 whitespace-nowrap"
