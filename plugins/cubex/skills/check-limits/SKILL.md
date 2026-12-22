@@ -11,8 +11,8 @@ description: "Check what Cubex allows before a big job, or why it refused one: r
 
 ## Money
 
-- `get_account` (action `balances`) (free): the treg balance that pays for enrichments, the enrichment daily limit (`limit_usd`, `used_today_usd`, `remaining_usd`, UTC days; only the user can change it, in Settings), and what OpenRouter reports for the AI key.
-- One run: an enrichment's `max_cost_per_row_usd` and `spend_limit_usd` (it pauses there). `estimate_only: true` on `run_ai_column`, `run_enrichment` or `run_http_enrichment` prices a run without starting it.
+- `get_account` (action `balances`) (free): the treg balance that pays for enrichments, the enrichment daily limit (`enrichment_daily_limit`: `limit_usd`, `used_today_usd`, `remaining_usd`, UTC days; only the user can change it, in Settings), what OpenRouter reports for the AI key, and `access_token`, this token's own spend cap for its whole life (`spend_cap_usd`, `spent_usd`, `left_usd`; null: no cap).
+- One run: an enrichment's `max_cost_per_row_usd` and `spend_limit_usd`, an AI run's `max_cost_usd` or `spend_limit_usd` (the run pauses there). `estimate_only: true` on `run_ai_column`, `run_enrichment` or `run_http_enrichment` prices a run without starting it.
 - Auto-run: `get_sheet`'s `column_details` shows `auto_run`, `auto_run_caps` (`usd_per_day` for an enrichment, `rows_per_day` for an HTTP API column) and `auto_run_paused` per column.
 - Spent so far: `get_account` (action `usage`) with `range` (`this_week`, `this_month`, `last_week`, `last_month`) and `group_by` (`column`, `day` or `run`), for one sheet or the whole account.
 
@@ -23,6 +23,7 @@ Each access token, over MCP and REST together:
 - 120 requests a minute.
 - 30 run starts a minute (reruns and previews count, estimates don't).
 - 5 CSV imports a minute over MCP (each upload link counts as one).
+- 5 sheet copies a minute.
 - Row transfers: 10 a minute for the whole account, one at a time.
 
 Going over returns an error that says when to try again. Wait that long, then retry once. Don't loop.
@@ -33,4 +34,4 @@ While a sheet imports, sorts, renames or deletes a column, or fills a clean, for
 
 ## Report
 
-A short table: rows and columns left, money left (balance, daily limit left, auto-run caps), the token's request limits, and anything that would block the planned job.
+A short table: rows and columns left, money left (balance, daily limit left, the token's cap, auto-run caps), the token's request limits, and anything that would block the planned job.

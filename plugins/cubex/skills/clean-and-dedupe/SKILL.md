@@ -26,6 +26,7 @@ Everything here is free: no AI call, nothing sent anywhere. Never use an AI colu
 | `domain` | The root domain of a website or an email address |
 | `phone` | One format: `phone_format` national, international or e164; `phone_country` for numbers without a country code |
 | `title_case`, `lowercase`, `trim` | Case and spaces |
+| `fix_encoding` | Repairs text read with the wrong character set: `CafÃ©` becomes `Café` |
 
 - Pass `preview: true` first and show the user a few before and after values.
 - The name and company cleaners drop emoji and leave a cell that is only a placeholder (n/a, none, null, unknown, test) blank, counted in `blank_rows`.

@@ -71,7 +71,7 @@ export function registerRunStartTools(server: McpServer, ctx: McpAuthCtx) {
           description: z.string().describe('Tells the model what to put in this column'),
         })).min(1).optional()
           .describe('Typed columns filled from one JSON answer per row, in a SINGLE AI call. Omit for one column.'),
-        model: z.string().optional().describe('OpenRouter model id, e.g. openai/gpt-4o-mini'),
+        model: z.string().optional().describe('OpenRouter model id from list_models. Leave out for the default'),
         concurrency: z.number().int().min(1).max(MAX_AI_CONCURRENCY).optional()
           .describe(`Rows at once, 1-${MAX_AI_CONCURRENCY}: the main speed lever. Default: the sheet's saved one. `
             + `Free models (ids ending ":free") fail with 429 above about ${FREE_MODEL_CONCURRENCY_WARN}.`),

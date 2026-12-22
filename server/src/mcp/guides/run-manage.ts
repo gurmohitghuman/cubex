@@ -66,8 +66,8 @@ export const RUN_MANAGE_GUIDES: Record<string, ToolGuide> = {
         + '"model_output" (try another model), "concurrency" (rerun with a lower concurrency), "configuration" (fix '
         + 'a setting), "unknown". HTTP classes: "retryable" (rate limit, timeout, 5xx), "not_found" (404 or 410; on '
         + 'every row, a wrong URL path), "configuration" (URL, auth, headers, {{name}}, JSONPath, blocked address), '
-        + '"response_format" (not JSON), "unknown". Retry only the transient ones with control_run rerun (mode errored '
-        + 'for AI, missing for HTTP).',
+        + '"response_format" (not JSON), "unknown". Retry only the transient ones with control_run rerun (mode '
+        + 'errored: the ❌ rows only, for every run type).',
       'Rows add cost_usd (an AI row on your own provider key: only OpenRouter\'s fee, and provider_cost_usd); AI '
         + 'rows paid_with, tokens and searches; enrichment rows found_by; waterfall rows answered_by and trace (each '
         + 'step reached: outcome, value, cost).',
