@@ -241,7 +241,7 @@ async function main() {
   check('a preview row whose billed call came back empty is an error that still carries its cost',
     !!empty.error && empty.costUsd === 0.003)
   reply = { content: 'ok', usage: { cost: 0.001, is_byok: true, cost_details: { upstream_inference_cost: 0.004 } } }
-  const byok = await askWriterModel(client, 'test/model', 'system', 'user', 50)
+  const byok = await askWriterModel(client, 'test/model', 'system', 'user')
   check("an AI helper's call says what the user's own provider key billed", byok.cost === 0.001
     && byok.providerCost === 0.004)
 

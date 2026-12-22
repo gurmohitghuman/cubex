@@ -59,7 +59,7 @@ export async function writeFormula(
   // Every call it makes goes in the usage history as an AI helper's (services/usage-calls.ts).
   const spent = noSpend();
   const ask = async (user: string) => {
-    const answer = await askWriterModel(openai, picked.model, FORMULA_SYSTEM_PROMPT, user, 600);
+    const answer = await askWriterModel(openai, picked.model, FORMULA_SYSTEM_PROMPT, user);
     addCall(spent, { costUsd: answer.cost, providerCostUsd: answer.providerCost });
     return answer;
   };

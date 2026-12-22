@@ -7,6 +7,7 @@ import { redactSecrets } from '../lib/http-request';
 import { safeParseJSON, toModalConfig } from '../lib/http-config-shape';
 import { usageOf } from '../lib/responses-adapter';
 import { recordOneCall } from '../services/usage-calls';
+import { aiMaxTokens } from '../lib/constants-ai';
 
 const router = express.Router();
 
@@ -74,7 +75,8 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
         { role: 'user', content: userMessage },
       ],
       temperature: 0.2,
-      max_tokens: 1500,
+      // Room for a model that thinks before it answers (lib/constants-ai.ts aiMaxTokens).
+      max_tokens: aiMaxTokens(null),
       // OpenRouter says what the call cost: it goes in the usage history (services/usage-calls.ts).
       ...({ usage: { include: true } } as object),
     });

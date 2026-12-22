@@ -58,7 +58,7 @@ export const FormulaWriter: React.FC<Props> = ({ sheetId, initialWords, onWritte
         </button>
         <span className="text-xs text-gray-500">
           {model === null ? '' : model.model
-            ? `Uses ${model.model} (${SOURCE[model.source ?? 'account']}). Costs a fraction of a cent.`
+            ? `Uses ${model.model} (${SOURCE[model.source ?? 'account']}). Usually costs less than a cent.`
             : 'No default AI model yet: pick one in Settings → AI, or write the formula yourself below.'}
         </span>
       </div>

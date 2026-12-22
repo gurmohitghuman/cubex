@@ -1,4 +1,5 @@
 import { api } from './client'
+import { AI_HELPER_TIMEOUT_MS } from '../../lib/constants'
 
 // Formula columns (server routes/sheets-formula.ts, services/formula-*.ts): a
 // column worked out for free from each row by a JavaScript formula reading
@@ -73,7 +74,8 @@ export const formulaAPI = {
 
   // One small call to the sheet's AI model; nothing is saved.
   write: (sheetId: string, words: string): Promise<WrittenFormula> =>
-    api.post(`/sheets/${sheetId}/formula-columns/write`, { words }, quiet).then(res => res.data),
+    api.post(`/sheets/${sheetId}/formula-columns/write`, { words }, { ...quiet, timeout: AI_HELPER_TIMEOUT_MS })
+      .then(res => res.data),
 
   // Creates the formula column (or changes one). Answers once the fill is done or after a few seconds.
   start: (sheetId: string, body: FormulaColumnBody): Promise<FormulaStartResult> =>

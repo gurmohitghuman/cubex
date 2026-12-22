@@ -259,3 +259,8 @@ export const LOCAL_CITY_MOSTS = [100, 500, 1000, 5000];
 // Kinds of business, with commas, one city search takes (server LOCAL_MAX_CATEGORIES).
 export const LOCAL_MAX_CATEGORIES = 3;
 export const LOCAL_CITY_MOST_DEFAULT = 500;
+
+// How long the app waits for one AI helper's answer: an "Only run if" rule or a formula from plain words, AI Generate
+// and AI fix this. A model that thinks first can take minutes, and the call is billed either way. A little over the
+// server's own wait (lib/constants-ai.ts AI_REQUEST_TIMEOUT_MS, 3 minutes), so its error is the one that shows.
+export const AI_HELPER_TIMEOUT_MS = 200_000;

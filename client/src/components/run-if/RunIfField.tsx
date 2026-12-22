@@ -90,7 +90,7 @@ export const RunIfField: React.FC<Props> = ({ sheetId, value, onChange, active, 
         </button>
         <span className="text-xs text-gray-500" data-testid="run-if-model">
           {model === null ? '' : model.model
-            ? `Uses ${model.model} (${SOURCE[model.source ?? 'account']}). Costs a fraction of a cent.`
+            ? `Uses ${model.model} (${SOURCE[model.source ?? 'account']}). Usually costs less than a cent.`
             : 'No default AI model yet: pick one in Settings → AI, or write the rule yourself below.'}
         </span>
       </div>

@@ -8,6 +8,7 @@ import { hostFromUrl, safeParseJSON, toModalConfig } from '../lib/http-config-sh
 import { getSheetColumns } from '../lib/sql-helpers';
 import { usageOf } from '../lib/responses-adapter';
 import { recordOneCall } from '../services/usage-calls';
+import { aiMaxTokens } from '../lib/constants-ai';
 
 const router = express.Router();
 
@@ -102,7 +103,8 @@ router.post('/generate-config', authenticateToken, async (req: AuthRequest, res)
         { role: 'user', content: userMessage },
       ],
       temperature: 0.2,
-      max_tokens: 2000,
+      // Room for a model that thinks before it answers (lib/constants-ai.ts aiMaxTokens).
+      max_tokens: aiMaxTokens(null),
       ...(tools.length > 0 ? { tools } : {}),
       // OpenRouter says what the call cost: it goes in the usage history (services/usage-calls.ts).
       ...({ usage: { include: true } } as object),

@@ -132,7 +132,7 @@ export async function generateRule(
   try {
     return await ruleAttempts(userId, sheetId, picked, async (refused) => {
       const answer = await askWriterModel(openai, picked.model, RULE_SYSTEM_PROMPT,
-        ruleUserMessage(asked, samples, refused), 400);
+        ruleUserMessage(asked, samples, refused));
       addCall(spent, { costUsd: answer.cost, providerCostUsd: answer.providerCost });
       return answer;
     });
