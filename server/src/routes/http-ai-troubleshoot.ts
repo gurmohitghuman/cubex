@@ -1,12 +1,6 @@
 import express from 'express';
 import { db } from '../lib/db';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
-import { resolveAiModel } from '../lib/ai-model-resolve';
-import { getOpenRouterClient } from '../services/openrouter';
-import { redactSecrets } from '../lib/http-request';
-import { safeParseJSON, toModalConfig } from '../lib/http-config-shape';
-import { usageOf } from '../lib/responses-adapter';
-import { recordOneCall } from '../services/usage-calls';
 import { getSheetColumns } from '../lib/sql-helpers';
 import { templateTokenIs } from '../lib/template-token-match';
 import { extractTemplateTokenNames } from '../lib/http-request-template';
@@ -14,6 +8,12 @@ import { lookupApiKey } from '../lib/http-api-key-lookup';
 import {
   hideEchoes, hideKeys, holdsStandIn, keysFit, putKeysBack, siteOf, withoutStandIns, type HelperConfig, type HiddenKeys,
 } from '../lib/http-config-keys';
+import { resolveAiModel } from '../lib/ai-model-resolve';
+import { getOpenRouterClient } from '../services/openrouter';
+import { redactSecrets } from '../lib/http-request';
+import { safeParseJSON, toModalConfig } from '../lib/http-config-shape';
+import { usageOf } from '../lib/responses-adapter';
+import { recordOneCall } from '../services/usage-calls';
 
 const router = express.Router();
 
