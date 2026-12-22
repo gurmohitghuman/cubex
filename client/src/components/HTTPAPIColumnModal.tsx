@@ -15,6 +15,7 @@ import { AIAssistBar } from './http-modal/AIAssistBar'
 import { useConfigArrayOps } from './http-modal/useConfigArrayOps'
 import { insertReferenceInto } from './http-modal/insertReference'
 import { blankHTTPConfig, templateToConfig, saveAsTemplate } from './http-modal/template-helpers'
+import { requestPart } from './http-modal/requestPart'
 import { CurlPasteBox } from './http-modal/CurlPasteBox'
 import { useCurlImport } from './http-modal/useCurlImport'
 import { useHttpEdit } from './http-modal/useHttpEdit'
@@ -105,10 +106,10 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   const edit = useHttpEdit({ isOpen, sheetId, editColumn, config, setConfig, setMasterColumnName, setErrors,
     onSuccess, onRunStarted, close: handleClose })
 
-  // AIAssistBar's Auto-fill writes into the `config` ConfigureStep edits below, to check before Try on 1 row.
+  // Auto-fill can take a minute: its answer goes into the form as it is by then (a column being edited keeps its name).
   const handleAutoFill = (generated: HTTPAPIConfig, connectionName?: string) => {
-    setConfig(generated)
-    if (connectionName) setMasterColumnName(connectionName)
+    updateConfig(requestPart(generated))
+    if (connectionName && !edit.editing) setMasterColumnName(connectionName)
   }
 
   return (
@@ -167,11 +168,10 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
             onBack={() => setStep('configure')}
             onCommit={h.handleCommitPreviewToSheet}
             onStartRun={h.handleStartRun} edit={edit.prop(h.selectedFields)}
-            onApplyAIFix={async (next) => {
-              setConfig(next)
-              // Re-run preview against the AI's proposed fix immediately,
-              // passing the override so we don't read stale closure state.
-              await h.handleGeneratePreview(next)
+            onApplyAIFix={async (fix) => {
+              updateConfig(requestPart(fix))
+              // Preview the fixed request at once: passed on, since this render still holds the old one.
+              await h.handleGeneratePreview({ ...config, ...requestPart(fix) })
             }}
           />
         )}
