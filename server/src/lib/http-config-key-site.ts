@@ -62,18 +62,24 @@ const literalOf = (host: string) => host.replace(/\{\{[^{}]+\}\}/g, '');
 const isWhole = (host: string) => /[A-Za-z0-9]/.test(literalOf(host)) && CLOSED.test(host);
 const firstPart = (rest: string) => /^\/+[^/?#\\]*/.exec(rest)?.[0] ?? '';
 
-// The headers that decide who answers, and whose certificate the call accepts: a Host header that isn't the address's
-// own host, or one whose name holds a reference, which can be "Host" for a row. Of two of one name the last is sent.
-const decidingHeaders = (c: HelperConfig, url: URL | null): string[] =>
-  [...new Map(pairsOf(c.headers).map(h => [h.key.trim(), h.value.trim()]))]
-    .filter(([name, value]) => (name.toLowerCase() === 'host' ? value.toLowerCase() !== url?.host
-      : /[{}]/.test(name) || name.search(TEMPLATE_TOKEN_RE) >= 0))
-    .map(header => JSON.stringify(header)); // not joined by a ":", which a name can hold itself
+// The headers that decide who answers, and whose certificate the call accepts: a Host header, or one whose name holds a
+// reference, which can be "Host" for a row. Of two of one name the last is sent. None when they only say the address's
+// own host; next to another one that row counts too, since it can be what overrides it.
+type Header = [name: string, value: string];
+const isOwnHost = ([name, value]: Header, url: URL | null) =>
+  name.toLowerCase() === 'host' && value.toLowerCase() === url?.host;
+const decidingHeaders = (c: HelperConfig, url: URL | null): Header[] => {
+  const all = [...new Map(pairsOf(c.headers).map(h => [h.key.trim(), h.value.replace(/^[ \t]+|[ \t]+$/g, '')]))]
+    .filter(([name]) => name.toLowerCase() === 'host' || /[{}]/.test(name) || name.search(TEMPLATE_TOKEN_RE) >= 0);
+  return all.every(header => isOwnHost(header, url)) ? [] : all;
+};
 
 export function whereKeysGo(before: HelperConfig, after: HelperConfig): KeysGo {
   const [from, to] = [joinedAddress(before), joinedAddress(after)];
   const [a, b] = [read(from), read(to)];
-  if (decidingHeaders(before, a.url).join() !== decidingHeaders(after, b.url).join()) return 'elsewhere';
+  // As JSON: joined by a ":", which a name can hold itself, two headers could read as one.
+  const [had, has] = [decidingHeaders(before, a.url), decidingHeaders(after, b.url)].map(h => JSON.stringify(h));
+  if (had !== has) return 'elsewhere';
   if (from === to) return 'same';
   // Read, never guessed: before may be the last fix, which the same error steered.
   if (b.url ? a.url?.host !== b.url.host : !isWhole(b.host) || a.host !== b.host) return 'elsewhere';
@@ -82,10 +88,10 @@ export function whereKeysGo(before: HelperConfig, after: HelperConfig): KeysGo {
 
 // The first of those headers that the fix added or changed.
 function otherHost(before: HelperConfig, after: HelperConfig, url: URL | null): string | undefined {
-  const had = decidingHeaders(before, null);
-  const found = decidingHeaders(after, url).find(header => !had.includes(header));
+  const had = decidingHeaders(before, null).map(h => JSON.stringify(h));
+  const found = decidingHeaders(after, url).find(h => !had.includes(JSON.stringify(h)) && !isOwnHost(h, url));
   if (!found) return undefined;
-  const [name, value] = JSON.parse(found) as [string, string];
+  const [name, value] = found;
   return name.toLowerCase() === 'host' ? `the Host header ${value}` : `the header ${name}: ${value}`;
 }
 
@@ -127,14 +133,17 @@ export function keyNote(
   const names = namesIn(answer).filter(name => isSaved(name) && (go !== 'same' || !had.includes(name)));
   const last = names[names.length - 1];
   const listed = names.length > 1 ? `keys ${names.slice(0, -1).join(', ')} and ${last}` : `key ${last}`;
-  // The same text, which a row's cells can still make another website: it isn't called a different one.
-  const { host } = read(joinedAddress(answer));
-  const unsure = go === 'elsewhere' && host !== '' && host === read(joinedAddress(before)).host
-    && otherHost(before, answer, null) === undefined;
-  const site = unsure ? null : siteOf(before, answer);
+  // What may well be the same website isn't called a different one: the same text, which a row's cells can still make
+  // another, or the address's own host, where a {{name}} before its @ or a Host header had a say.
+  const [a, b] = [read(joinedAddress(before)), read(joinedAddress(answer))];
+  const added = otherHost(before, answer, b.url) !== undefined;
+  const site = !added && !b.url && b.host !== '' && a.host === b.host ? null : siteOf(before, answer);
+  const maybe = !added && !!b.url && (a.url?.host === b.url.host || a.host.toLowerCase().endsWith(`@${b.url.host}`));
   const says: string[] = [];
   if (go === 'elsewhere') {
-    says.push(site ? `This calls a different website (${site}).` : 'Cubex can\'t tell which website this calls.');
+    says.push(!site ? 'Cubex can\'t tell which website this calls.'
+      : maybe ? `This calls ${site}. Cubex can't tell if that's the same website as before.`
+        : `This calls a different website (${site}).`);
   }
   if (go === 'insecure') says.push(`This calls ${site ?? 'its website'} over http, which isn't secure.`);
   if (left) says.push(`Your key was left out: put it in again${go === 'same' ? '.' : ' if you trust it.'}`);

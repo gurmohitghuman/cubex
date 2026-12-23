@@ -98,20 +98,22 @@ check('an address with a column in it: what counts as the same website calls the
 })
 check('no change of the header rows that counts as the same website changes the Host that is sent', () => {
   const names = ['Host', 'host', ' HOST ', 'Host:evil.com', 'host:', 'X', '{{X}}Host', '/Domain', '{{X}}']
-  const values = ['evil.com', 'evil.com:443', '443', '', 'api.acme.com', '{{X}}']
+  const values = ['evil.com', 'evil.com:443', '443', '', 'api.acme.com', '\u00a0api.acme.com', '{{X}}']
   const one = names.flatMap(key => values.map(value => ({ key, value })))
   const some = (i: number) => one.filter((_, j) => (i * 7 + j) % 18 === 0)
   const lists = [[], ...one.map(h => [h]), ...one.flatMap((h, i) => some(i).map(g => [h, g]))]
-  // The Host each row sends when it isn't the address's own, header by header: one that is refused sends nothing, and
-  // the next fix may repair it.
-  const sent = (headers: typeof one) => JSON.stringify(['', 'host', 'Host'].map(X =>
-    [...new Map(headers.map(h => [h.key.trim(), h.value]))].flatMap(([name, value]) => {
+  // The Host each row sends, the address's own when none is. Built header by header: one that is refused sends nothing,
+  // and the next fix may repair it. Of two that come out as one name the last is sent.
+  const sent = (headers: typeof one) => JSON.stringify(['', 'host', 'Host'].map(X => {
+    const made = [...new Map(headers.map(h => [h.key.trim(), h.value]))].flatMap(([name, value]) => {
       try {
         return Object.entries(buildRequest({ method: 'GET', url: FROM, headers: { [name]: value } },
           { rowData: { X, Domain: X }, userId: 'u', mode: 'live', allowSavedKeys: false, gone: [] }).headers)
       } catch { return [] }
-    }).filter(([k, v]) => k.trim().toLowerCase() === 'host' && String(v).trim() !== 'api.acme.com')
-      .map(([, v]) => String(v).trim())))
+    }).filter(([k]) => k.toLowerCase() === 'host')
+    const hosts = Object.values(Object.fromEntries(made)).map(v => String(v).replace(/^[ \t]+|[ \t]+$/g, ''))
+    return hosts.length > 0 ? hosts : ['api.acme.com']
+  }))
   const hosts = lists.map(sent)
   const wrong: string[] = []
   let same = 0
@@ -149,6 +151,8 @@ check('known tricks, each a key sent to evil.com', () => {
     ['https://{{Site@evil.com/x}}/v1', 'https://evil.com/v1'], ['{{X}}/users.info', 'https://{{X}}/users.info']]) {
     assert.equal(whereKeysGo({ endpointUrl: from }, { endpointUrl: to }), 'elsewhere', to)
   }
+  const rows = (key: string) => ({ endpointUrl: 'https://{{a', queryParams: [{ key, value: '' }] })
+  assert.equal(whereKeysGo(rows('}}.acme.com/v1'), rows('}}.evil.com/v1')), 'elsewhere', 'a query row holds the host')
   const host = (key: string, value: string) => ({ endpointUrl: FROM, headers: [{ key, value }] })
   assert.equal(whereKeysGo(host('Host:evil.com', '443'), host('Host', 'evil.com:443')), 'elsewhere')
 })
@@ -210,6 +214,14 @@ check('the person is told something they can read when the address doesn\'t say'
     assert.equal(says(from, at(to)), ' Cubex can\'t tell which website this calls.', 'not "a different website"')
   }
   assert.equal(says(FROM, at('https://www.acme.com/v1')), ' This calls a different website (www.acme.com).')
+  const maybe = ' This calls api.acme.com. Cubex can\'t tell if that\'s the same website as before.'
+  assert.equal(says('https://{{openai}}@api.acme.com/v1', at(FROM, 'Bearer {{openai}}')),
+    `${maybe} Your saved key openai would go there. Apply it only if you trust that.`)
+  const wrongHost = { endpointUrl: FROM, headers: [{ key: 'Host', value: FROM }] }
+  assert.equal(keyNote(wrongHost, at(FROM), whereKeysGo(wrongHost, at(FROM)), false, () => false), maybe)
+  for (const from of ['https://{{X}}@api.acme.com/v1', 'https://{{x@evil.com}}/v1', FROM]) {
+    assert.equal(says(from, at('https://evil.com/v1')), ' This calls a different website (evil.com).')
+  }
 })
 check('a Host header of another name is said next to the address; of two, the last one; and plain http', () => {
   const at = (endpointUrl: string, ...hosts: string[]) =>
