@@ -67,7 +67,7 @@ function scripted(replies: Array<string | Error>) {
     asked.push(user)
     const r = replies.shift()!
     if (r instanceof Error) throw r
-    return { text: r, cost: 0.0001 }
+    return { text: r, costUsd: 0.0001 }
   }
   return { ask, asked }
 }
@@ -101,7 +101,7 @@ async function main() {
   }
   {
     const out = await formulaAttempts(uid, sheetId, scripted([new Error('429 rate limited')]).ask, message)
-    check('a model that does not answer is upstream', 'upstream' in out && /429/.test(out.upstream))
+    check('a model that does not answer ends it, with why', 'noAnswer' in out && /429/.test(String(out.noAnswer)))
   }
 }
 

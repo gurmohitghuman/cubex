@@ -68,7 +68,7 @@ export const FormulaColumnForm: React.FC<Props> = ({ sheetId, columns, editing, 
           </p>
         )}
       </div>
-      <FormulaWriter sheetId={sheetId} initialWords={editing?.description ?? null}
+      <FormulaWriter sheetId={sheetId} initialWords={editing?.description ?? null} formula={f.formula}
         onWritten={(out, words) => { f.setFormula(out.formula); f.setDescription(words) }} />
       <div>
         <div className="flex items-center justify-between mb-1">

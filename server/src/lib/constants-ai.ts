@@ -34,6 +34,11 @@ export const OPENROUTER_BALANCE_TIMEOUT_MS = 3_000;
 // (billed, stream:false) generation double-charges the user. Preview rows additionally
 // cap at 60s via their own controller (ai-preview-runner.ts); this governs run rows.
 export const AI_REQUEST_TIMEOUT_MS = 180_000;
+// All the time one AI helper has (services/ai-writer-call.ts): its call, a second try and reading the answer. Under
+// the app's own wait (client lib/constants.ts AI_HELPER_TIMEOUT_MS), so its answer or its error is the one shown.
+export const AI_HELPER_LIMIT_MS = 180_000;
+// What each helper's answer needs on a model that doesn't think first (one that may gets AI_MIN_OUTPUT_TOKENS).
+export const AI_HELPER_ANSWER_TOKENS = { formula: 600, rule: 400, httpRequest: 2000, httpFix: 1500 };
 // Set to the default preview size (5) so all preview rows fire in ONE wave
 // instead of two (3 + 2): preview latency was (slowest of rows 1-3) + (slowest
 // of rows 4-5). 5 parallel OpenRouter calls is trivial vs the MAX_AI_CONCURRENCY

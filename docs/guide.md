@@ -145,7 +145,7 @@ Click **+ Add Column** and choose **Formula** to work a new column out from each
 
 You don't need anything to use them: formulas are free and run inside Cubex, with no AI and no requests. You see what the formula gives on the first rows before you save it.
 
-Not sure how to write one? Describe what you want, like "the work email from Response", and click **Write it with AI**. Your default model writes the formula once, usually for less than a cent, and you check it in the preview. Every row after that costs nothing.
+Not sure how to write one? Describe what you want, like "the work email from Response", and click **Write it with AI**. Your default model writes the formula once, often for less than a cent (more on a model that thinks before it answers), and you check it in the preview. Every row after that costs nothing.
 
 A cell holding JSON, like a whole API response, reaches the formula as an object or a list. That's how you pick an item by a condition, which an HTTP API column's JSONPath fields don't do: extract `$` (the whole response) into a column, then add a formula column that reads it. A row the formula can't work out shows `❌` and the error.
 
