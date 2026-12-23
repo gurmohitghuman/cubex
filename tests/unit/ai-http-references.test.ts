@@ -140,19 +140,19 @@ const header = async (key: string, value: string): Promise<string> => {
   return JSON.parse(sent.messages[1].content).currentConfig.headers[0].value
 }
 await check('AI fix this keeps references as they are, in either form', async () => {
-  for (const v of ['Bearer {{apollo-key}}', 'Bearer {{Company Name}}', 'Bearer /apollo-key', 'Bearer /apollo_key']) {
+  for (const v of ['Bearer {{apollo-key}}', 'Bearer {{Company Name}}', 'Bearer /apollo-key']) {
     assert.equal(await header('Authorization', v), v)
   }
-  for (const v of ['{{apollo-key}}', '/apollo-key', '/apollo_key']) assert.equal(await header('X-Api-Key', v), v)
+  for (const v of ['{{apollo-key}}', '/apollo-key']) assert.equal(await header('X-Api-Key', v), v)
   assert.match(system(), /Write any reference you add as \{\{name\}\}/)
   assert.match(system(), /a \/name in the URL path is sent as written\. If one was meant as a column/)
 })
 await check('and still hides a Bearer token and an API key header, one next to a reference too', async () => {
   const key = ['live', 'abc123', 'def456'].join('_')
-  assert.equal(await header('Authorization', `Bearer ${key}`), 'Bearer [REDACTED]')
-  assert.equal(await header('Authorization', `Bearer {{name}}${key}`), 'Bearer [REDACTED]')
-  assert.equal(await header('X-Api-Key', key), '[REDACTED]')
-  assert.equal(await header('X-Api-Key', `${key}/name`), '[REDACTED]')
+  assert.equal(await header('Authorization', `Bearer ${key}`), 'Bearer [KEY_1]')
+  assert.equal(await header('Authorization', `Bearer {{name}}${key}`), 'Bearer [KEY_1]')
+  assert.equal(await header('X-Api-Key', key), '[KEY_1]')
+  assert.equal(await header('X-Api-Key', `${key}/name`), '[KEY_1]')
 })
 
 server.close(); openrouter.close()

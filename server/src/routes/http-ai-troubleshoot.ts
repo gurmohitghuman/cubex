@@ -1,6 +1,14 @@
 import express from 'express';
 import { db } from '../lib/db';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
+import { getSheetColumns } from '../lib/sql-helpers';
+import { templateTokenIs } from '../lib/template-token-match';
+import { lookupApiKey } from '../lib/http-api-key-lookup';
+import {
+  hideKeys, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKeys,
+} from '../lib/http-config-keys';
+import { hideEchoes } from '../lib/http-config-key-echo';
+import { keyNote, namesIn, whereKeysGo } from '../lib/http-config-key-site';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { getOpenRouterClient } from '../services/openrouter';
 import { redactSecrets } from '../lib/http-request';
@@ -18,10 +26,10 @@ const router = express.Router();
 // — typically fixing wrong header name, wrong endpoint path, missing query
 // param, etc.
 //
-// Sensitive values (Bearer tokens, API keys, headers like Authorization) are
-// REDACTED before being sent to the model — the model only needs to know the
-// shape, not the secret. The user's references (`{{key_name}}`, `/keyName`) are
-// kept as-is since they're not secrets themselves.
+// The model never sees a real key: each one in the request (a header, the address, the query, the body) is shown as
+// [KEY_1], [KEY_2]… and put back in the answer, wherever the model moved it (lib/http-config-keys.ts), unless that
+// calls another website (lib/http-config-key-site.ts). References ({{key_name}}, /key_name) stay as they are: they
+// aren't secrets themselves.
 router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const { goal, sheetId, currentConfig, errorSamples } = req.body as {
@@ -50,19 +58,29 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
       });
     }
 
-    const redacted = redactConfig(currentConfig as any);
-    // Don't trust the client to have redacted. Upstream error bodies can echo the
-    // user's own API key (Bearer/sk-* tokens); strip them server-side BEFORE
-    // truncating so a secret straddling the 800-char boundary is still caught.
-    // Pattern-based defense-in-depth — catches sk-*/Bearer, not every key shape.
+    const before = currentConfig as HelperConfig;
+    const columns = getSheetColumns(sheetId, req.userId!);
+    const saved = new Set(db.prepare('SELECT name FROM api_keys WHERE user_id = ?')
+      .pluck().all(req.userId!) as string[]);
+    const isColumn = (name: string) => columns.some(c => templateTokenIs(name, c));
+    const hidden = hideKeys(before, name => saved.has(name) || isColumn(name));
+    // A saved key the request names can come back in the API's error too: there it reads as its {{name}}.
+    const echoes: HiddenKeys = new Map(hidden.keys);
+    for (const name of namesIn(before)) {
+      const key = saved.has(name) ? lookupApiKey(req.userId!, name) : null;
+      if (key) echoes.set(`{{${name}}}`, { plain: key, raw: {} });
+    }
+    // Upstream error bodies can echo the user's own API key. Hide the keys the request holds or names, then anything
+    // else shaped like one (redactSecrets), BEFORE truncating, so one straddling the 800-char boundary is caught.
+    const clean = (text: string) => redactSecrets(hideEchoes(text, echoes));
     const samplesText = (errorSamples as any[])
       .slice(0, 3)
-      .map((s, i) => `Sample ${i + 1}: ${truncate(redactSecrets(typeof s === 'string' ? s : JSON.stringify(s)), 800)}`)
+      .map((s, i) => `Sample ${i + 1}: ${truncate(clean(typeof s === 'string' ? s : JSON.stringify(s)), 800)}`)
       .join('\n\n');
 
     const userMessage = JSON.stringify({
-      goal: typeof goal === 'string' ? goal : '(not provided)',
-      currentConfig: redacted,
+      goal: typeof goal === 'string' ? clean(goal) : '(not provided)',
+      currentConfig: hidden.config,
       errorSamples: samplesText,
     }, null, 2);
 
@@ -96,7 +114,14 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     if (!config) {
       return res.status(502).json({ error: 'AI returned an unexpected config shape.' });
     }
-    res.json({ config, explanation: (parsed as any).explanation });
+    // Read from the request as it would be sent, its own user name and password included.
+    const go = whereKeysGo(before, putKeysBack(config as HelperConfig, hidden.keys, true).config);
+    const back = putKeysBack(config, hidden.keys, go === 'same');
+    res.json({
+      config: back.config,
+      explanation: withoutStandIns((parsed as any).explanation, hidden.keys)
+        + keyNote(before, config, go, back.left, name => saved.has(name) && !isColumn(name)),
+    });
   } catch (error: any) {
     const msg = error?.message || 'Failed to troubleshoot';
     if (msg.includes('OpenRouter API key not configured')) {
@@ -134,36 +159,12 @@ Output ONLY a strict JSON object with this exact shape (no markdown):
 Preserve user-supplied values unless changing them is the fix:
 - Keep references as they are: {{name}} and /name stand for a column or a saved API key, and Cubex fills them in for each row. They are not broken values. Write any reference you add as {{name}}.
 - One exception: a /name in the URL path is sent as written. If one was meant as a column or a saved key, that is the fault: write /users/{{Email}}, not /users/Email.
+- [KEY_1], [KEY_2] and so on stand for the user's real keys, hidden from you. Write them back exactly as they are. You may move one, to another header for example. One before the @ in the address is a user name and password: for basic authentication write "Basic [KEY_1]", and it is encoded for you.
 - Keep responseMapping entries the user already added.
 - Only edit fields you're changing as part of the fix.`;
 
 function truncate(s: string, n: number): string {
   return s.length <= n ? s : s.slice(0, n) + '… (truncated)';
-}
-
-// Replace any header value that looks like a real secret with a marker before
-// sending the config to the model. The model doesn't need the actual key —
-// it just needs to know "there's an Authorization: Bearer header here." Saved-
-// key references (`{{key_name}}` or `/key-name`) are NOT secrets and are preserved.
-const REFERENCE = /^(?:Bearer\s+)?(?:\{\{[^{}]+\}\}|\/[a-zA-Z0-9_-]+)$/;
-function redactConfig(config: any): any {
-  if (!config || typeof config !== 'object') return config;
-  const headers = Array.isArray(config.headers)
-    ? config.headers.map((h: any) => {
-        if (!h || typeof h.value !== 'string') return h;
-        const v = h.value;
-        // Only a reference (a saved key or a column): not a secret, preserve.
-        if (REFERENCE.test(v.trim())) return h;
-        // Bearer with anything else → redact the token portion.
-        if (/^Bearer\s+/.test(v)) return { ...h, value: 'Bearer [REDACTED]' };
-        // Any header named like an API key → redact the value.
-        if (/api[-_ ]?key|token|secret/i.test(h.key) && v.length > 0) {
-          return { ...h, value: '[REDACTED]' };
-        }
-        return h;
-      })
-    : [];
-  return { ...config, headers };
 }
 
 export default router;
