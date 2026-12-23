@@ -3,6 +3,7 @@ import type { OutputColumnDraft } from '../../lib/output-columns'
 import type { AIDraft, AIPreview, AIResult, AIRun, HTTPPreview, HTTPResult, HTTPRun } from './types'
 import type { AiLimitView, RowSearchQuery, RunSpend, SearchPlanResponse } from './types-search'
 import { previewStream } from './ai-preview-stream'
+import { AI_HELPER_TIMEOUT_MS } from '../../lib/constants'
 
 // Every consumer of these AI/HTTP helpers has its own catch block that surfaces a
 // specific, actionable message (`error.response?.data?.error || …`). Opt these
@@ -173,11 +174,12 @@ export const httpAPI = {
 
   // AI Generate: server uses OpenRouter (optionally with web_fetch on docsUrl)
   // to return a filled HTTPAPIConfig the modal can drop into state and preview.
-  // Slow: a docs-URL fetch + LLM round trip can take 20-30s.
+  // Slow: a docs-URL fetch + LLM round trip can take 20-30s, longer on a model that thinks first.
   generateConfig: (
     params: { goal: string; docsUrl?: string; keyedColumn?: string; sheetId: string },
   ): Promise<{ config: any; notes?: string }> =>
-    api.post('/http/generate-config', params, { timeout: 60000, ...noServerToast }).then(res => res.data),
+    api.post('/http/generate-config', params, { timeout: AI_HELPER_TIMEOUT_MS, ...noServerToast })
+      .then(res => res.data),
 
   // AI Troubleshoot: send the failed request shape + the upstream errors back
   // to the model and get a corrected config + a one-sentence explanation.
@@ -186,5 +188,6 @@ export const httpAPI = {
   troubleshootConfig: (
     params: { goal?: string; sheetId: string; currentConfig: any; errorSamples: any[] },
   ): Promise<{ config: any; explanation: string }> =>
-    api.post('/http/troubleshoot-config', params, { timeout: 60000, ...noServerToast }).then(res => res.data),
+    api.post('/http/troubleshoot-config', params, { timeout: AI_HELPER_TIMEOUT_MS, ...noServerToast })
+      .then(res => res.data),
 }

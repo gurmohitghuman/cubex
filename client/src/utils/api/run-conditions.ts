@@ -1,4 +1,5 @@
 import { api } from './client'
+import { AI_HELPER_TIMEOUT_MS } from '../../lib/constants'
 
 // "Only run if" rules (server/src/services/run-condition-ai.ts): which model
 // "Generate" uses, writing a rule from plain words, and checking a rule on the
@@ -28,7 +29,7 @@ const base = (sheetId: string) => `/ai/run-conditions/sheets/${sheetId}`
 export const runConditionsAPI = {
   model: (sheetId: string): Promise<RuleModel> => api.get(`${base(sheetId)}/model`, quiet).then(r => r.data),
   generate: (sheetId: string, text: string): Promise<GeneratedRule> =>
-    api.post(`${base(sheetId)}/generate`, { text }, quiet).then(r => r.data),
+    api.post(`${base(sheetId)}/generate`, { text }, { ...quiet, timeout: AI_HELPER_TIMEOUT_MS }).then(r => r.data),
   check: (sheetId: string, rule: string, signal?: AbortSignal): Promise<RuleCheck> =>
     api.post(`${base(sheetId)}/check`, { rule }, { ...quiet, signal }).then(r => r.data),
 }

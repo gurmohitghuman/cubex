@@ -8,16 +8,17 @@
 import { db } from '../lib/db';
 import { getSheetColumns, parseRowData, verifySheetOwnership } from '../lib/sql-helpers';
 import { holdsRunMarker } from '../lib/run-markers';
-import { redactSecrets } from '../lib/redact';
 import { FORMULA_SAMPLE_ROWS, FORMULA_WORDS_MAX_CHARS } from '../lib/constants';
+import { AI_HELPER_ANSWER_TOKENS } from '../lib/constants-ai';
 import { FORMULA_SYSTEM_PROMPT, formulaSamples, formulaUserMessage, readFormulaReply } from '../lib/formula-prompt';
 import { getOpenRouterClient } from './openrouter';
-import { askWriterModel, type WriterClient } from './ai-writer-call';
+import {
+  askWriterModel, helperClock, maySecondTry, noAnswer, ranOutOfRoom, type HelperReply, type WriterClient,
+} from './ai-writer-call';
 import { writerModel } from './run-condition-ai';
 import { previewFormulaColumn, type FormulaPreview } from './formula-preview';
 import type { RunFail } from './run-shared';
 import { actorSpendRefusal } from './token-spend';
-import { addCall, noSpend, recordCallUsage } from './usage-calls';
 
 export interface WrittenFormula {
   model: string; model_source: 'picked' | 'sheet' | 'account'; cost_usd: number | null;
@@ -56,48 +57,48 @@ export async function writeFormula(
   const rows = (db.prepare('SELECT data FROM rows WHERE sheet_id = ? AND user_id = ? ORDER BY row_index LIMIT ?')
     .pluck().all(sheetId, userId, FORMULA_SAMPLE_ROWS) as string[]).map(parseRowData);
   const samples = formulaSamples(columns, rows, holdsRunMarker);
-  // Every call it makes goes in the usage history as an AI helper's (services/usage-calls.ts).
-  const spent = noSpend();
-  const ask = async (user: string) => {
-    const answer = await askWriterModel(openai, picked.model, FORMULA_SYSTEM_PROMPT, user, 600);
-    addCall(spent, { costUsd: answer.cost, providerCostUsd: answer.providerCost });
-    return answer;
-  };
+  const clock = helperClock();
+  const ask = (user: string) => askWriterModel(openai, { userId, sheetId, model: picked.model,
+    system: FORMULA_SYSTEM_PROMPT, user, temperature: 0, answerTokens: AI_HELPER_ANSWER_TOKENS.formula }, clock);
   const message = (retry?: string) => formulaUserMessage(asked, samples, retry);
-  let out: Awaited<ReturnType<typeof formulaAttempts>>;
-  try { out = await formulaAttempts(userId, sheetId, ask, message); } finally {
-    recordCallUsage(userId, sheetId, null, 'assist', spent);
-  }
-  if ('upstream' in out) {
-    const why = `${picked.model} didn't answer (${out.upstream}).`;
+  const out = await formulaAttempts(userId, sheetId, ask, message, () => maySecondTry(userId, clock));
+  if ('noAnswer' in out) {
+    const why = noAnswer(picked.model, out.noAnswer, clock);
     return { fail: 'upstream', message: `${why} Try again, or write the formula yourself.` };
+  }
+  if ('cut' in out) {
+    return { fail: 'upstream', message: `${ranOutOfRoom(picked.model)}, or write the formula yourself.` };
   }
   if ('fail' in out) return out;
   return { ok: { model: picked.model, model_source: picked.source, ...out.ok } };
 }
 
-type Ask = (user: string) => Promise<{ text: string; cost: number | null }>;
+type Ask = (user: string) => Promise<Pick<HelperReply, 'text' | 'costUsd'> & { cut?: boolean }>;
 
 // The model's tries (two at most): each reply is previewed; a refusal is told
-// back to the model once. ask is the call (a test passes its own).
+// back to the model once, if again says so. An answer cut short isn't asked for
+// again: it would be paid for twice and cut again. ask is the call (a test
+// passes its own).
 export async function formulaAttempts(
   userId: string, sheetId: string, ask: Ask, message: (retry?: string) => string,
-): Promise<{ ok: Omit<WrittenFormula, 'model' | 'model_source'> } | RunFail | { upstream: string }> {
+  again: () => RunFail | boolean = () => true,
+): Promise<{ ok: Omit<WrittenFormula, 'model' | 'model_source'> } | RunFail | { noAnswer: unknown } | { cut: true }> {
   let cost: number | null = null, refused: string | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
-    let answer: { text: string; cost: number | null };
-    try {
-      answer = await ask(message(refused));
-    } catch (error) {
-      return { upstream: error instanceof Error ? redactSecrets(error.message).slice(0, 200) : 'no answer' };
-    }
-    if (answer.cost !== null) cost = (cost ?? 0) + answer.cost;
+    const go = attempt === 0 || again();
+    if (go === false) break;
+    if (go !== true) return go;
+    let answer: Awaited<ReturnType<Ask>>;
+    try { answer = await ask(message(refused)); } catch (error) { return { noAnswer: error }; }
+    if (answer.costUsd !== null) cost = (cost ?? 0) + answer.costUsd;
+    if (answer.cut && !answer.text.trim()) return { cut: true };
     const reply = readFormulaReply(answer.text);
     if ('cannot' in reply) return bad(`The AI couldn't write that as a formula: ${reply.cannot}`);
     const p = await previewFormulaColumn(userId, sheetId, { formula: reply.formula });
     if ('fail' in p && p.fail !== 'bad_request') return p;
     refused = 'fail' in p ? p.message : previewProblem(p.ok) ?? undefined;
     if ('ok' in p && !refused) return { ok: { cost_usd: cost, formula: p.ok.formula, preview: p.ok } };
+    if (answer.cut) return { cut: true };
   }
   return bad(`The AI's formula didn't work: ${refused} Try other words, or write the formula yourself.`);
 }

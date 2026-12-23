@@ -5,7 +5,7 @@ import {
 import { AI_SPEND_LIMIT_NOTE } from '../../lib/ai-spend-limit';
 import { RUN_IF_HELP } from '../run-if-schema';
 import { saveOnlyHelp } from '../save-only-schema';
-import type { ToolGuide } from './guide';
+import { WRITER_TIME, type ToolGuide } from './guide';
 
 const WEBHOOK_ID_HELP = 'A run webhook (list_run_webhooks) to notify when this run finishes, with a signed POST. '
   + 'Delivery isn\'t guaranteed: keep polling get_run (action status), the notice only saves polls.';
@@ -69,6 +69,7 @@ export const RUN_GUIDES: Record<string, ToolGuide> = {
     text: [
       'The model sees the column names and a few values from the first rows, so the rule matches the sheet\'s real '
         + 'spelling. Returns the rule, the model used, what the call cost, and the same check as check_run_condition.',
+      WRITER_TIME,
     ],
   },
 };

@@ -2,9 +2,16 @@
 // first call, so a long description is kept to what an agent needs to choose the tool and call it right, and ends
 // with GUIDE_POINTER; the rest of what it said is the tool's guide, read when needed: the details in the order the
 // description gave them, then the whole notes of each input field whose schema keeps one short line.
+import { AI_HELPER_LIMIT_MS } from '../../lib/constants-ai';
 import { OVERSHOOT_NOTE } from '../../lib/token-spend';
 
 export const GUIDE_POINTER = 'Details: get_tool_guide.';
+
+// The tools that have the model write something once (services/ai-writer-call.ts): many clients stop waiting for a
+// tool after a minute.
+export const WRITER_TIME = `When the first answer doesn't work the model is asked once more, which is a second paid `
+  + `call. Give the tool up to ${AI_HELPER_LIMIT_MS / 60_000} minutes: a model that thinks first can take that long, `
+  + 'and a call you stop waiting for is billed all the same.';
 
 export interface ToolGuide {
   // The details the description leaves out, a paragraph each.

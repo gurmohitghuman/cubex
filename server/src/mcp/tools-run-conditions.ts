@@ -39,7 +39,8 @@ export function registerRunConditionTools(server: McpServer, ctx: McpAuthCtx) {
     'write_run_condition',
     {
       description: 'Write an "Only run if" rule from plain words ("SaaS or fintech companies with more than 50 '
-        + 'people"), using ONE small call to the sheet\'s default AI model (or model). Nothing runs: '
+        + 'people"), using one small call (two if the first does not work) to the sheet\'s default AI model (or '
+        + 'model). Nothing runs: '
         + 'pass check.rule as run_if to a run. You can also write a rule yourself (see check_run_condition). '
         + 'A request that needs judgment no column holds ("is a good fit") is refused: run an AI column that '
         + 'answers it first, then write a rule on that column.' + capToolNote(ctx.spend ?? null, false)

@@ -1,5 +1,5 @@
 // The guides of the free tools that fill or clean columns and remove duplicates (guide.ts says what a guide holds).
-import type { ToolGuide } from './guide';
+import { WRITER_TIME, type ToolGuide } from './guide';
 
 export const FILL_GUIDES: Record<string, ToolGuide> = {
   clean_column: {
@@ -28,12 +28,13 @@ export const FILL_GUIDES: Record<string, ToolGuide> = {
         + 'null, undefined and NaN as an empty cell). A row the formula cannot work out shows "❌ <the error>" and '
         + 'counts in error_rows (first_error names the first).',
       'from_words: Write a formula from plain words ("the work email from Response", "first and last name joined"), '
-        + 'using ONE small call to the sheet\'s default AI model (or model). The model sees the column names and '
+        + 'using one small call to the sheet\'s default AI model (or model). The model sees the column names and '
         + 'what the first rows hold (the shape of JSON cells), and the formula is checked on the first rows before '
         + 'it is returned. Returns the formula, the model used, what the call cost, and a preview (samples with '
         + 'their inputs and results). Nothing is saved: pass the formula it answers as formula. You can also write '
         + 'the formula yourself. A request that needs judgment or outside data is refused: use run_ai_column or an '
         + 'enrichment for that. It needs the run scope.',
+      WRITER_TIME,
     ],
   },
   lookup_column: {
