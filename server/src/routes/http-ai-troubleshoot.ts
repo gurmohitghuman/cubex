@@ -97,7 +97,7 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     }
 
     const raw = reply.text;
-    const parsed = safeParseJSON(raw);
+    const parsed = safeParseJSON(raw, reply.cut);
     if (!parsed) {
       if (reply.cut) {
         return res.status(502).json({ error: `${ranOutOfRoom(model)}, or fill in the request yourself.` });

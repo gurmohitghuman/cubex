@@ -142,6 +142,14 @@ for (const h of HELPERS) {
     assert.deepEqual(await h.run(), { ok: true, value: h.gives })
     assert.deepEqual(rooms(), [h.plain])
   })
+  if (h.says.startsWith('{"')) { // the two that answer in JSON
+    await check(`${h.name}: an answer after the model's thinking, sent along by the provider, is read`, async () => {
+      useModel(MODEL)
+      reply = 'Mapping: we need jsonPath. In {{Name}} we\'d put "it\'s {a}". Draft: '
+        + `{"endpointUrl": "https://draft.example", "explanation": "Draft."}\nThus, final answer.${h.says}`
+      assert.deepEqual(await h.run(), { ok: true, value: h.gives })
+    })
+  }
   await check(`${h.name}: a refused call says why, in OpenRouter's words`, async () => {
     useModel(MODEL); affords = 3_333
     const { ok, message } = await h.run()
