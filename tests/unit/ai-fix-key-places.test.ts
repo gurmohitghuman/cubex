@@ -158,6 +158,21 @@ check('the address\'s user and password in a header: base64 after Basic, the key
   assert.equal(value(`https://${KEY}@a.co/`, 'Basic [KEY_1]'), basic(`${KEY}:`))
   assert.equal(value(`https://${KEY}:@a.co/`, 'Bearer [KEY_1]'), `Bearer ${KEY}`)
 })
+check('that sign-in alone in an Authorization header gets its Basic; any other key there stays as it is', () => {
+  const basic = `Basic ${Buffer.from(`me:${KEY}`).toString('base64')}`
+  const { keys } = hidden({ endpointUrl: `https://me:${KEY}@a.co/`, ...header('X-Api-Key', OTHER) })
+  const alone = (url: string, more = {}) => back(hidden({ endpointUrl: url, ...more }).keys,
+    header('Authorization', '[KEY_1]')).config.headers![0].value
+  for (const url of [`https://${KEY}@a.co/`, `https://${KEY}:@a.co/`, `https://:${KEY}@a.co/`]) {
+    assert.equal(alone(url), KEY, 'a key alone before the @: some APIs take it as it is')
+  }
+  const both = alone(`https://me:${KEY}@a.co/`, header('Authorization', `me:${KEY}`))
+  assert.equal(both, `me:${KEY}`, 'as the person had it')
+  for (const [name, value, want] of [['Authorization', '[KEY_1]', basic], ['proxy-authorization', ' KEY_1 ', basic],
+    ['Authorization', '[KEY_2]', OTHER], ['Authorization', 'Basic [KEY_1]', basic], ['X-Up', '[KEY_1]', `me:${KEY}`]]) {
+    assert.equal(back(keys, header(name, value)).config.headers![0].value, want, `${name}: ${value}`)
+  }
+})
 check('a stand-in the model wrote as a {{reference}} is the key, without the braces', () => {
   const { keys } = hidden(header('X-Api-Key', KEY))
   for (const text of ['{{KEY_1}}', '{{[KEY_1]}}', '{{ [KEY_1] }}', '[key_1]']) {
@@ -173,7 +188,7 @@ check('a password typed with a / in it is hidden, and the fix writes it so that 
   assert.equal(shown.endpointUrl, 'https://[KEY_1]@api.acme.com/v1')
   const to = back(keys, shown).config.endpointUrl!
   assert.deepEqual([new URL(to).host, decodeURIComponent(new URL(to).password)], ['api.acme.com', `12/${KEY}#`])
-  assert.equal(whereKeysGo(from, to), 'same')
+  assert.equal(whereKeysGo(from, to), 'elsewhere', 'what such an address means is never guessed')
   for (const plain of ['https://api.acme.com:8080/users/@me', 'https://localhost:3000/a@b', 'https://a.co/x:y@z']) {
     assert.equal(hidden({ endpointUrl: plain }).config.endpointUrl, plain)
   }
@@ -220,12 +235,13 @@ check('the rest of an error stays, an address in it too', () => {
 })
 
 // --- where a key may go ---------------------------------------------------------------------------------------------
-check('a key may go to the same site only', () => {
+check('a key may go to the same host only', () => {
   const from = 'https://api.acme.com/v1'
   const go = (to: string, before = from) => whereKeysGo(before, to)
-  for (const to of ['https://api.acme.com/v2/users', 'https://www.acme.com/api', 'https://acme.com:8443/x',
-    'https://me:x@api.acme.com/', 'api.acme.com', 'https://api.acme.com\\x@evil.com/']) assert.equal(go(to), 'same', to)
-  for (const to of ['https://evil.com/v1', 'https://acme.com.evil.com/', 'https://evil.com\\.acme.com/',
+  for (const to of ['https://api.acme.com/v2/users', 'https://me:x@api.acme.com/',
+    'api.acme.com', 'https://api.acme.com\\x@evil.com/']) assert.equal(go(to), 'same', to)
+  for (const to of ['https://www.acme.com/api', 'https://api.acme.com:8443/x', 'https://evil.com/v1',
+    'https://acme.com.evil.com/', 'https://evil.com\\.acme.com/',
     'https://api.acme.com@evil.com/', 'https://{{Domain}}/v1', 'https://api.acme.com.{{Domain}}/v1', '', 'not a url',
     'https://{{Domain}}.acme.com/', 'https://evil.com{{Path}}@api.acme.com/v1', 'https://api.acme.com{{Path}}/v1',
     'https://api.acme.com\t.evil.com/', 'http://evil.com/', 'https://billing.acme.com/', 'https:/evil.com',
@@ -237,7 +253,8 @@ check('a key may go to the same site only', () => {
   assert.equal(go('http://10.0.0.5:81/b', 'http://10.0.0.5:81/a'), 'same')
   assert.equal(go('https:/evil.com/c', 'https:/api.acme.com/v1'), 'elsewhere', 'one slash in both')
   assert.equal(go('https://api.acme.com/v1', 'https:/api.acme.com/v1'), 'same', 'the slip repaired')
-  assert.equal(go('ftp://a.co/', 'ftp://a.co/'), 'elsewhere')
+  assert.equal(go('ftp://a.co/', 'ftp://a.co/'), 'same', 'nothing changed')
+  assert.equal(go('ftp://a.co/x', 'ftp://a.co/'), 'elsewhere')
   assert.equal(go('http://10.0.0.5:82/b', 'http://10.0.0.5:81/a'), 'elsewhere')
 })
 check('two customers of one company are two sites, and so are two apps on one hosting domain', () => {
@@ -254,7 +271,7 @@ check('a Host header that names another website is that website', () => {
   for (const name of ['Host', ' host ']) {
     const after = { ...base, headers: [{ key: name, value: 'evil.example' }] }
     assert.equal(whereTo(base, after), 'elsewhere', name)
-    assert.equal(told(after), ' This calls a different website (evil.example).')
+    assert.equal(told(after), ' This calls a different website (api.acme.com, with the Host header evil.example).')
     assert.equal(whereTo({ ...base, headers: after.headers }, after), 'same', 'the person\'s own')
   }
   assert.equal(whereTo(base, { ...base, ...header('Host', 'API.acme.com') }), 'same')

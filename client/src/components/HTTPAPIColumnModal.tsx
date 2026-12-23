@@ -17,6 +17,7 @@ import { insertReferenceInto } from './http-modal/insertReference'
 import { blankHTTPConfig, templateToConfig, saveAsTemplate } from './http-modal/template-helpers'
 import { requestPart, withTemplate } from './http-modal/requestPart'
 import { useAutoFill } from './http-modal/useAutoFill'
+import { SavedKeyNote } from './http-modal/SavedKeyNote'
 import { CurlPasteBox } from './http-modal/CurlPasteBox'
 import { useCurlImport } from './http-modal/useCurlImport'
 import { useHttpEdit } from './http-modal/useHttpEdit'
@@ -88,7 +89,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
 
   const updateConfig = (updates: Partial<HTTPAPIConfig>) => setConfig(prev => ({ ...prev, ...updates }))
   const sugg = useSuggestions(isOpen, sheetId, (ref, target) => insertReferenceInto(config, updateConfig, ref, target))
-  const curl = useCurlImport(sheetId, isOpen, updateConfig)
+  const curl = useCurlImport(sheetId, isOpen, pasted => { autoFill.forgetKeys(); updateConfig(pasted) })
   const arrOps = useConfigArrayOps(config, updateConfig)
   const {
     addQueryParam, removeQueryParam, updateQueryParam,
@@ -98,6 +99,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
 
   const handleSelectTemplate = (template: any) => {
     setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setShowTemplateModal(false)
+    autoFill.forgetKeys()
   }
   const handleSaveAsTemplate = (name: string, description?: string, tags?: string, isDraft?: boolean) =>
     saveAsTemplate(config, name, description, tags, isDraft)
@@ -131,6 +133,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
         {step === 'configure' && !edit.loading && (
           <div className="p-4 space-y-4">
             <AIAssistBar sheetId={sheetId} sheetDefaultModel={defaultAiModel} onAutoFill={autoFill.onAutoFill} />
+            <SavedKeyNote added={autoFill.addedKeys} config={config} />
             <CurlPasteBox c={curl} />
             <ConfigureStep key={curl.formKey} openFilled={curl.formKey > 0} onPasteCurl={curl.pasteFromUrl}
               sheetId={sheetId} active={isOpen}

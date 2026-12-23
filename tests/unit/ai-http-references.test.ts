@@ -49,9 +49,13 @@ db.prepare('INSERT INTO settings (id, user_id, openrouter_api_key_encrypted) VAL
   .run(uuid(), uid, encrypt('test-key'))
 db.prepare('INSERT INTO tables (id,user_id,name) VALUES (?,?,?)').run(tid, uid, 'T')
 db.prepare(`INSERT INTO sheets (id,table_id,user_id,name,position,column_order,default_ai_model)
-  VALUES (?,?,?,?,0,?,?)`).run(sid, tid, uid, 'S', JSON.stringify(['Domain', 'Company Name', 'Size {raw}']), 'test/model')
+  VALUES (?,?,?,?,0,?,?)`).run(sid, tid, uid, 'S', JSON.stringify(['Domain', 'Company Name', 'Size {raw}']),
+  'test/model')
 db.prepare('INSERT INTO api_keys (id, user_id, name, key_type, key_value_encrypted) VALUES (?,?,?,?,?)')
   .run(uuid(), uid, 'apollo-key', 'bearer', encrypt('the-saved-key'))
+// A saved key with a column's name: {{company_name}} reads the column.
+db.prepare('INSERT INTO api_keys (id, user_id, name, key_type, key_value_encrypted) VALUES (?,?,?,?,?)')
+  .run(uuid(), uid, 'company_name', 'bearer', encrypt('another'))
 
 const app = express()
 app.use(express.json(), (req, _res, next) => {
@@ -98,6 +102,15 @@ await check('AI Generate asks for {{name}}, for columns and saved keys, and for 
   assert.match(system(), /\{\{key_name\}\}/)
   assert.doesNotMatch(system(), /\/columnName|\/apiKeyName|\/keyName|Never use \{column\} or \{\{column\}\}/)
 })
+await check('a saved key is for its own provider, and the answer names each one it reads, not a column', async () => {
+  assert.match(system(), /only when the goal or docsUrl names it or its provider/)
+  assert.deepEqual(generated.savedKeys, { names: ['apollo-key'], website: 'api.example.com' })
+  reply = JSON.stringify({ ...written('{{Domain}}', '{{Company Name}}', 'YOUR_API_KEY'),
+    headers: [{ key: 'X-A', value: '{{\tapollo-key}}' }, { key: 'X-B', value: '{{company_name}} {{nope}}' }] })
+  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys.names, ['apollo-key'])
+  reply = JSON.stringify(written('{{Domain}}', '{{Company Name}}', 'YOUR_API_KEY'))
+  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys.names, [])
+})
 await check('a request written that way is filled in: path, query, header and body, a name with a space too',
   () => assert.deepEqual(seen(sends(generated.config)), FILLED))
 await check('the form it asked for before is not (why it changed): the path and a name with a space stay as written',
@@ -107,7 +120,7 @@ await check('the form it asked for before is not (why it changed): the path and 
     assert.equal(r.body, '{"name": "/Company Name"}')
   })
 
-await check('a word after a {{name}} in the path is sent as written, a column or a saved key of that name or not', () => {
+await check('a word after a {{name}} in the path is sent as written, whatever columns and keys are called', () => {
   const at = (path: string) => buildRequest({ method: 'GET', url: `https://api.example.com/${path}`, headers: {} },
     { rowData: { ...row, Employees: '250' }, userId: uid, mode: 'live', allowSavedKeys: true, gone: [] }).url
   assert.equal(at('c/{{Domain}}/employees'), 'https://api.example.com/c/acme.com/employees')

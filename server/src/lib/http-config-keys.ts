@@ -131,6 +131,8 @@ export function hideKeys(config: HelperConfig, isRef: IsRef): { config: HelperCo
   } };
 }
 
+const needsBasic = (k?: HiddenKey) => !!k?.pair && k.raw.text === undefined && /^[^:]+:[\s\S]/.test(k.plain);
+
 // The answer with each stand-in as the key it stands for, written for where it is now, or as YOUR_API_KEY when the
 // keys may not go there (left: one was).
 export function putKeysBack<T extends HelperConfig>(
@@ -150,8 +152,15 @@ export function putKeysBack<T extends HelperConfig>(
     if (k.plain.includes('{{')) return again();
     return Buffer.from(k.plain.includes(':') ? k.plain : `${k.plain}:`, 'utf8').toString('base64');
   });
-  const pairs = (list: Pair[], place: Place) =>
-    list.map(p => ({ ...p, key: back(p.key, place), value: back(p.value, place) }));
+  // That user name and password alone in an Authorization header: "Basic" was left out, and without it no API reads
+  // it. Not a key alone before the @, which some APIs take as it is, nor one that a header had already.
+  const scheme = ({ key, value }: Pair) => {
+    const alone = value.trim()
+      .replace(STAND_IN, (whole, a, b, c, d) => (needsBasic(known(keys, [a, b, c, d])) ? '' : whole));
+    return /^\s*(?:proxy-)?authorization\s*$/i.test(key) && value.trim() && !alone ? `Basic ${value.trim()}` : value;
+  };
+  const pairs = (list: Pair[], place: Place) => list.map(p => ({
+    ...p, key: back(p.key, place), value: back(place === 'text' ? scheme(p) : p.value, place) }));
   const config = {
     ...answer,
     ...(answer.endpointUrl !== undefined ? { endpointUrl: byAddressPart(answer.endpointUrl, {

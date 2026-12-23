@@ -162,5 +162,8 @@ const MEANT = /^(\s*(?:https?:\/\/|(?![a-z][a-z0-9+.-]*:\/\/)))([^\s@/?#:]+):([^
 export function meantSignIn(address: string): { start: number; end: number } | null {
   const m = MEANT.exec(address);
   if (!m || (/^(?:\d*|\{\{[^{}]*\}\})$/.test(m[3]) && /\.|\{\{|^localhost$|^\[/i.test(m[2]))) return null;
+  // Nor an address the URL parser reads as a website already, however it is written ("api%2Eacme.com:443\/@evil.com").
+  const text = /^\s*https?:/i.test(address) ? address : `https://${address.trim()}`;
+  try { if (/\.|^\[/.test(new URL(text).hostname)) return null; } catch { /* it isn't one */ }
   return { start: m[1].length, end: m[0].length };
 }

@@ -119,8 +119,8 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     const back = putKeysBack(config, hidden.keys, go === 'same');
     res.json({
       config: back.config,
-      explanation: withoutStandIns((parsed as any).explanation, hidden.keys)
-        + keyNote(before, config, go, back.left, name => saved.has(name) && !isColumn(name)),
+      explanation: withoutStandIns((parsed as any).explanation
+        + keyNote(before, config, go, back.left, name => saved.has(name) && !isColumn(name)), hidden.keys),
     });
   } catch (error: any) {
     const msg = error?.message || 'Failed to troubleshoot';
