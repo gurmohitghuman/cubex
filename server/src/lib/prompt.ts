@@ -9,8 +9,9 @@ export function normalizeColumnName(name: string): string {
 // Token pattern shared by extractColumnReferences and processPromptTemplate.
 // The (?<![/:\w]) lookbehind skips slashes that are part of surrounding text —
 // URLs (https://x.com/path, www.x.com/path), fractions ("24/7"), dates
-// ("01/02/2026") — so only genuine /column references match. MUST stay in
-// sync with the /token branch of the parser regex in lib/http-request-template.ts.
+// ("01/02/2026") — so only genuine /column references match. The same as the
+// /token branch of lib/template-tokens.ts, which also skips a /word right after
+// a {{name}}: a prompt has no {{name}} form.
 export const COLUMN_REF_PATTERN = /(?<![/:\w])\/([a-zA-Z0-9_-]+)/g;
 
 // Pull all unique /token reference names from a prompt (no leading slash).

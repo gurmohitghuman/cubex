@@ -7,7 +7,7 @@ import { Select } from '@/components/ui/Select'
 // accordion drawer (~512px). Each export is the BODY of one AccordionSection; the
 // section chrome (title, chevron, summary) lives in ConfigureStep. Method sits above
 // Endpoint (was a md:grid-cols-4 row); param/header rows are Key-over-Value blocks
-// (were side-by-side flex inputs that truncated long /column_name + token values).
+// (were side-by-side flex inputs that truncated long {{column_name}} values).
 
 interface RequestProps {
   config: HTTPAPIConfig
@@ -79,7 +79,7 @@ export function MethodEndpointFields({
           }}
         />
         {errors.endpointUrl && <p className="text-xs text-cube-black mt-1">{errors.endpointUrl}</p>}
-        <p className="text-xs text-gray-500 mt-1">Use /column_name or /api_key_name to reference columns and API keys</p>
+        <p className="text-xs text-gray-500 mt-1">Use {'{{column_name}}'} or {'{{api_key_name}}'} to fill in a column or a saved API key</p>
       </div>
     </>
   )
@@ -100,7 +100,7 @@ export function QueryParamsFields({ config, addQueryParam, removeQueryParam, upd
             onChange={(e) => updateQueryParam(index, 'key', e.target.value)} />
           <div className="flex items-center gap-2">
             <input type="text" className="input flex-1"
-              placeholder="value (supports /column_name or /api_key_name)"
+              placeholder="value (supports {{column_name}} or {{api_key_name}})"
               value={param.value}
               onChange={(e) => handleInputChange(e.target.value, `queryParam_${index}`, () => updateQueryParam(index, 'value', e.target.value))}
               onKeyDown={(e) => handleSuggestionKeyDown(e, `queryParam_${index}`)}
@@ -136,7 +136,7 @@ export function HeadersFields({ config, updateConfig, addHeader, removeHeader, u
           <div className="flex items-center gap-2">
             <input type="text"
               className={`input flex-1 ${header.key.toLowerCase().includes('authorization') ? 'font-mono text-xs' : ''}`}
-              placeholder={header.key.toLowerCase().includes('authorization') ? 'Bearer your-token-here' : 'value (supports /column_name or /api_key_name)'}
+              placeholder={header.key.toLowerCase().includes('authorization') ? 'Bearer your-token-here' : 'value (supports {{column_name}} or {{api_key_name}})'}
               value={header.value}
               onChange={(e) => handleInputChange(e.target.value, `header_${index}`, () => updateHeader(index, 'value', e.target.value))}
               onKeyDown={(e) => handleSuggestionKeyDown(e, `header_${index}`)}
@@ -155,14 +155,14 @@ export function BodyField({ config, errors, updateConfig, handleInputChange, han
   return (
     <div>
       <textarea className={`input w-full h-32 resize-none font-mono text-sm ${errors.body ? '!border-red-300' : ''}`}
-        placeholder='{"key": "/column_name", "auth": "/api_key_name"}'
+        placeholder='{"key": "{{column_name}}", "auth": "{{api_key_name}}"}'
         value={config.body}
         onChange={(e) => handleInputChange(e.target.value, 'body', () => updateConfig({ body: e.target.value }))}
         onKeyDown={(e) => handleSuggestionKeyDown(e, 'body')}
       />
       {errors.body && <p className="text-xs text-cube-black mt-1">{errors.body}</p>}
       <p className="text-xs text-gray-500 mt-1">
-        Supports /column_name and /api_key_name tokens. A JSON body must stay valid JSON once they&apos;re filled
+        Supports {'{{column_name}}'} and {'{{api_key_name}}'}. A JSON body must stay valid JSON once they&apos;re filled
         in; for a form body, set a Content-Type header.
       </p>
     </div>

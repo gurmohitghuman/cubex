@@ -131,7 +131,8 @@ Output ONLY a strict JSON object with this exact shape (no markdown):
 }
 
 Preserve user-supplied values unless changing them is the fix:
-- Keep references as they are: {{name}} and /name stand for a column or a saved API key, and Cubex fills them in for each row. They are not broken values. Write any reference you add as {{name}}: a /name inside the URL path is sent as written.
+- Keep references as they are: {{name}} and /name stand for a column or a saved API key, and Cubex fills them in for each row. They are not broken values. Write any reference you add as {{name}}.
+- One exception: a /name in the URL path is sent as written. If one was meant as a column or a saved key, that is the fault: write /users/{{Email}}, not /users/Email.
 - Keep responseMapping entries the user already added.
 - Only edit fields you're changing as part of the fix.`;
 

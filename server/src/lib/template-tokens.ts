@@ -11,6 +11,9 @@
 //                     excludes "://" and trailing-word chars so URLs like
 //                     https://x.com/foo-bar aren't mistaken for refs. Matches the
 //                     hyphen-inclusive class already used by extractColumnReferences.
+//                     Nor is a /word right after a {{name}} one: it is the next part
+//                     of the path ({{Domain}}/employees), whatever the sheet's columns
+//                     and keys are called. It was filled in, its slash dropped.
 //   {{column_name}} — explicit double-brace. Same name resolution.
 // We deliberately do NOT support single-brace {column}. ONE regex governs both
 // live substitution below and the PAT 'secrets'-scope scan (http-secrets-scan.ts)
@@ -18,7 +21,7 @@
 // the shared /g instance is safe. The name excludes { as well as }: with [^}]
 // a long run of "{" made every match attempt scan to the end of the text, so a
 // big body took seconds to minutes (quadratic). A name with a { can't be a {{ref}}.
-export const TEMPLATE_TOKEN_RE = /\{\{([^{}]+)\}\}|(?<![/:\w])\/([a-zA-Z0-9_-]+)/g;
+export const TEMPLATE_TOKEN_RE = /\{\{([^{}]+)\}\}|(?<![/:\w]|\}\})\/([a-zA-Z0-9_-]+)/g;
 
 // Every token NAME a template references ({{name}} → trimmed inner, /name →
 // bare name). Used by the run-start secrets scan.

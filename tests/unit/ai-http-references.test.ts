@@ -10,6 +10,7 @@ import { once } from 'node:events'
 import type { AddressInfo } from 'node:net'
 import express from 'express'
 import { v4 as uuid } from 'uuid'
+import { normalizeHttpUrl, withQuery } from '../../client/src/components/http-modal/requestUrl'
 import { passed } from './ends-on-its-own'
 
 if (!process.env.DB_PATH) { console.error('Refusing to run without a throwaway DB_PATH set.'); process.exit(1) }
@@ -20,8 +21,9 @@ const openrouter = http.createServer((req, res) => {
   const chunks: Buffer[] = []
   req.on('data', c => chunks.push(c))
   req.on('end', () => {
-    sent = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     res.writeHead(200, { 'content-type': 'application/json' })
+    if (req.url?.endsWith('/models')) { res.end(JSON.stringify({ data: [] })); return }
+    sent = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     res.end(JSON.stringify({ id: 'gen-1', object: 'chat.completion', created: 0, model: 'test/model',
       choices: [{ index: 0, message: { role: 'assistant', content: reply }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 40, completion_tokens: 50, cost: 0.001 } }))
@@ -47,7 +49,7 @@ db.prepare('INSERT INTO settings (id, user_id, openrouter_api_key_encrypted) VAL
   .run(uuid(), uid, encrypt('test-key'))
 db.prepare('INSERT INTO tables (id,user_id,name) VALUES (?,?,?)').run(tid, uid, 'T')
 db.prepare(`INSERT INTO sheets (id,table_id,user_id,name,position,column_order,default_ai_model)
-  VALUES (?,?,?,?,0,?,?)`).run(sid, tid, uid, 'S', JSON.stringify(['Domain', 'Company Name']), 'test/model')
+  VALUES (?,?,?,?,0,?,?)`).run(sid, tid, uid, 'S', JSON.stringify(['Domain', 'Company Name', 'Size {raw}']), 'test/model')
 db.prepare('INSERT INTO api_keys (id, user_id, name, key_type, key_value_encrypted) VALUES (?,?,?,?,?)')
   .run(uuid(), uid, 'apollo-key', 'bearer', encrypt('the-saved-key'))
 
@@ -105,6 +107,32 @@ await check('the form it asked for before is not (why it changed): the path and 
     assert.equal(r.body, '{"name": "/Company Name"}')
   })
 
+await check('a word after a {{name}} in the path is sent as written, a column or a saved key of that name or not', () => {
+  const at = (path: string) => buildRequest({ method: 'GET', url: `https://api.example.com/${path}`, headers: {} },
+    { rowData: { ...row, Employees: '250' }, userId: uid, mode: 'live', allowSavedKeys: true, gone: [] }).url
+  assert.equal(at('c/{{Domain}}/employees'), 'https://api.example.com/c/acme.com/employees')
+  assert.equal(at('c/{{Domain}}/apollo-key'), 'https://api.example.com/c/acme.com/apollo-key')
+  assert.equal(at('c/{{Domain}}/{{Employees}}'), 'https://api.example.com/c/acme.com/250')
+})
+await check('a column whose name holds a brace goes to the model by its short name, which is filled in', async () => {
+  reply = JSON.stringify(written('{{Domain}}', '{{Company Name}}', '{{apollo-key}}'))
+  await post('/generate-config', { goal: 'company size', keyedColumn: 'Size {raw}' })
+  const { availableColumns, keyedColumn } = JSON.parse(sent.messages[1].content)
+  assert.deepEqual([availableColumns, keyedColumn], [['Domain', 'Company Name', 'size_raw'], 'size_raw'])
+  const r = buildRequest({ method: 'GET', url: 'https://api.example.com/?s={{size_raw}}', headers: {} },
+    { rowData: { 'Size {raw}': '40' }, userId: uid, mode: 'live', allowSavedKeys: false, gone: [] })
+  assert.equal(r.url, 'https://api.example.com/?s=40')
+})
+await check('the dialog takes a {{name}} anywhere in the address, and joins the query after a name with a "?"', () => {
+  assert.equal(normalizeHttpUrl('https://{{Store Name}}.example.com/x')?.protocol, 'https:')
+  assert.equal(normalizeHttpUrl('{{Domain}}/about')?.protocol, 'https:')
+  for (const bad of ['javascript:{{Domain}}', 'https://a b.example.com', '']) {
+    assert.equal(normalizeHttpUrl(bad), null, bad)
+  }
+  assert.equal(withQuery('https://a.co/{{Any news?}}', 'q=1'), 'https://a.co/{{Any news?}}?q=1')
+  assert.equal(withQuery('https://a.co/x?p={{Any news?}}', 'q=1'), 'https://a.co/x?p={{Any news?}}&q=1')
+})
+
 const header = async (key: string, value: string): Promise<string> => {
   reply = JSON.stringify({ ...written('{{Domain}}', '{{Company Name}}', '{{apollo-key}}'), explanation: 'Fixed.' })
   await post('/troubleshoot-config', { errorSamples: ['404'],
@@ -117,6 +145,7 @@ await check('AI fix this keeps references as they are, in either form', async ()
   }
   for (const v of ['{{apollo-key}}', '/apollo-key', '/apollo_key']) assert.equal(await header('X-Api-Key', v), v)
   assert.match(system(), /Write any reference you add as \{\{name\}\}/)
+  assert.match(system(), /a \/name in the URL path is sent as written\. If one was meant as a column/)
 })
 await check('and still hides a Bearer token and an API key header, one next to a reference too', async () => {
   const key = ['live', 'abc123', 'def456'].join('_')
