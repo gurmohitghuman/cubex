@@ -6,8 +6,8 @@ import { getOpenRouterClient } from '../services/openrouter';
 import { HTTP_CONFIG_SYSTEM_PROMPT, buildUserMessage } from '../lib/http-config-prompt';
 import { hostFromUrl, safeParseJSON, toModalConfig } from '../lib/http-config-shape';
 import { getSheetColumns } from '../lib/sql-helpers';
-import { usageOf } from '../lib/responses-adapter';
-import { recordOneCall } from '../services/usage-calls';
+import { AI_HELPER_ANSWER_TOKENS } from '../lib/constants-ai';
+import { askWriterModel, helperClock, noAnswer, ranOutOfRoom, type HelperReply } from '../services/ai-writer-call';
 
 const router = express.Router();
 
@@ -95,23 +95,23 @@ router.post('/generate-config', authenticateToken, async (req: AuthRequest, res)
     }
 
     const openai = await getOpenRouterClient(req.userId!);
-    const completion = await openai.chat.completions.create({
-      model,
-      messages: [
-        { role: 'system', content: HTTP_CONFIG_SYSTEM_PROMPT },
-        { role: 'user', content: userMessage },
-      ],
-      temperature: 0.2,
-      max_tokens: 2000,
-      ...(tools.length > 0 ? { tools } : {}),
-      // OpenRouter says what the call cost: it goes in the usage history (services/usage-calls.ts).
-      ...({ usage: { include: true } } as object),
-    });
-    recordOneCall(req.userId!, sheetId, usageOf(completion as never));
+    const clock = helperClock();
+    let reply: HelperReply;
+    try {
+      reply = await askWriterModel(openai, { userId: req.userId!, sheetId, model, system: HTTP_CONFIG_SYSTEM_PROMPT,
+        user: userMessage, temperature: 0.2, answerTokens: AI_HELPER_ANSWER_TOKENS.httpRequest, tools }, clock);
+    } catch (error) {
+      return res.status(502).json({
+        error: `${noAnswer(model, error, clock)} Try again, or fill in the request yourself.`,
+      });
+    }
 
-    const raw = completion.choices[0]?.message?.content || '';
+    const raw = reply.text;
     const parsed = safeParseJSON(raw);
     if (!parsed) {
+      if (reply.cut) {
+        return res.status(502).json({ error: `${ranOutOfRoom(model)}, or fill in the request yourself.` });
+      }
       return res.status(502).json({
         error: 'AI returned a response we could not parse. Try rephrasing the goal or use Manual mode.',
         raw: raw.slice(0, 500),

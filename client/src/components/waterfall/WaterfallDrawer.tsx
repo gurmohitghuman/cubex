@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Select } from '@/components/ui/Select'
 import { Layers } from 'lucide-react'
 import { Drawer, DrawerHeader } from '@/components/Drawer'
@@ -59,7 +59,10 @@ export const WaterfallDrawer: React.FC<Props> = (p) => {
     setDraftState(d)
     if (d && !d.continueColumn) drafts.set(sheetId, d); else if (!d) drafts.delete(sheetId)
   }
-  const update = (patch: Partial<WaterfallDraft>) => draft && setDraft({ ...draft, ...patch })
+  // On the draft as it is now: a rule the AI wrote can come minutes after its click.
+  const newest = useRef(draft)
+  newest.current = draft
+  const update = (patch: Partial<WaterfallDraft>) => newest.current && setDraft({ ...newest.current, ...patch })
 
   useEffect(() => {
     if (!isOpen || !p.target) return

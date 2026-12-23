@@ -45,7 +45,8 @@ export function registerFormulaTool(server: McpServer, ctx: McpAuthCtx): void {
       + 'Writes into column, always a new column: naming a formula column already there replaces its formula and '
       + 'works every row out again, hand edits included; any other existing column is refused. Check a formula '
       + 'with preview:true first. FROM_WORDS in place of formula ("the work email from Response") has the sheet\'s '
-      + 'AI model write one, in ONE small call that costs money; nothing is saved: pass the formula it answers here '
+      + 'AI model write one, in a small call that costs money (two if the first does not work); nothing '
+      + 'is saved: pass the formula it answers here '
       + 'again. Waits for the fill up to 10 '
       + `seconds and returns filled_rows and error_rows; a bigger sheet returns status "filling".`
       + capToolNote(ctx.spend ?? null, false) + ` ${GUIDE_POINTER}`,
