@@ -6,6 +6,7 @@
 //
 // Reference: client/src/components/http-modal/types.ts defines HTTPAPIConfig.
 // We mirror its shape here so the model's output drops straight into the modal.
+import { normalizeColumnName } from './prompt';
 
 export const HTTP_CONFIG_SYSTEM_PROMPT = `You configure HTTP API requests for a no-code spreadsheet enrichment tool.
 
@@ -30,7 +31,7 @@ You must return a STRICT JSON object with this shape:
 }
 
 RULES:
-- In the URL, params, headers and body, write a column as {{Column name}}, spelled exactly as in availableColumns, spaces included (e.g. {{Company Name}}). It is filled in for each row anywhere in the request. Use no other form.
+- In the URL, params, headers and body, write a column as {{Column name}}, spelled exactly as in availableColumns, spaces included (e.g. {{Company Name}}). It is filled in for each row anywhere in the request. Use no other form. In a JSON body keep it inside the quotes: {"name": "{{Company Name}}"}.
 - Write a saved API key the same way, as {{key_name}}. Pick from savedKeyNames if a relevant one exists; otherwise put a placeholder like "Bearer YOUR_API_KEY" so the user knows to fill it.
 - responseMapping JSON paths use full JSONPath ($ root, . for keys, [n] for arrays). Provide 3-5 useful fields. The user will refine after seeing the live response.
 - Do NOT invent endpoints. If you don't know the provider's actual URL, return method=GET, endpointUrl="https://api.example.com/...", and explain in notes that the user should paste the real URL from their provider's docs.
@@ -45,12 +46,15 @@ export interface GenerateConfigInput {
   savedKeyNames: string[];
 }
 
+// A {{name}} can't hold a brace: such a column goes by the short form of its name, which the request reads too.
+const writable = (column: string) => (/[{}]/.test(column) ? normalizeColumnName(column) : column);
+
 export function buildUserMessage(input: GenerateConfigInput): string {
   return JSON.stringify({
     goal: input.goal,
     docsUrl: input.docsUrl,
-    keyedColumn: input.keyedColumn,
-    availableColumns: input.availableColumns,
+    keyedColumn: input.keyedColumn && writable(input.keyedColumn),
+    availableColumns: input.availableColumns.map(writable),
     savedKeyNames: input.savedKeyNames,
   }, null, 2);
 }

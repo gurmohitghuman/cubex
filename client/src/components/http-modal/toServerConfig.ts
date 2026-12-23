@@ -1,5 +1,6 @@
 import { HTTPAPIConfig } from './types'
 import { HTTP_RETRY_DEFAULT } from '@/lib/constants'
+import { withQuery } from './requestUrl'
 
 // Convert the modal's flat config shape into the {requestConfig, responseMapping} shape
 // the server expects. The two diverged historically — the client uses endpointUrl /
@@ -32,7 +33,7 @@ export function toServerConfig(c: HTTPAPIConfig) {
   const qpEntries = queryParams.filter(p => p.key.trim())
   if (qpEntries.length > 0) {
     const qs = qpEntries.map(p => `${p.key.trim()}=${p.value}`).join('&')
-    url += (url.includes('?') ? '&' : '?') + qs
+    url = withQuery(url, qs)
   }
 
   return {

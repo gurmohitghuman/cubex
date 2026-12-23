@@ -4,7 +4,8 @@ import { httpAPI, sheetsAPI, HTTPResult, HTTPRun } from '@/utils/api'
 import { HTTPAPIConfig, HTTPPreview, Step } from './types'
 import { toServerConfig } from './toServerConfig'
 import { derivedMasterName as buildMasterName, previewCellValue } from './cell-helpers'
-import { validateHTTPConfig, normalizeHttpUrl } from './validateHTTPConfig'
+import { validateHTTPConfig } from './validateHTTPConfig'
+import { normalizeHttpUrl } from './requestUrl'
 
 interface Args {
   sheetId: string
