@@ -28,17 +28,36 @@ export function heldMicro(userId: string, runId: string | null = null): number {
   `).pluck().get(userId, runId, runId, GRACE) as number;
 }
 
+// What one waterfall run holds now, treg's part and its AI part, every worker's
+// (an earlier one's rows still out after a pause and a resume): its own run
+// limit's room (services/waterfall-runner.ts).
+export function runHeldMicro(userId: string, runId: string): number {
+  return db.prepare(`
+    SELECT IFNULL(SUM(h.hold_micro + h.ai_hold_micro), 0) FROM enrich_holds h
+    JOIN http_runs r ON r.id = h.run_id AND r.user_id = h.user_id
+    WHERE h.user_id = ? AND h.run_id = ?
+      AND ((r.status = 'running' AND r.worker_generation = h.worker_generation) OR r.updated_at > datetime('now', ?))
+  `).pluck().get(userId, runId, GRACE) as number;
+}
+
 // Sets the worker's hold. Call inside the transaction that checks the limits.
 // Also clears the user's holds that no longer count, so nothing stale piles up
-// between restarts. aiMicro: a waterfall's AI part, which only its token's
-// spend cap counts (services/token-spend.ts); `micro` is treg's.
+// between restarts; an AI call still marked out on one never settled (its
+// worker died), so it counts as spent (services/waterfall-ai-out.ts). aiMicro:
+// a waterfall's AI part, which its own run limit and its token's spend cap
+// count (services/token-spend.ts); `micro` is treg's.
 export function setRunHold(runId: string, userId: string, generation: number, micro: number, aiMicro = 0): void {
-  db.prepare(`
-    DELETE FROM enrich_holds WHERE user_id = ? AND NOT EXISTS (
+  const stale = `user_id = ? AND NOT EXISTS (
       SELECT 1 FROM http_runs r WHERE r.id = enrich_holds.run_id AND r.user_id = enrich_holds.user_id
         AND ((r.status = 'running' AND r.worker_generation = enrich_holds.worker_generation)
-          OR r.updated_at > datetime('now', ?)))
-  `).run(userId, GRACE);
+          OR r.updated_at > datetime('now', ?)))`;
+  const lost = db.prepare(`SELECT run_id AS id, SUM(ai_out_micro) AS micro FROM enrich_holds
+    WHERE ai_out_micro > 0 AND ${stale} GROUP BY run_id`).all(userId, GRACE) as Array<{ id: string; micro: number }>;
+  for (const l of lost) {
+    db.prepare('UPDATE http_runs SET ai_cut_off_micro = ai_cut_off_micro + ? WHERE id = ? AND user_id = ?')
+      .run(l.micro, l.id, userId);
+  }
+  db.prepare(`DELETE FROM enrich_holds WHERE ${stale}`).run(userId, GRACE);
   if (micro <= 0 && aiMicro <= 0) { dropHold(runId, generation); return; }
   db.prepare(`
     INSERT INTO enrich_holds (run_id, worker_generation, user_id, hold_micro, ai_hold_micro) VALUES (?, ?, ?, ?, ?)

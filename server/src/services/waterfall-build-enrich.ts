@@ -7,7 +7,7 @@
 // an enrichment column's start uses (lib/enrich-estimate.ts), so a step spends
 // what its estimate said.
 import {
-  defaultMaxCostPerRow, dialOf, noProviderCanRun, reservedRows, type ProviderPick,
+  defaultMaxCostPerRow, dialOf, noProviderCanRun, reservedRows, unpricedCapNote, type ProviderPick,
 } from '../lib/enrich-estimate';
 import { checkStepProviders, type SavedProviderNames } from '../lib/enrich-provider-names';
 import { listWithoutPlan, NO_PLAN_FOR_LIST } from '../lib/enrich-provider-list';
@@ -108,7 +108,9 @@ export async function buildEnrichmentStep(
   const route = routeFor(tool, choices.providerOrder, choices.skipProviders, choices.stopAtFirst, choices.providers);
   return {
     ok: {
-      tool, pick, ignored: providers.ignored,
+      tool, pick,
+      ignored: [...providers.ignored,
+        ...(capUsd === null && choices.maxCostUsd != null ? [`${where}: ${unpricedCapNote(choices.maxCostUsd)}`] : [])],
       // The list this start read is saved with the step, so its reruns and auto-run ask the same providers.
       choices: { ...choices, inputs, ...(route.only ? { providers: route.only } : {}) },
       built: {

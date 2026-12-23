@@ -30,7 +30,8 @@ interface RunRow {
   id: string; sheet_id: string; status: string; error_message: string | null; pause_reason: string | null;
   placeholder_work: string | null; processed_rows: number; total_rows: number; skipped_rows: number | null;
   condition_skipped_rows: number | null; master_column_name: string | null; config: string | null;
-  spent_micro: number; ai_cost_usd: number; autorun_id: string | null; created_at: string; updated_at: string;
+  spent_micro: number; ai_cost_usd: number; ai_provider_cost_usd: number; ai_cut_off_micro: number;
+  autorun_id: string | null; created_at: string; updated_at: string;
 }
 
 // The waterfall part of a run summary from an http_runs row (null: not a waterfall).
@@ -44,13 +45,18 @@ export function waterfallStatusOf(r: RunRow, userId: string): WaterfallRunStatus
     cost_usd: number;
   }>).map(t => [t.step_id, t]));
   const treg = r.spent_micro / 1e6;
+  // OpenRouter's charge and the user's own provider key's, as the run's limit counts them (waterfall-ai-out.ts).
+  const ai = r.ai_cost_usd + r.ai_provider_cost_usd, cutOff = r.ai_cut_off_micro / 1e6;
   return {
     id: r.id, sheet_id: r.sheet_id, status: r.status, message: r.error_message, pause_reason: r.pause_reason,
     starting: r.placeholder_work === 'seeding', processed_rows: r.processed_rows, total_rows: r.total_rows,
     skipped_rows: r.skipped_rows ?? 0, condition_skipped_rows: r.condition_skipped_rows ?? 0,
     result_column: r.master_column_name, answered_by_column: waterfallColumns(config).answeredBy,
     result_type: RESULT_INFO[w.resultType].label, dry: !!w.dry, auto_run: r.autorun_id !== null,
-    spent: { treg_usd: round6(treg), ai_usd: round6(r.ai_cost_usd), total_usd: round6(treg + r.ai_cost_usd) },
+    spent: {
+      treg_usd: round6(treg), ai_usd: round6(ai), total_usd: round6(treg + ai),
+      ...(cutOff > 0 ? { cut_off_usd: round6(cutOff) } : {}),
+    },
     run_limit_usd: w.spendLimitUsd, max_per_row_usd: w.maxCostPerRowUsd,
     steps: w.steps.map(s => {
       const t = tallies.get(s.id);
@@ -68,7 +74,7 @@ export function waterfallStatusOf(r: RunRow, userId: string): WaterfallRunStatus
 export function waterfallRunStatus(userId: string, runId: string): WaterfallRunStatus | null {
   const r = db.prepare(`SELECT id, sheet_id, status, error_message, pause_reason, placeholder_work, processed_rows,
       total_rows, skipped_rows, condition_skipped_rows, master_column_name, config, spent_micro, ai_cost_usd,
-      autorun_id, created_at, updated_at
+      ai_provider_cost_usd, ai_cut_off_micro, autorun_id, created_at, updated_at
     FROM http_runs WHERE id = ? AND user_id = ?`).get(runId, userId) as RunRow | undefined;
   return r ? waterfallStatusOf(r, userId) : null;
 }
@@ -80,7 +86,8 @@ export function waterfallColumnSpend(
   sheetId: string, userId: string, columns: string[],
 ): Record<string, { spentUsd: number; rows: number }> {
   if (columns.length === 0) return {};
-  const rows = db.prepare(`SELECT u.column_name AS c, SUM(u.enrich_micro) / 1e6 + SUM(u.ai_cost_usd) AS s,
+  const rows = db.prepare(`SELECT u.column_name AS c, SUM(u.enrich_micro) / 1e6 + SUM(u.ai_cost_usd)
+        + SUM(u.provider_cost_usd) AS s,
       SUM(u.cells) AS n
     FROM run_usage u WHERE u.sheet_id = ? AND +u.user_id = ? AND u.mode = 'waterfall' AND u.column_deleted = 0
       AND u.column_name IN (SELECT value FROM json_each(?))

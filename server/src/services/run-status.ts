@@ -60,7 +60,8 @@ export interface RunSummary {
   run_if?: string;
   condition_skipped_rows?: number;
   // AI runs with a hard spend limit (migration 051): the limit, in USD, and
-  // while not finished the least a resume takes (services/ai-run-floor.ts).
+  // while not finished the least a resume takes (services/ai-run-floor.ts;
+  // a waterfall's too: services/waterfall-ai-out.ts).
   spend_limit_usd?: number;
   resume_least_usd?: number;
   // A run that paused itself: why, and what to do (token_cap, spend_limit,
@@ -159,7 +160,7 @@ export function getHttpRunSummary(runId: string, userId: string): RunSummary | n
     SELECT id, sheet_id, master_column_name, status, processed_rows, total_rows,
            error_message, target_rows, created_at, updated_at,
            config, spent_micro, pause_reason, skipped_rows, dest_sheet_id, list_rows_added, condition_skipped_rows,
-           ai_cost_usd, placeholder_work, autorun_id, waiting_on
+           ai_cost_usd, ai_provider_cost_usd, ai_cut_off_micro, placeholder_work, autorun_id, waiting_on
     FROM http_runs WHERE id = ? AND user_id = ?
   `).get(runId, userId) as any;
   return r ? httpRunSummaryFromRow(r, userId, true) : null;

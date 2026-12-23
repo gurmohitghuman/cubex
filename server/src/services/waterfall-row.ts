@@ -18,6 +18,7 @@ import { enrichmentStep } from './waterfall-step-enrich';
 import { httpStep } from './waterfall-step-http';
 import { aiStep } from './waterfall-step-ai';
 import { DRY_SCOPE, findKeptAnswer, keepAnswer } from './waterfall-journal';
+import { aiCallOut, aiCallSettled } from './waterfall-ai-out';
 import { keepableForRetry, keptForRetry, type KeptStep, type RetryKept } from './waterfall-retry-kept';
 import { STOP, type StepResult, type StepRun } from './waterfall-step-types';
 import { formulaStep } from './waterfall-step-check';
@@ -60,9 +61,16 @@ async function callStep(c: WaterfallRowCtx, step: WaterfallStep, row: RunRow, in
     });
   }
   if (ch.kind === 'ai' && step.built.kind === 'ai' && c.ai) {
-    return aiStep({
-      w, choices: ch, built: step.built, inputs, client: c.ai, signal: c.signal, stopped: c.stopped, halt: c.halt,
-    });
+    // Its most is marked out while the call is, and counts as spent if the call is cut off (waterfall-ai-out.ts).
+    const most = Math.max(0, Math.round(step.built.capUsd * 1e6));
+    let cutOff = false;
+    const marked = aiCallOut(c.run, c.generation, most) ? most : 0;
+    try {
+      return await aiStep({
+        w, choices: ch, built: step.built, inputs, client: c.ai, signal: c.signal, stopped: c.stopped, halt: c.halt,
+        limited: w.spendLimitUsd !== null, mayBeBilled: () => { cutOff = true; },
+      });
+    } finally { aiCallSettled(c.run, c.generation, marked, cutOff ? most : 0); }
   }
   if (ch.kind === 'formula' && step.built.kind === 'formula') {
     return formulaStep({ w, stepId: step.id, built: step.built, inputs, formulas: c.formulas });
@@ -77,7 +85,8 @@ function traceOf(step: WaterfallStep, r: StepRun, ms: number): TraceStep {
     ...(r.value ? { value: r.value } : r.got ? { value: r.got } : {}),
     ...(r.detail ? { detail: traceDetail(r.detail) } : {}),
     ...(r.provider ? { provider: r.provider } : {}),
-    cost_usd: r.costUsd, ms, ...(r.from ? { from: r.from } : {}),
+    // An AI step's own provider key's bill is part of what it cost.
+    cost_usd: r.costUsd + (r.aiProviderUsd ?? 0), ms, ...(r.from ? { from: r.from } : {}),
   };
 }
 
@@ -116,7 +125,10 @@ export async function processWaterfallRow(c: WaterfallRowCtx, row: RunRow, ring?
     let r: StepRun | null = null;
     // The row's own answer (this run, or an earlier one of an auto-run that put the row back).
     const own = dry ? null : findKeptAnswer({ userId, scope, rowRef, stepKey });
-    if (own) r = { ...own.run, from: 'journal', ...(own.runId === c.run.id ? {} : { costUsd: 0, body: undefined }) };
+    if (own) {
+      r = { ...own.run, from: 'journal',
+        ...(own.runId === c.run.id ? {} : { costUsd: 0, aiProviderUsd: 0, body: undefined }) };
+    }
     if (!r && !w.fresh && !w.noReuse) {
       const kept = findKeptAnswer({ userId, scope: DRY_SCOPE, rowRef: '', stepKey });
       if (kept) r = { ...kept.run, from: 'dry_run', costUsd: 0, aiProviderUsd: 0, body: undefined };

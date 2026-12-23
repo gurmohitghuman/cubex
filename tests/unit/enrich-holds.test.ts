@@ -183,7 +183,10 @@ async function main() {
     'reason' in room && room.reason === 'daily_limit' && room.message.endsWith(UNCAPPED_BILLED_NOTE))
   setDailyLimitMicro(uid, null)
   const free = autorunCapacity(entry(30_000), ownConfig)
-  check('... no limit hit: as many rows as it may take, no run limit', 'rows' in free && free.runLimitUsd === null)
+  check('... no limit hit: as many rows as it may take, its run limit what is left of the column cap',
+    'rows' in free && free.runLimitUsd === 0.03)
+  const uncapped = autorunCapacity(entry(null), ownConfig)
+  check('... with no column cap, no run limit', 'rows' in uncapped && uncapped.runLimitUsd === null)
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, autorun_id, autorun_day, spent_micro)
     VALUES (?,?,?,'{}','completed',?,?,30000)`).run(uuid(), load(own).sheet_id, uid, auto, utcDay())
   const capped = autorunCapacity(entry(30_000), ownConfig)

@@ -3,7 +3,8 @@
 // (lib/run-pool.ts); one that hasn't moved for RUN_STALL_MS lost its worker
 // (a worker thread that died, a wait nothing ends). It is queued again the way
 // a resume does it: the generation moves, so the old worker writes nothing if
-// it ever wakes, and the new one goes on from the rows still ⏳. Boot does the
+// it ever wakes, and the new one goes on from the rows still ⏳. The calls an
+// AI run's lost worker had out count as spent (lib/ai-cut-off.ts). Boot does the
 // same for every running run (lib/orphan-runs.ts); this sweep covers a server
 // that stays up. Enrichment and waterfall runs keep their own loops and are
 // left to boot.
@@ -17,6 +18,7 @@ import { db } from '../lib/db';
 import { RUN_STALL_MS, RUN_STALL_REQUEUE_MAX, RUN_STALL_SWEEP_MS } from '../lib/constants';
 import { parseTargetRows } from '../lib/run-targets';
 import { diskLow } from '../lib/disk-space';
+import { countAiHoldsAsSpent } from '../lib/ai-cut-off';
 import { enqueueAIRun, enqueueAIRerun, enqueueHTTPRun, enqueueHTTPRerun } from '../queue';
 
 type Kind = 'ai' | 'http';
@@ -68,11 +70,15 @@ async function requeue(kind: Kind, run: Stalled, age: string, enqueue: Enqueue):
     return;
   }
   // CAS on the generation and the stale beat: a worker that beat meanwhile keeps its run.
-  const moved = db.prepare(`UPDATE ${table} SET status = 'pending', worker_generation = worker_generation + 1,
-      updated_at = datetime('now')
-    WHERE id = ? AND status = 'running' AND worker_generation = ? AND updated_at < datetime('now', ?)`)
-    .run(run.id, run.worker_generation, age);
-  if (moved.changes === 0) return;
+  const moved = db.transaction(() => {
+    const n = db.prepare(`UPDATE ${table} SET status = 'pending', worker_generation = worker_generation + 1,
+        updated_at = datetime('now')
+      WHERE id = ? AND status = 'running' AND worker_generation = ? AND updated_at < datetime('now', ?)`)
+      .run(run.id, run.worker_generation, age).changes;
+    if (n > 0 && kind === 'ai') countAiHoldsAsSpent(run.id);
+    return n;
+  }).immediate();
+  if (moved === 0) return;
   requeued.set(run.id, times);
   console.warn(`${kind.toUpperCase()} run ${run.id} stopped making progress: queued again (${times}).`);
   try {
@@ -88,10 +94,13 @@ async function requeue(kind: Kind, run: Stalled, age: string, enqueue: Enqueue):
 // keeps its run). Pending: the one this sweep just queued, whose job failed to start.
 function pauseStalled(table: 'ai_runs' | 'http_runs', id: string, generation: number, age: string | null): void {
   if (age !== null) {
-    db.prepare(`UPDATE ${table} SET status = 'paused', pause_reason = 'stalled', error_message = ?,
-        updated_at = datetime('now')
-      WHERE id = ? AND status = 'running' AND worker_generation = ? AND updated_at < datetime('now', ?)`)
-      .run(STALLED_MESSAGE, id, generation, age);
+    db.transaction(() => {
+      const n = db.prepare(`UPDATE ${table} SET status = 'paused', pause_reason = 'stalled', error_message = ?,
+          updated_at = datetime('now')
+        WHERE id = ? AND status = 'running' AND worker_generation = ? AND updated_at < datetime('now', ?)`)
+        .run(STALLED_MESSAGE, id, generation, age).changes;
+      if (n > 0 && table === 'ai_runs') countAiHoldsAsSpent(id);
+    }).immediate();
   } else {
     db.prepare(`UPDATE ${table} SET status = 'paused', pause_reason = 'stalled', error_message = ?,
         updated_at = datetime('now') WHERE id = ? AND status = 'pending' AND worker_generation = ?`)

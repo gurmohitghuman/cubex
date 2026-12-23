@@ -188,5 +188,10 @@ export function limitReached(limitUsd: number | null, spentUsd: number, maxCostP
   return rowsThatFit(limitUsd, spentUsd, maxCostPerRow) < 1;
 }
 
+// Said when a start gives such a tool a max per row: it isn't used, never silently.
+export const unpricedCapNote = (capUsd: number): string => 'treg lists no price for this tool (its provider bills '
+  + `your own key), so the most per row ($${capUsd}) isn't used. A run limit still stops the run once what treg `
+  + "charges reaches it, but Cubex can't see the provider's own bill.";
+
 // What such a run's pause says, after which limit it reached.
 export const UNCAPPED_BILLED_NOTE = 'This tool usually bills your own provider key, but what treg charges counts too.';

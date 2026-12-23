@@ -52,6 +52,16 @@ export function putPause(table: 'ai_runs' | 'http_runs', runId: string, reason: 
   } finally { db.close() }
 }
 
+// A waterfall run's AI calls cut off before they answered, at their most (server services/waterfall-ai-out.ts).
+export function putCutOff(runId: string, micro: number) {
+  const db = new Database(assertTestDb(process.env.DB_PATH))
+  try {
+    db.pragma('busy_timeout = 5000')
+    const r = db.prepare('UPDATE http_runs SET ai_cut_off_micro = ? WHERE id = ?').run(micro, runId)
+    expect(r.changes).toBe(1)
+  } finally { db.close() }
+}
+
 // An access token's spend cap set by a test, cleared after each test whether it passed or not (clearTokenCaps in
 // an afterEach): a capped token left behind is one more capped row in Settings, and token-spend.spec.ts expects to
 // find its own alone.

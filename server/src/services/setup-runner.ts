@@ -70,6 +70,12 @@ async function startStep(
     if (setStatus(r.id, 'paused', `"${main}" didn't start: ${gate.refused}`)) holdPaused(loadSetupRun(r.id)!);
     return 'ended';
   }
+  if ('wait' in gate) {
+    steps[i] = { ...waitingAgain(!!steps[i].refill), note: 'It has no known price, so it starts once the '
+      + 'steps beside it are done, on what they leave of the ceiling.' };
+    saveSteps(r.id, steps);
+    return 'waiting';
+  }
   const refill = !!steps[i].refill;
   steps[i] = refill ? { state: 'starting', refill: true } : { state: 'starting' };
   saveSteps(r.id, steps);

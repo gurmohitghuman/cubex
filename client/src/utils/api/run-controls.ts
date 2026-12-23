@@ -42,9 +42,11 @@ export const runControlsAPI = {
   estimate: (sheetId: string, column: string, target: RunControlTarget): Promise<RunControlEstimate> =>
     api.post(`/run-controls/sheets/${sheetId}/estimate`, { column, ...target }, noServerToast).then(r => r.data),
 
+  // spendLimitUsd: the limit the confirm quoted, sent back as it was.
   start: (
     sheetId: string, column: string, target: RunControlTarget, spendLimitUsd?: number | null,
   ): Promise<RunControlStarted> =>
     api.post(`/run-controls/sheets/${sheetId}/runs`,
-      { column, ...target, ...(spendLimitUsd != null ? { spendLimitUsd } : {}) }, noServerToast).then(r => r.data),
+      { column, ...target, ...(spendLimitUsd != null ? { spendLimitUsd, limitIsQuote: true } : {}) },
+      noServerToast).then(r => r.data),
 }

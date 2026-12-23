@@ -20,7 +20,8 @@ const cents = (n: number) => Math.ceil(n * 100 - 1e-9) / 100
 const RaiseAndResume: React.FC<{ s: WaterfallRunStatus; busy: boolean; onRaise: (v: number) => void }> = (
   { s, busy, onRaise },
 ) => {
-  const spent = s.spent.total_usd
+  // What the limit counts: what was billed, and calls cut off that may still be.
+  const spent = s.spent.total_usd + (s.spent.cut_off_usd ?? 0)
   const perRow = s.max_per_row_usd
   const least = cents(spent + (perRow > 0 ? perRow : 0.01))
   const suggest = perRow > 0 ? cents(spent + Math.max(1, s.total_rows - s.processed_rows) * perRow)
@@ -79,7 +80,9 @@ export const RunProgress: React.FC<Props> = ({ status: s, onChanged, onDone }) =
         {s.processed_rows.toLocaleString()} of {s.total_rows.toLocaleString()} rows
         {s.skipped_rows > 0 ? ` (${s.skipped_rows.toLocaleString()} had no inputs for any step)` : ''}.
         Spent {money(s.spent.total_usd)}{s.spent.ai_usd > 0 ? ` (AI ${money(s.spent.ai_usd)})` : ''}
-        {s.run_limit_usd !== null ? ` of its ${money(s.run_limit_usd)} limit` : ''}.
+        {s.run_limit_usd !== null ? ` of its ${money(s.run_limit_usd)} limit` : ''}
+        {s.spent.cut_off_usd
+          ? `, plus up to ${money(s.spent.cut_off_usd)} for AI calls cut off before they answered` : ''}.
       </p>
       <table className="w-full text-xs">
         <thead><tr className="text-gray-500"><th className="text-left font-normal">Step</th>

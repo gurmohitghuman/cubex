@@ -180,7 +180,8 @@ export async function resumeEnrichmentRun(
       const max = ENRICH_DAILY_LIMIT_MAX_USD.toLocaleString('en-US');
       return { fail: 'bad_request', message: `The run limit must be more than $0 and at most $${max}.` };
     }
-    if (run.config.enrichment.maxCostPerRowUsd === null) {
+    // One with no listed price has a limit only when it was started with one.
+    if (run.config.enrichment.maxCostPerRowUsd === null && run.config.enrichment.spendLimitUsd === null) {
       return { fail: 'bad_request', message: 'This run has no run limit (the provider bills it).' };
     }
     sets.push(['$.enrichment.spendLimitUsd', spendLimitUsd]);

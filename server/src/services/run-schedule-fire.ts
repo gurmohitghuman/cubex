@@ -46,12 +46,15 @@ function targetSheets(s: ScheduleRow): string[] {
 
 type Run = Omit<ColumnRunInput, 'estimateOnly' | 'maxCostUsd'>;
 const SPENT = 'The firing\'s max_cost_usd went to the sheets before it.';
+const NONE_OVER = 'It has a column with no known price, and the other sheets need all of the firing\'s max_cost_usd.';
 // A sheet's share of a table firing's max_cost_usd: what max_cost_usd is checked against in its estimate (the high
 // end, and one row's most for each AI column), out of what is left, and need, the micro-dollars it takes from what
 // is left: just that, so a max_cost_usd equal to the sheets' estimates summed covers every sheet. One that needs
 // more than is left takes what is left and pauses where it runs out (the sheets after it get nothing). One that
-// needs nothing now runs under a millionth of a dollar (a ceiling is more than $0) and takes nothing.
-async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, secrets: boolean)
+// needs nothing now runs under a millionth of a dollar (a ceiling is more than $0) and takes nothing. One with a column
+// with no known price also gets an even part of what is over once every sheet's need is set aside (kept).
+interface Kept { later: number; open: number }   // micro-dollars the sheets after it need; such sheets from it on
+async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, secrets: boolean, kept: Kept)
   : Promise<{ usd: number; need: number } | { error: string }> {
   const est = await runColumns(s.user_id, sheetId, { ...run, estimateOnly: true, maxCostUsd: Math.max(left, 1e-6) },
     { hasSecretsScope: secrets });
@@ -64,7 +67,25 @@ async function shareOf(s: ScheduleRow, sheetId: string, run: Run, left: number, 
       : e.ceiling_problem ?? 'It could cost more than what is left of max_cost_usd.' };
   }
   if (need > micro(left)) return { usd: left, need: micro(left) };
+  if (e.unpriced.length > 0) {
+    const part = need + Math.max(0, Math.floor((micro(left) - need - kept.later) / Math.max(1, kept.open)));
+    return part > 0 ? { usd: part / 1e6, need: part } : { error: NONE_OVER };
+  }
   return { usd: Math.max(1, need) / 1e6, need };
+}
+
+// Each sheet's need in micro-dollars, and whether it has a column with no known price (nothing for one that can't run).
+async function needsOf(s: ScheduleRow, sheets: Array<{ id: string; run: Run | null }>, secrets: boolean)
+  : Promise<Array<{ need: number; open: boolean }>> {
+  const out: Array<{ need: number; open: boolean }> = [];
+  for (const { id, run } of sheets) {
+    const est = run?.columns.length ? await runColumns(s.user_id, id,
+      { ...run, estimateOnly: true, maxCostUsd: s.max_cost_usd }, { hasSecretsScope: secrets }) : null;
+    const e = est && 'ok' in est && 'estimate' in est.ok ? est.ok.estimate : null;
+    out.push(e && !e.over_ceiling ? { need: micro(e.high_usd) + micro(e.row_most_usd), open: e.unpriced.length > 0 }
+      : { need: 0, open: false });
+  }
+  return out;
 }
 
 // One sheet of a firing: its column run, the most it may spend (a table's share of max_cost_usd), and said, which
@@ -86,22 +107,32 @@ export async function eachFiringSheet(s: ScheduleRow, actor: Actor, secrets: boo
   const shared = sheets.length > 1 && s.max_cost_usd !== null;
   let left = s.max_cost_usd;
   let went = 0;
-  for (const sheetId of sheets) {
+  // A table's schedule takes on each sheet the named columns it has; a sheet's runs what it names.
+  const columnsOf = (sheetId: string): string[] => {
     const runnable = sheetRunColumns(sheetId, s.user_id);
-    // A table's schedule takes on each sheet the named columns it has; a sheet's runs what it names.
-    const columns = named ? (s.table_id ? named.filter(c => runnable.includes(c)) : named) : runnable;
+    return named ? (s.table_id ? named.filter(c => runnable.includes(c)) : named) : runnable;
+  };
+  const runOf = (columns: string[]): Run => ({ columns, mode: s.rows, rowIds: null, where: null,
+    allowUnpriced: s.allow_unpriced === 1, webhookId: null });
+  // Only with columns of no known price let in: what each sheet needs, read before any share is handed out.
+  const needs = shared && s.allow_unpriced === 1 ? await runAs(actor, () => needsOf(s, sheets.map(id => ({
+    id, run: held.has(id) ? null : runOf(columnsOf(id)) })), secrets)) : null;
+  for (const [at, sheetId] of sheets.entries()) {
+    const columns = columnsOf(sheetId);
     if (columns.length === 0) {
       if (s.sheet_id) errors.push('The sheet has no run columns.');
       continue;
     }
     const said = (message: string) => errors.push(sheets.length > 1 ? `${sheetName(s, sheetId)}: ${message}` : message);
     if (held.has(sheetId)) { said(PAUSED_BY_HAND); continue; }
-    const run: Run = { columns, mode: s.rows, rowIds: null, where: null, allowUnpriced: s.allow_unpriced === 1,
-      webhookId: null };
+    const run = runOf(columns);
     let max = left;
     let need = 0;
     if (shared) {
-      const share = await runAs(actor, () => shareOf(s, sheetId, run, left!, secrets));
+      const share = await runAs(actor, () => shareOf(s, sheetId, run, left!, secrets, {
+        later: needs ? needs.slice(at + 1).reduce((sum, n) => sum + n.need, 0) : 0,
+        open: needs ? needs.slice(at).filter(n => n.open).length : 0,
+      }));
       if ('error' in share) { said(share.error); continue; }
       max = share.usd;
       need = share.need;

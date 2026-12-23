@@ -90,6 +90,7 @@ function dryConfig(base: WaterfallRunConfig, rows: number, limit: number | null)
     waterfall: {
       ...base.waterfall, maxCostPerRowUsd: most, tregCapPerRowUsd: treg,
       spendLimitUsd: limit ?? (most > 0 ? round6(rows * most) : null),
+      limitDefaulted: limit === null && most > 0 ? true : undefined,
     },
   };
 }

@@ -66,8 +66,10 @@ export function requeueUnfinished(
     .run(entryId, sheetId, userId, JSON.stringify(targets), jsonPath(statusColumn), PLACEHOLDER);
 }
 
+// again: the column isn't paused, so the next sweep takes the rows (the day's room it works out then counts all
+// this run spent).
 export async function stopAutorunRun(
-  run: HTTPRunRow, generation: number, reason: string, raw: string, targets: number[] | null,
+  run: HTTPRunRow, generation: number, reason: string, raw: string, targets: number[] | null, again = false,
 ): Promise<void> {
   const entryId = run.autorun_id;
   if (!entryId) return;
@@ -82,7 +84,7 @@ export async function stopAutorunRun(
     if (r.changes === 0) return false;
     dropRunSpans(run.sheet_id, { kind: 'http', id: run.id });
     requeueUnfinished(entryId, run.sheet_id, run.user_id, run.master_column_name, targets);
-    pauseEntry(entryId, stop.reason, stop.message);
+    if (!again) pauseEntry(entryId, stop.reason, stop.message);
     bumpDataVersion(run.sheet_id, run.user_id);
     return true;
   }).immediate();

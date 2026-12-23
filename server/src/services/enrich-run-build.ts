@@ -7,8 +7,8 @@
 import { ENRICH_ASYNC_MAX_ROWS, ENRICH_FEATURED, ENRICH_VERIFY_TOOL_ID, TREG_BASE_URL } from '../lib/constants';
 import { toolTitle } from '../lib/enrich-tool-label';
 import {
-  defaultEmailLoopCap, defaultMaxCostPerRow, dialOf, knownCallHold, noProviderCanRun, reservedRows, verifyPick,
-  type ProviderPick,
+  defaultEmailLoopCap, defaultMaxCostPerRow, dialOf, knownCallHold, noProviderCanRun, reservedRows, unpricedCapNote,
+  verifyPick, type ProviderPick,
 } from '../lib/enrich-estimate';
 import { checkStepProviders, type SavedProviderNames } from '../lib/enrich-provider-names';
 import { listWithoutPlan, NO_PLAN_FOR_LIST } from '../lib/enrich-provider-list';
@@ -174,7 +174,9 @@ export async function buildEnrichmentConfig(
   }
 
   // A tool with no listed price runs on the team's own provider key: the
-  // provider bills it, so there is no cap to send and no run limit to keep.
+  // provider bills it, so there is no cap to send, and a run limit isn't sized
+  // for it. One that was asked for is kept: the run stops once what treg
+  // charges reaches it (lib/enrich-estimate.ts limitReached).
   const priceKnown = tool.kind === 'waterfall' || tool.price.usd !== null || tool.price.type === 'free'
     || tool.price.overflowUsd !== null;
   let cap: number | null = null;
@@ -191,10 +193,12 @@ export async function buildEnrichmentConfig(
     return bad(`The max per row ($${cap}) is under what one call holds at treg ($${hold}), so every row would be `
       + 'turned down. Raise it, or leave it empty for the default.');
   }
-  const sized = cap === null ? null : input.spendLimitUsd ?? round6(Math.max(rowsUpperBound, 1) * cap);
+  const sized = input.spendLimitUsd ?? (cap === null ? null : round6(Math.max(rowsUpperBound, 1) * cap));
   // Under a setup's ceiling: no more than what is left of it (services/setup-ceiling.ts).
   const ceiling = input.spendCeilingUsd ?? null;
-  const spendLimit = sized !== null && ceiling !== null ? Math.min(sized, round6(ceiling)) : sized;
+  const spendLimit = ceiling === null ? sized : Math.min(sized ?? Infinity, round6(ceiling));
+  const ignored = [...providers.ignored,
+    ...(cap === null && input.maxCostPerRowUsd !== null ? [unpricedCapNote(input.maxCostPerRowUsd)] : [])];
   // A micro of slack: a quoted limit is the estimate rounded to 6 decimals. Only the run's own limit: a share of a
   // setup's ceiling below one row starts, and pauses at the first row that would pay (found answers go through).
   if (cap !== null && sized !== null && sized + 1e-6 < cap) {
@@ -244,6 +248,6 @@ export async function buildEnrichmentConfig(
   const batch = input.concurrency === null ? {} : { batchSize: input.concurrency };
   return {
     ok: { requestConfig, responseMapping: mapping, previewSize: 5, ...batch, enrichment },
-    ...(providers.ignored.length ? { ignored: providers.ignored } : {}),
+    ...(ignored.length ? { ignored } : {}),
   };
 }

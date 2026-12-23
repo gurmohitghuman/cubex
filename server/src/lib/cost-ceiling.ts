@@ -124,6 +124,12 @@ export function ceilingProblem(e: CeilingFigures, c: CeilingArgs, names: Ceiling
 
 // What the estimate says when the run may pause at the ceiling, or null.
 export function ceilingNote(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE): string | null {
+  // Let in by allow_unpriced: no figure to compare, so it may always pause there.
+  if (c.maxCostUsd !== null && c.allowUnpriced && e.unpriced.length > 0) {
+    const late = micro(e.highUsd) > 0 ? ', or not start if the priced ones use the ceiling up' : '';
+    return `No price is known for ${listOf(e.unpriced)}, so it may pause before its last rows${late}: it stops once `
+      + `what was billed reaches what is left for it of the ${money(c.maxCostUsd)} ceiling (${names.max}).`;
+  }
   if (!mayPassCeiling(e, c)) return null;
   return `It could cost up to ${moneyUp(e.highUsd + (e.rowMostUsd ?? 0))}, more than the ${money(c.maxCostUsd!)} `
     + `ceiling (${names.max}): it starts, and pauses where the ceiling runs out. Most runs cost less than their `

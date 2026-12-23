@@ -175,6 +175,6 @@ export const AI_SPEND_LIMIT_NOTE = 'A row starts only while what the run spent, 
   + 'it waits, or pauses with pause_reason spend_limit and its rows not started stay ⏳ (control_run resume with '
   + "a spend_limit_usd of at least the resume_least_usd of get_run's status). A call cut off before it answered counts "
   + 'at its most for the rest of the run. Spend can pass the limit only with web search or fetch, on a model with '
-  + 'no listed price, on a server restart with calls out, or when a call reset within '
+  + 'no listed price, or when a call reset within '
   + `${AI_RESET_MAYBE_BILLED_MS / 1000} seconds (so tried again) was billed.`
   + " If OpenRouter's model list can't be read, the run pauses (pause_reason provider_errors); resume to retry.";

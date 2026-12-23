@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from '@playwright/tes
 import { authedApi } from './helpers'
 import { callEveryRow, freshTreg, seedCsv } from './helpers-enrich'
 import { Receiver } from './helpers-receiver'
-import { expectLine, listed, openSheet, pausedLine, putPause } from './helpers-paused'
+import { expectLine, listed, openSheet, pausedLine, putCutOff, putPause } from './helpers-paused'
 
 // Waterfall runs that paused themselves, on the sheet (components/sheet/PausedRunsNotice.tsx): the line under
 // the header names the column and says why and what to change. At its run limit it offers Open, the waterfall
@@ -65,6 +65,31 @@ test("spend_limit: the line offers Open; the drawer's raise carries the run on",
   await expect(line.getByRole('button', { name: /Resume/ })).toHaveCount(0)
   await line.getByRole('button', { name: 'Open' }).click()
   await page.getByLabel('New run limit').fill('1')
+  await page.getByTestId('waterfall-raise-resume').click()
+  await finishes(page, runId)
+})
+
+test('spend_limit with AI calls cut off: the drawer names them, and its raise leaves room for them', async ({
+  page, context,
+}) => {
+  test.setTimeout(90_000)
+  await freshTreg(api)
+  rx.on('/wf-find', { status: 200, body: '{"email":"own@example.com"}' })
+  const { tableId, sheetId } = await seedCsv(api, CSV)
+  const est = await (await api.post(`/api/waterfall/sheets/${sheetId}/estimate`, { data: body() })).json()
+  const runId = await start(sheetId, { spendLimitUsd: est.per_row.max_usd })
+  expect((await waitFor(runId, ['paused'])).pause_reason).toBe('spend_limit')
+  // As the runner counts two calls a restart cut off (services/waterfall-ai-out.ts): $0.50 at their most.
+  putCutOff(runId, 500_000)
+  const s = await statusOf(runId)
+  expect(s.spent.cut_off_usd).toBe(0.5)
+  await openSheet(page, context, api, tableId)
+  await pausedLine(page, runId).getByRole('button', { name: 'Open' }).click()
+  const run = page.getByTestId('waterfall-run')
+  await expect(run).toContainText('plus up to $0.500 for AI calls cut off before they answered.')
+  // The suggested limit covers what was spent, those calls and the rows left: taken as it is, the run finishes.
+  const suggested = Number(await page.getByLabel('New run limit').inputValue())
+  expect(suggested).toBeGreaterThan(0.5 + s.spent.total_usd)
   await page.getByTestId('waterfall-raise-resume').click()
   await finishes(page, runId)
 })

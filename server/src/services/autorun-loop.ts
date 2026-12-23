@@ -168,7 +168,7 @@ export async function autorunTick(id: string): Promise<void> {
     if (!('rows' in priced)) { pauseEntry(e.id, priced.reason, priced.message); return; }
     picked = await pickRows(e, plan, Math.min(priced.rows, AUTORUN_MAX_ROWS), ready);
     if (picked.rows.length === 0) return;
-    prep = await prepareAutorunRun(e, setup.newest, setup.config, plan, picked.rows.length, priced.runLimitUsd);
+    prep = await prepareAutorunRun(e, setup.newest, setup.config, plan, picked.rows.length, priced.runLimitUsd, true);
   }
   if ('pause' in prep) { pauseEntry(e.id, prep.pause.reason, prep.pause.message); return; }
   if ('repriced' in prep || 'retry' in prep) return;
