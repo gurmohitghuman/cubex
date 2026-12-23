@@ -1,5 +1,6 @@
 import { db } from './db';
 import { dropRunSpans } from './derived-spans';
+import { countAiHoldsAsSpent, countWaterfallCallsAsSpent } from './ai-cut-off';
 
 // Recovered run IDs from a boot reset, split by kind. The caller re-enqueues
 // these AFTER the queue is up (resetOrphanedRuns runs before Sidequest starts).
@@ -62,9 +63,12 @@ export function resetOrphanedRuns(): RecoveredRuns {
 
   // No worker survives a restart, so neither do the holds enrichment batches
   // took on the spend limits for their calls out (services/enrich-holds.ts),
-  // nor an AI run's for its rows out (services/ai-spend-gate.ts).
-  db.prepare('DELETE FROM enrich_holds').run();
-  db.prepare('DELETE FROM ai_run_holds').run();
+  // nor an AI run's for its rows out (services/ai-spend-gate.ts). The AI calls
+  // that were out count as spent at their most (lib/ai-cut-off.ts).
+  db.transaction(() => {
+    countWaterfallCallsAsSpent();
+    countAiHoldsAsSpent();
+  }).immediate();
 
   const aiRunIds = (db.prepare(
     `SELECT id FROM ai_runs WHERE status IN ('running', 'pending')`,

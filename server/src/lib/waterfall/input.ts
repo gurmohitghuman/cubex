@@ -40,6 +40,7 @@ export interface WaterfallRunInput {
   rows: { mode: EnrichRowsMode; status: EnrichRowsStatus; test: number | null; rowIndexes: number[] | null };
   runIf: string | null;
   spendLimitUsd: number | null;
+  limitIsQuote?: boolean;          // that limit is the default a confirm quoted, not one a person set
   concurrency: number | null;
   rateLimitRetries?: number | null;
   fresh: boolean;

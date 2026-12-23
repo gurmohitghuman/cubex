@@ -70,6 +70,17 @@ await ok('a run whose beat is old is queued again with a new generation; others 
   assert.deepEqual(queued.sort(), [lost, plain].sort())
 })
 
+await ok("the calls an AI run's lost worker had out count as spent, once; a live run's hold stays", async () => {
+  const held = aiRun(10), live = aiRun(1)
+  const hold = db.prepare('INSERT INTO ai_run_holds (run_id, worker_generation, user_id, hold_micro) VALUES (?,0,?,?)')
+  hold.run(held, uid, 7_000); hold.run(live, uid, 9_000)
+  await sweep()
+  const cutOff = (id: string) => db.prepare('SELECT spend_cut_off_micro FROM ai_runs WHERE id = ?').pluck().get(id)
+  const holds = (id: string) => db.prepare('SELECT COUNT(*) FROM ai_run_holds WHERE run_id = ?').pluck().get(id)
+  assert.deepEqual([cutOff(held), holds(held), cutOff(live), holds(live)], [7_000, 0, 0, 1])
+  db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE id IN (?, ?)").run(held, live)
+})
+
 await ok('a sweep that wakes from sleep does nothing', async () => {
   stale('ai_runs', lost)
   now += 10 * RUN_STALL_SWEEP_MS

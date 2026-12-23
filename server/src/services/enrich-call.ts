@@ -22,6 +22,7 @@ import { txnFailMessage } from './data-plane-shared';
 import { itemsOf, removeWorkingTable } from './setup-call';
 import { tokenStartEnrichmentRun, type TokenEnrichArgs } from './enrich-token-run';
 import { estimateEnrichCall } from './enrich-call-estimate';
+import { noPriceNote } from './enrich-token-estimate';
 import { readTokenSpend } from './token-spend';
 import { micro, money, moneyUp } from '../lib/cost-ceiling';
 import type { RunFail } from './run-shared';
@@ -134,7 +135,11 @@ export async function callEnrichment(c: TokenCaller, input: EnrichCallInput): Pr
   const priced = await estimateEnrichCall(c, tool, args, { columns, rows });
   if ('fail' in priced) return priced;
   const est = priced.ok;
-  const { status_column: _s, ...rest } = est;
+  const { status_column: _s, ...all } = est;
+  // With no price, max_cost_usd is the limit it starts with (below): the estimate says that one.
+  const max = est.price_known ? null : input.maxCostUsd ?? null;
+  const rest = max === null ? all : { ...all, spend_limit_usd: max,
+    notes: all.notes.map(n => (n === noPriceNote(null) ? noPriceNote(max) : n)) };
   // The estimate's note: why a start would be refused, or else that it may pause at a limit (never both).
   const no = callRefusal(est, input);
   const note = no ?? callPauseNote(est, input, c);
@@ -154,9 +159,9 @@ export async function callEnrichment(c: TokenCaller, input: EnrichCallInput): Pr
     const appended = withoutChangeLog(() => appendRows(sheetId, c.userId, rows));
     if ('fail' in appended) return bad(txnFailMessage(appended, MAX_ROWS_PER_SHEET));
     // Its limit: the high end, or max_cost_usd when lower (it pauses there; the daily limit, the balance and the
-    // token's cap pause it as they do any run). A tool with no price has none: your provider bills it, not treg.
+    // token's cap pause it as they do any run). A tool with no price has only max_cost_usd, for what treg charges.
     const high = est.estimated_cost_usd?.high;
-    const limit = high ? Math.min(high, input.maxCostUsd ?? high) : null;
+    const limit = high ? Math.min(high, input.maxCostUsd ?? high) : input.maxCostUsd ?? null;
     const out = await tokenStartEnrichmentRun(c, {
       ...args, sheet_id: sheetId, ...(limit ? { spend_limit_usd: limit } : {}),
     } as TokenEnrichArgs);

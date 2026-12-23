@@ -11,8 +11,11 @@
 //     each AI step) isn't refused: its estimate notes it may pause;
 //   - covering every step, each AI step starts with the ceiling less what the
 //     steps started spent or may still spend, less what the steps not started
-//     need (their high ends and an AI step's row most); a step with no price
-//     gets no limit; one left no room is refused with words;
+//     need (their high ends and an AI step's row most); one left no room is
+//     refused with words;
+//   - a step with no price starts once the priced ones beside it are done, on
+//     what they left, and nothing is held for later ones (through the runner
+//     too, below);
 //   - under that, nothing is held for later layers, steps side by side share
 //     what is left by their high ends, and a step starts while its share holds
 //     one row of it;
@@ -151,6 +154,7 @@ assert.ok('fail' in noPrice && noPrice.fail === 'over_ceiling')
 assert.match(noPrice.message, /No price is known for "Guess \(Output\)".*allow_unpriced: true/)
 const allowed = await apply(unpricedId, { estimate_only: true, max_cost_usd: 100, allow_unpriced: true })
 assert.ok('ok' in allowed && 'estimate' in allowed.ok && allowed.ok.estimate.over_ceiling === false)
+assert.match(allowed.ok.estimate.ceiling_note ?? '', /may pause before its last rows: it stops once what was billed/)
 assert.equal(count('SELECT COUNT(*) FROM setup_runs'), 0)
 const nitroId = setupOf('Nitro', { v: 1, inputs: ['Name'], keys: [], steps: [ai('Fast', 'test/priced:nitro')] })
 const nitro = await apply(nitroId, { estimate_only: true, max_cost_usd: 100 })
@@ -214,11 +218,106 @@ assert.deepEqual(stepGate(r(), 3, steps), { limitUsd: null })
 const noPriceRec = insertSetupRun({ userId: uid, sheetId: sid, setupId: pricedId, setupName: 'Chain',
   plan: { spec: chain, layers: [0, 0, 1, 0], ceiling: { ...ceiling, highUsd: [null, 0.3, 0.1, 0] } },
   targetRowIds: null, allowSecrets: true, autoRun: false })
-assert.deepEqual(stepGate(loadSetupRun(noPriceRec)!, 0, waiting()), { limitUsd: null })
+assert.deepEqual(stepGate(loadSetupRun(noPriceRec)!, 0, waiting()), { wait: true })
 const plainRec = insertSetupRun({ userId: uid, sheetId: sid, setupId: pricedId, setupName: 'Chain',
   plan: { spec: chain, layers: [0, 0, 1, 0] }, targetRowIds: null, allowSecrets: true, autoRun: false })
 assert.deepEqual(stepGate(loadSetupRun(plainRec)!, 0, waiting()), { limitUsd: null })
-ok('a free step, a step with no price, and a setup without a ceiling: no limit')
+ok('a free step and a setup without a ceiling: no limit; a step with no price waits for the one beside it')
+
+// --- Steps with no known price (allow_unpriced) keep to the ceiling too -------------------------------------------
+// A record like the chain's (A and B side by side, then C), with these high ends under this ceiling.
+const gates = (highUsd: Array<number | null>, maxCostUsd = 1, layers = [0, 0, 1, 0],
+  rowStartUsd = highUsd.map(h => (h ?? 0) / 10)) => {
+  const id = insertSetupRun({ userId: uid, sheetId: sid, setupId: pricedId, setupName: 'Chain', plan: { spec: chain,
+    layers, ceiling: { ...ceiling, maxCostUsd, highUsd, rowStartUsd } }, targetRowIds: null, allowSecrets: true,
+  autoRun: false })
+  return (i: number, steps: Step[]) => stepGate(loadSetupRun(id)!, i, steps)
+}
+const limitOf = (g: ReturnType<typeof stepGate>) => ('limitUsd' in g ? g.limitUsd : g)
+const started = (limit: number | null, spent = 0, status = 'running'): Step =>
+  ({ state: status === 'running' ? 'running' : 'done', kind: 'ai', runId: aiRun(status, limit, spent) })
+{
+  // B (no price) beside A ($0.20), C ($0.10) later: A starts as if B weren't there; B waits for it, then gets the rest.
+  const g = gates([0.2, null, 0.1, 0])
+  const st = waiting()
+  assert.deepEqual(g(1, st), { wait: true })
+  assert.ok(near(limitOf(g(0, st)), 1))
+  st[0] = started(1, 0.05)
+  assert.deepEqual(g(1, st), { wait: true })
+  st[0] = started(1, 0.2, 'completed')
+  assert.ok(near(limitOf(g(1, st)), 0.8))
+}
+{
+  // A ceiling that is just the priced steps' need covers them, whatever is beside them.
+  const g = gates([0.2, 0.3, null, 0], 0.5, [0, 0, 0, 0])
+  const st = waiting()
+  assert.ok(near(limitOf(g(0, st)), 0.2))
+  st[0] = started(0.2)
+  assert.ok(near(limitOf(g(1, st)), 0.3))
+  st[1] = started(0.3, 0.1, 'completed')
+  assert.deepEqual(g(2, st), { wait: true })
+  st[0] = started(0.2, 0.15, 'completed')
+  assert.ok(near(limitOf(g(2, st)), 0.25))
+}
+{
+  // Under their need the priced ones share by their high ends as without it, each with room for one row.
+  const g = gates([0.2, 0.3, null, 0], 0.25, [0, 0, 0, 0])
+  const st = waiting()
+  assert.ok(near(limitOf(g(0, st)), 0.1))
+  st[0] = started(0.1)
+  assert.ok(near(limitOf(g(1, st)), 0.15))
+}
+{
+  // Two with no price share what is there evenly, in either order.
+  const g = gates([null, null, 0.1, 0])
+  const st = waiting()
+  assert.ok(near(limitOf(g(0, st)), 0.5) && near(limitOf(g(1, st)), 0.5))
+  st[0] = started(0.5)
+  assert.ok(near(limitOf(g(1, st)), 0.5))
+}
+{
+  // Nothing is held for later steps: alone in its layer it gets all of a ceiling that is just the priced ones' need,
+  // and the priced step after it starts on what it left, though that is less than its high end.
+  const g = gates([null, 0, 0.1, 0], 0.1)
+  const st = waiting()
+  st[1] = { state: 'done', note: 'No row needed it.' }
+  assert.ok(near(limitOf(g(0, st)), 0.1))
+  st[0] = started(0.1, 0.06, 'completed')
+  assert.ok(near(limitOf(g(2, st)), 0.04))
+}
+{
+  // The ceiling spent: it waits only while one like it is going; two side by side are refused, never each waiting for
+  // the other.
+  const g = gates([null, null, 0.1, 0], 1, [1, 1, 0, 0])
+  const st = waiting()
+  st[2] = started(0.2, 0.2, 'completed')
+  st[0] = started(0.8)
+  assert.deepEqual(g(1, st), { wait: true })
+  st[0] = { state: 'waiting' }
+  st[2] = started(1, 1, 'completed')
+  for (const i of [0, 1]) {
+    const none = g(i, st)
+    assert.ok('refused' in none, `step ${i}`)
+    assert.match(none.refused, /^it has no known price, and the \$1\.00 ceiling \(max_cost_usd\) is spent\. /)
+  }
+}
+{
+  // One that needs nothing as far as Cubex knows gets what the others beside it don't need, as without it.
+  assert.ok(near(limitOf(gates([0, null, 0.1, 0])(0, waiting())), 1))
+  assert.ok(near(limitOf(gates([0, 0.3, 0.1, 0])(0, waiting())), 0.6))
+}
+ok('a step with no price starts after the priced ones beside it, on what they left; they start as without it')
+
+// A waterfall's calls cut off count as spent too.
+const fall = uuid()
+db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, ai_cut_off_micro)
+  VALUES (?,?,?,'{"waterfall":{"spendLimitUsd":0.3}}','completed',100000)`).run(fall, sid, uid)
+const afterFall = waiting()
+afterFall[0] = { state: 'done', kind: 'http', runId: fall }
+afterFall[1] = started(0.3, 0.25, 'completed')
+gate = stepGate(r(), 2, afterFall)
+assert.ok('limitUsd' in gate && near(gate.limitUsd, 0.65), JSON.stringify(gate))
+ok("a waterfall step's cut-off calls count as spent ($1 - $0.10 - $0.25)")
 
 // Each AI step also needs one row at its most ($0.05 here): steps not started hold theirs too.
 const withMost = { ...ceiling, rowMostUsd: [0.05, 0.05, 0.05, 0] }
@@ -280,5 +379,33 @@ assert.ok('refused' in gate, JSON.stringify(gate))
 assert.match(gate.refused, /^the \$0\.30 ceiling \(max_cost_usd\) has \$0\.005 left, less than one row of it can cost /)
 assert.match(gate.refused, /Stop the setup, then use it again with a higher max_cost_usd: it carries on where/)
 ok('a later step gets what the ones before it left ($0.07); left less than one row of it, it is refused with words')
+
+// --- Through the runner: a step with no price first, under exactly what the estimate says covers the setup -------
+{
+  const path = await import('node:path')
+  const { createRequire } = await import('node:module')
+  const { encrypt } = await import('../../server/src/lib/crypto')
+  const { Sidequest } = createRequire(path.resolve('server/src/queue.ts'))('sidequest')
+  Sidequest.build = () => ({ enqueue: async () => ({}) })
+  db.prepare('INSERT INTO settings (id, user_id, openrouter_api_key_encrypted) VALUES (?,?,?)')
+    .run(uuid(), uid, encrypt('sk-or-test'))
+  const id = setupOf('Open', { v: 1, inputs: ['Name'], keys: [], steps: [ai('Guess', 'test/varies'),
+    { ...ai('Then', 'test/priced'), prompt: 'Rate /guess_output' }] })
+  const priced = await apply(id, { estimate_only: true, max_cost_usd: 100, allow_unpriced: true })
+  assert.ok('ok' in priced && 'estimate' in priced.ok)
+  const e = priced.ok.estimate
+  assert.match(e.ceiling_note ?? '',
+    /^No price is known for "Guess \(Output\)", so it may pause before its last rows, or not start if the/)
+  const max = Math.ceil((e.high_usd + e.row_most_usd) * 1e6) / 1e6
+  const out = await apply(id, { max_cost_usd: max, allow_unpriced: true })
+  assert.ok('ok' in out && 'setup_run' in out.ok, JSON.stringify(out))
+  const run = () => db.prepare("SELECT spend_limit_usd AS lim FROM ai_runs WHERE column_name = 'Guess (Output)'")
+    .get() as { lim: number | null } | undefined
+  for (let i = 0; i < 200 && !run(); i++) await new Promise(r => setTimeout(r, 20))
+  assert.ok(near(run()?.lim, max), `started with ${JSON.stringify(run())} of ${max}`)
+  assert.equal(db.prepare('SELECT status FROM setup_runs WHERE id = ?').pluck()
+    .get((out.ok.setup_run as { id: string }).id), 'running')
+}
+ok("a setup whose first step has no price starts under its estimate's own ceiling, that step with all of it")
 
 server.close()

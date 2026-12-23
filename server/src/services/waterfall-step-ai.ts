@@ -21,7 +21,7 @@ import { traceDetail, traceValue } from '../lib/waterfall/trace';
 import type { AiChoices, BuiltAi, WaterfallBlock } from '../lib/waterfall/config';
 import { sendModelCall, FailedCallError, type ModelCall } from './ai-model-call';
 import { withConnectRetry, errorCauseCode } from './openrouter-retry';
-import { aiCallDeadline, AI_TIMEOUT_MESSAGE } from './ai-row-outcome';
+import { aiCallDeadline, AI_TIMEOUT_MESSAGE, callMayBeBilled, timedTries } from './ai-row-outcome';
 import { STOP, type StepResult, type StepRun } from './waterfall-step-types';
 
 export interface AiStepArgs {
@@ -33,6 +33,8 @@ export interface AiStepArgs {
   signal: AbortSignal;                 // ends waits only, never a call that went out
   stopped: () => boolean;
   halt: (message: string, reason?: string) => void;   // an account problem: the run stops with this message
+  limited?: boolean;                   // the run has a limit: a try reset late (it may be billed) isn't tried again
+  mayBeBilled?: () => void;            // the call was cut off and may be billed, with no cost seen
 }
 
 const SYSTEM = 'You look up one fact for one row of a spreadsheet. Use the details given and, when you can '
@@ -87,14 +89,21 @@ async function sendOnce(a: AiStepArgs, messages: ReturnType<typeof aiMessages>):
       // counted (a stopped run drops the row's write; the journal keeps the
       // answer). Only its deadline ends a call that never answers.
       const deadline = aiCallDeadline(undefined);
-      try {
-        return await withConnectRetry(() => sendModelCall(a.client, {
+      let sent = false;
+      const send = () => {
+        sent = true;
+        return sendModelCall(a.client, {
           model: a.built.model, messages, temperature: WATERFALL_AI_TEMPERATURE,
           maxTokens: a.built.maxTokens ?? WATERFALL_AI_LEGACY_MAX_TOKENS,
           tools, searchReplay: search ? searchReplayFor(search) : null,
           maxToolCalls: toolCallBudget(search, fetch, fetchLimits),
-        }, deadline.signal), a.signal, a.stopped);
+        }, deadline.signal);
+      };
+      const timed = timedTries(send, !!a.limited);
+      try {
+        return await withConnectRetry(timed.send, a.signal, a.stopped);
       } catch (error) {
+        if (callMayBeBilled(error, { sent, call: null, lateReset: timed.lateReset() })) a.mayBeBilled?.();
         throw deadline.timedOut() ? new Error(AI_TIMEOUT_MESSAGE) : error;
       } finally {
         deadline.done();

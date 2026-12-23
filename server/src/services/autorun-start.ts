@@ -50,7 +50,7 @@ export interface PreparedRun {
   dest: { destSheetId: string; newColumns: string[] } | null;
 }
 // repriced: the newest run was billed by the team's own key and treg prices
-// the tool now; the room auto-run read had no dollar figure, so the tick reads
+// the tool now; the room auto-run read had no price for a row, so the tick reads
 // it again at these prices and prepares once more with that run limit.
 // retry: not now (a list job's destination is busy); the next tick tries again.
 export type Prepared =
@@ -59,7 +59,7 @@ export type Prepared =
 
 export async function prepareAutorunRun(
   e: AutorunEntry, newest: ColumnRunRow, config: HTTPAPIConfig, plan: CandidatePlan,
-  rows: number, runLimitUsd: number | null,
+  rows: number, runLimitUsd: number | null, repriced = false,
 ): Promise<Prepared> {
   // A waterfall batch is rebuilt from the column's choices, its saved-key policy copied.
   if (isWaterfallConfig(config)) {
@@ -82,7 +82,11 @@ export async function prepareAutorunRun(
       : { pause: { reason: 'unreachable', message: "Can't reach treg's catalog. Auto-run tries again soon." } };
   }
   const choices = { ...recallChoices(config, e.status_column), conditions: plan.where, runIf: e.run_if };
-  const input = rerunInput(choices, { mode: 'selected', status: 'any', test: null, rowIndexes: null }, runLimitUsd);
+  // Billed by the team's own key until now: built without the limit first, so a price that no longer fits what is
+  // left today reads as repriced, not as a setup to fix.
+  const first = config.enrichment.maxCostPerRowUsd === null && !repriced;
+  const input = rerunInput(choices, { mode: 'selected', status: 'any', test: null, rowIndexes: null },
+    first ? null : runLimitUsd);
   const built = await buildEnrichmentConfig(input, plan.columns, rows,
     { order: choices.providerOrder, skip: choices.skipProviders });
   if ('fail' in built) return { pause: { reason: 'setup', message: built.message } };
@@ -92,8 +96,8 @@ export async function prepareAutorunRun(
     if (e.daily_cap_micro === null) {
       return { pause: { reason: 'priced', message: "treg prices this tool now. Set auto-run's daily cap to go on." } };
     }
-    if (config.enrichment.maxCostPerRowUsd === null && runLimitUsd === null) return { repriced: built.ok };
-  }
+    if (first) return { repriced: built.ok };
+  } else if (first) built.ok.enrichment.spendLimitUsd = runLimitUsd;
   const dest = autorunListDest(e, input.list, built.ok, plan.columns);
   if (!('ok' in dest)) return dest;
   return {

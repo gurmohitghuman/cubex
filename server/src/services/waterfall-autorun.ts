@@ -58,7 +58,10 @@ export async function prepareWaterfallAutorun(
       },
     };
   }
-  const block = { ...built.ok.block, spendLimitUsd: runLimitUsd ?? built.ok.block.spendLimitUsd };
+  // Under today's cap for the column, the batch's limit is one a person set.
+  const { limitDefaulted, ...own } = built.ok.block;
+  const block = runLimitUsd === null ? { ...own, ...(limitDefaulted ? { limitDefaulted } : {}) }
+    : { ...own, spendLimitUsd: runLimitUsd };
   const config: WaterfallRunConfig = {
     ...newest, requestConfig: { ...newest.requestConfig, body: JSON.stringify(built.ok.inputMap) },
     ...(e.run_if ? { runIf: e.run_if } : {}), waterfall: block,

@@ -215,6 +215,8 @@ export async function buildWaterfall(
     ...(input.resultType === 'phone' ? { phone: input.phone ?? DEFAULT_PHONE } : {}),
     inputs: input.inputs.map(i => ({ key: i.key, label: i.label })), steps, hideStepColumns: input.hideStepColumns,
     maxCostPerRowUsd: maxCost, tregCapPerRowUsd: tregCap, spendLimitUsd: spendLimit,
+    ...(spendLimit !== null && (input.spendLimitUsd === null || input.limitIsQuote)
+      ? { limitDefaulted: true as const } : {}),
     rows: { mode: input.rows.mode, status: input.rows.status, test: input.rows.test },
     fresh: input.fresh, ...(input.noReuse ? { noReuse: true } : {}),
     ...(typeof input.rateLimitRetries === 'number' ? { rateLimitRetries: input.rateLimitRetries } : {}),

@@ -155,6 +155,15 @@ check('what a read token sees: masked URL, header names, no body; the app sees t
   assert.ok(JSON.stringify(fillChanges(a, b, { ...ctx, reveal: true })).includes('secret-body'))
 })
 
+check("a waterfall's own run limit, and whether a person set it, are no part of its setup", () => {
+  const fall = (over: Record<string, unknown>) => ({ ...http('https://x.test/'), mode: 'waterfall' as const,
+    config: { requestConfig: { method: 'GET', url: '', headers: {}, body: '{}' }, responseMapping: [],
+      waterfall: { v: 1, inputs: [], steps: [], fresh: false, ...over } } })
+  const before = fall({ spendLimitUsd: 1 }), now = fall({ spendLimitUsd: 2, limitDefaulted: true })
+  assert.deepEqual(fillChanges(before as never, now as never, ctx), [])
+  assert.equal(fillKey(before as never), fillKey(now as never))
+})
+
 check('the order a restore leaves', () => {
   assert.deepEqual(mergeOrder(['A', 'B', 'C'], ['C', 'X', 'A', 'Y', 'B']), ['A', 'Y', 'B', 'C', 'X'])
   assert.deepEqual(mergeOrder(['A', 'B'], ['X', 'B', 'A']), ['X', 'A', 'B'])

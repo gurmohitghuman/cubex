@@ -21,6 +21,7 @@ export interface WaterfallRerun {
   fresh: boolean;                         // "always call again": no reuse, no dry-run answers
   noReuse: boolean;                       // this run only
   spendLimitUsd: number | null;
+  limitIsQuote?: boolean;                 // the default limit the confirm quoted, sent back as it was
 }
 
 export function rerunInput(base: WaterfallRunInput, r: WaterfallRerun): WaterfallRunInput {
@@ -28,7 +29,7 @@ export function rerunInput(base: WaterfallRunInput, r: WaterfallRerun): Waterfal
     ...base, continueColumn: true,
     rows: { mode: r.rowIndexes ? 'selected' : 'all', status: r.status, test: r.test, rowIndexes: r.rowIndexes },
     rowGeneration: r.rowGeneration, fresh: r.fresh || base.fresh, noReuse: r.noReuse,
-    spendLimitUsd: r.spendLimitUsd,
+    spendLimitUsd: r.spendLimitUsd, limitIsQuote: r.limitIsQuote,
   };
 }
 
@@ -49,7 +50,7 @@ export async function rerunWaterfallColumn(
 
 const STATUSES = new Set<string>(ENRICH_ROWS_STATUSES);
 const RERUN_KEYS = ['column', 'status', 'rowIndexes', 'test', 'rowGeneration', 'fresh', 'noReuse', 'spendLimitUsd',
-  'estimateOnly'];
+  'limitIsQuote', 'estimateOnly'];
 
 // The app's rerun body, strictly (pure).
 export function parseWaterfallRerun(
@@ -86,7 +87,8 @@ export function parseWaterfallRerun(
       column: b.column, status: status as EnrichRowsStatus, rowIndexes: (idx as number[] | null | undefined) ?? null,
       test: test as number | null, rowGeneration: gen as number | null, fresh: b.fresh === true,
       noReuse: b.noReuse === true,
-      spendLimitUsd: limit as number | null, estimateOnly: b.estimateOnly === true,
+      spendLimitUsd: limit as number | null, limitIsQuote: b.limitIsQuote === true,
+      estimateOnly: b.estimateOnly === true,
     },
   };
 }

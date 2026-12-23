@@ -7,18 +7,23 @@ import { snakeProviderField } from '../lib/enrich-provider-names';
 import { waterfallConfigOf } from '../lib/waterfall/config';
 import { waterfallStatusOf } from './waterfall-status';
 import { storedTrace } from './waterfall-trace';
+import { waterfallLeastUsd } from './waterfall-ai-out';
 
+const UNFINISHED = new Set(['pending', 'running', 'paused']);
 // The summary part (none for a run that isn't a waterfall).
 export function waterfallSummaryPart(
   r: any, userId: string,
-): { waterfall?: Record<string, unknown>; cost_usd?: number } {
+): { waterfall?: Record<string, unknown>; cost_usd?: number; resume_least_usd?: number } {
   const s = r.ai_cost_usd === undefined ? null : waterfallStatusOf(r, userId);
   if (!s) return {};
   return {
     cost_usd: s.spent.total_usd,
+    // Not finished, with a limit: the least a resume's spend_limit_usd takes.
+    ...(s.run_limit_usd !== null && UNFINISHED.has(s.status)
+      ? { resume_least_usd: waterfallLeastUsd(s.id, userId, s.max_per_row_usd) } : {}),
     waterfall: {
       result_type: s.result_type, dry: s.dry, answered_by_column: s.answered_by_column, spent: s.spent,
-      run_limit_usd: s.run_limit_usd, pause_reason: s.pause_reason, steps: s.steps,
+      run_limit_usd: s.run_limit_usd, max_per_row_usd: s.max_per_row_usd, pause_reason: s.pause_reason, steps: s.steps,
       ...(s.notes?.length ? { notes: s.notes.map(snakeProviderField) } : {}),
     },
   };

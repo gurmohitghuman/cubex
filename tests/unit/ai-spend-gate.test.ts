@@ -13,7 +13,7 @@
 //   - a model with no listed price stops on what was billed;
 //   - a row whose call may be billed moves its most from the hold to the run's cut-off total, counted as
 //     spent (ai-spend-gate-stuck.test.ts: what the run does then; ai-spend-resume.test.ts: after a resume);
-//   - a run without a limit holds nothing; boot drops every hold.
+//   - a run without a limit holds nothing; boot drops every hold, its rows out counted as spent at their most.
 import http from 'node:http'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -270,6 +270,20 @@ await ok('a run without a limit holds nothing and runs as before; boot drops eve
     .run(runId, uid)
   resetOrphanedRuns()
   assert.equal(holds(), 0)
+})
+
+await ok('a restart counts the rows that were out at their most, once, whatever the run was doing', async () => {
+  const cutOff = (id: string) => db.prepare('SELECT spend_cut_off_micro FROM ai_runs WHERE id = ?').pluck().get(id)
+  const { runId } = runOf(3, 2, 1)
+  const other = runOf(1, 1, 1).runId, none = runOf(1, 1, 1).runId
+  const hold = db.prepare('INSERT INTO ai_run_holds (run_id, worker_generation, user_id, hold_micro) VALUES (?,?,?,?)')
+  hold.run(runId, 1, uid, 45_000); hold.run(runId, 2, uid, 5_000); hold.run(other, 1, uid, 700)
+  db.prepare("UPDATE ai_runs SET status = 'paused', spend_cut_off_micro = 300 WHERE id = ?").run(other)
+  resetOrphanedRuns()
+  assert.deepEqual([cutOff(runId), cutOff(other), cutOff(none)], [50_000, 1_000, 0])
+  assert.equal(holds(), 0)
+  resetOrphanedRuns()
+  assert.equal(cutOff(runId), 50_000, 'a second restart adds nothing')
 })
 
 server.close()
