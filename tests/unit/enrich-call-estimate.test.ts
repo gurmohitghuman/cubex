@@ -228,6 +228,29 @@ await fetch(`${TREG}/__mock/reset`, { method: 'POST' })
 const capped = await same('the token\'s spend cap nearly spent', FIND, people, undefined, token(0.000001))
 check('...the note says it pauses there', pauses(capped, /spend cap/), capped)
 
+// Started with no known price: held to max_cost_usd, for what treg charges.
+{
+  const { createRequire } = await import('node:module')
+  const path = await import('node:path')
+  const { Sidequest } = createRequire(path.resolve('server/src/queue.ts'))('sidequest')
+  Sidequest.build = () => ({ enqueue: async () => ({}) })
+  const limitOf = async (more: Record<string, unknown>) => {
+    const out = await callEnrichment(caller, { toolId: OWN, items: [{ email: 'ada@acme.example' }], estimateOnly: false,
+      allowUnpriced: true, ...more } as Parameters<typeof callEnrichment>[1])
+    if (!('ok' in out)) return out
+    return db.prepare("SELECT json_extract(config, '$.enrichment.spendLimitUsd') FROM http_runs WHERE id = ?").pluck()
+      .get((out.ok as { run_id: string }).run_id)
+  }
+  const est = await callEnrichment(caller, { toolId: OWN, items: [{ email: 'ada@acme.example' }], estimateOnly: true,
+    allowUnpriced: true, maxCostUsd: 2 } as Parameters<typeof callEnrichment>[1])
+  const said = JSON.stringify(est)
+  check('...its estimate says that limit', /"spend_limit_usd":2/.test(said) && said.includes('reaches its $2 limit')
+    && !said.includes('no run limit'), est)
+  const got = [await limitOf({ maxCostUsd: 2 }), await limitOf({})]
+  check('a tool with no known price starts with max_cost_usd as its limit; without one, with none',
+    JSON.stringify(got) === '[2,null]', got)
+}
+
 treg.kill()
 if (failures > 0) { console.error(`${failures} enrich-call-estimate check(s) failed`); process.exit(1) }
 console.log('enrich-call-estimate: all assertions passed')

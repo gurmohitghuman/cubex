@@ -12,6 +12,7 @@ import { resolveRowIdsToIndexes, type RunFail } from './run-shared';
 import { resumeCapRefusal, resumeModelRefusal, resumeRun, type ControlOutcome } from './run-lifecycle';
 import { resumeInputRefusal } from '../lib/run-resume-inputs';
 import { rerunWaterfallColumn } from './waterfall-rerun';
+import { waterfallLeastUsd } from './waterfall-ai-out';
 
 export const isWaterfallRun = (runId: string, userId: string): boolean => waterfallConfigOf(db.prepare(
   'SELECT config FROM http_runs WHERE id = ? AND user_id = ?',
@@ -106,7 +107,17 @@ export async function resumeWaterfallRun(
         message: `This run references saved API key(s): ${refs.join(', ')}. Resuming it requires the 'secrets' scope.`,
       };
     }
-    const r = db.prepare(`UPDATE http_runs SET config = json_set(config, '$.waterfall.spendLimitUsd', ?)
+    // A limit without room for one more row would only pause it again.
+    const w = waterfallConfigOf(run?.config)?.waterfall;
+    const least = w ? waterfallLeastUsd(runId, userId, w.maxCostPerRowUsd) : 0;
+    if (spendLimitUsd + 1e-9 < least) {
+      return { fail: 'bad_request', message: `A run limit of $${spendLimitUsd} leaves no room for one more row. This `
+        + `run needs at least $${least}: what it spent, any AI calls cut off before they answered, and one row at its `
+        + 'most.' };
+    }
+    // Now a limit somebody set.
+    const r = db.prepare(`UPDATE http_runs
+        SET config = json_set(json_remove(config, '$.waterfall.limitDefaulted'), '$.waterfall.spendLimitUsd', ?)
       WHERE id = ? AND user_id = ? AND status = 'paused' AND json_type(config, '$.waterfall') = 'object'`)
       .run(spendLimitUsd, runId, userId);
     if (r.changes === 0) return { fail: 'not_paused', message: 'Run is not paused' };

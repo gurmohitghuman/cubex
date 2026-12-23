@@ -36,15 +36,18 @@ export function enrichRowsOf(t: RunTarget): EnrichRunInput['rows'] {
 export const NOTHING: RunFail = { fail: 'bad_request', message: 'There are no rows to run.', nothingToRun: true };
 
 // The app's body: { column, rows } or { column, row, rowGeneration? }, plus a
-// run limit the confirm quoted (spendLimitUsd) when it starts.
+// run limit the confirm quoted (spendLimitUsd) when it starts; limitIsQuote:
+// nobody changed it (services/waterfall-runner.ts limitDefaulted).
 export interface RunControlBody {
   column: string; target: RunTarget; rowGeneration: number | null; spendLimitUsd: number | null;
+  limitIsQuote: boolean;
 }
 
 export function parseRunControl(body: unknown): { ok: RunControlBody } | { error: string } {
   if (!body || typeof body !== 'object' || Array.isArray(body)) return { error: 'Send a JSON object.' };
   const b = body as Record<string, unknown>;
-  const stray = Object.keys(b).find(k => !['column', 'rows', 'row', 'rowGeneration', 'spendLimitUsd'].includes(k));
+  const known = ['column', 'rows', 'row', 'rowGeneration', 'spendLimitUsd', 'limitIsQuote'];
+  const stray = Object.keys(b).find(k => !known.includes(k));
   if (stray) return { error: `Unknown field ${stray}.` };
   if (typeof b.column !== 'string' || !b.column) return { error: 'column is required.' };
   let target: RunTarget;
@@ -68,6 +71,7 @@ export function parseRunControl(body: unknown): { ok: RunControlBody } | { error
     return { error: 'spendLimitUsd must be more than 0.' };
   }
   return {
-    ok: { column: b.column, target, rowGeneration: gen as number | null, spendLimitUsd: limit as number | null },
+    ok: { column: b.column, target, rowGeneration: gen as number | null, spendLimitUsd: limit as number | null,
+      limitIsQuote: b.limitIsQuote === true },
   };
 }

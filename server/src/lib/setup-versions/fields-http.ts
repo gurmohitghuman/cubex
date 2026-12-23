@@ -29,7 +29,8 @@ export function settingsOf(config: Record<string, any>): Record<string, any> {
   }
   if (c.waterfall && typeof c.waterfall === 'object') {
     const w = c.waterfall;
-    for (const k of ['rows', 'noReuse', 'dry', 'spendLimitUsd', 'maxCostPerRowUsd', 'tregCapPerRowUsd']) delete w[k];
+    for (const k of ['rows', 'noReuse', 'dry', 'spendLimitUsd', 'limitDefaulted', 'maxCostPerRowUsd',
+      'tregCapPerRowUsd']) delete w[k];
     for (const s of Array.isArray(w.steps) ? w.steps : []) {
       if (!s || typeof s !== 'object') continue;
       delete s.built;

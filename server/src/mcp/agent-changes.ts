@@ -39,6 +39,33 @@ export const CHANGES_RECORDED_AFTER = 'v0.8.12';
 // Newest first.
 export const AGENT_CHANGES: ReleaseChanges[] = [
   {
+    version: 'v0.8.60',
+    changes: [
+      {
+        change: 'changed',
+        tools: ['waterfall_column', 'get_run', 'control_run'],
+        summary: 'A waterfall\'s run limit and spent now count what the person\'s own AI provider key was billed, '
+          + 'and AI calls cut off before they answered.',
+        details: 'get_run (action status) gives spent.cut_off_usd, the most of those calls, and resume_least_usd, the '
+          + 'least spend_limit_usd a resume takes (a lower one is refused). They don\'t use up a default limit.',
+      },
+      {
+        change: 'changed',
+        tools: ['run_ai_column', 'waterfall_column', 'control_run'],
+        summary: 'After a server restart, the AI calls that were out count at their most toward a limit set for the '
+          + 'run.',
+      },
+      {
+        change: 'changed',
+        tools: ['apply_setup', 'run_columns', 'run_enrichment', 'manage_run_schedule'],
+        summary: 'Something with no known price now keeps to max_cost_usd or spend_limit_usd: it stops once what was '
+          + 'billed reaches it, instead of running without a limit.',
+        details: 'An enrichment is held to what treg charges, not the provider\'s own bill. In a setup or column run, '
+          + 'such a step starts once the priced ones beside it are done, on what they left.',
+      },
+    ],
+  },
+  {
     version: 'v0.8.58',
     changes: [
       {

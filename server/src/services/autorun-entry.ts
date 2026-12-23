@@ -76,9 +76,11 @@ export function sheetEntries(sheetId: string, userId: string): AutorunEntry[] {
 
 // What today's auto-runs of an entry used: dollars (enrichments) and rows
 // (an HTTP column's row cap), from the runs it started today.
-// aiUsd: a waterfall's AI steps (0 for every other column).
+// aiUsd: a waterfall's AI steps, the user's own provider key's bill and calls
+// cut off at their most included (0 for every other column).
 export function usageToday(entryId: string, day = utcDay()): { spentMicro: number; aiUsd: number; rows: number } {
-  const r = db.prepare(`SELECT IFNULL(SUM(spent_micro), 0) AS s, IFNULL(SUM(ai_cost_usd), 0) AS a,
+  const r = db.prepare(`SELECT IFNULL(SUM(spent_micro), 0) AS s,
+      IFNULL(SUM(ai_cost_usd + ai_provider_cost_usd + ai_cut_off_micro / 1e6), 0) AS a,
       IFNULL(SUM(total_rows), 0) AS n FROM http_runs
     WHERE autorun_id = ? AND autorun_day = ?`).get(entryId, day) as { s: number; a: number; n: number };
   return { spentMicro: r.s, aiUsd: r.a, rows: r.n };

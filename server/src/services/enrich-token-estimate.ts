@@ -19,6 +19,11 @@ import type { RunFail } from './run-shared';
 
 const round6 = (n: number) => Math.round(n * 1e6) / 1e6;
 
+export const noPriceNote = (limitUsd: number | null): string => 'This tool has no listed price: it runs on your '
+  + 'team\'s own provider key at treg, and that provider bills it, so there are no figures'
+  + (limitUsd === null ? ' and no run limit.' : `. The run stops once what treg charges reaches its $${limitUsd} `
+    + "limit; the provider's own bill isn't counted.");
+
 export async function agentEnrichEstimate(userId: string, from: EstimateRowsFrom, input: EnrichRunInput) {
   const prepared = from.sheetId === null ? await prepareEnrichmentOnItems(input, from.items)
     : await prepareEnrichmentStart(userId, from.sheetId, input);
@@ -50,8 +55,7 @@ export async function agentEnrichEstimate(userId: string, from: EstimateRowsFrom
       + 'provider. Rows nobody finds can be free with providers that charge per success; some providers charge '
       + 'for a miss.');
   } else {
-    notes.push('This tool has no listed price: it runs on your team\'s own provider key at treg, and that '
-      + 'provider bills it, so there are no figures and no run limit.');
+    notes.push(noPriceNote(e.spendLimitUsd));
   }
   notes.push('rows_to_process counts rows missing an input too; the run skips those and leaves their status empty.');
   if (reuse.rows > 0) {

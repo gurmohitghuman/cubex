@@ -129,6 +129,7 @@ export interface WaterfallBlock {
   maxCostPerRowUsd: number;        // every on step's cap: holds and the default run limit
   tregCapPerRowUsd: number;        // the treg part, for today's enrichment limit
   spendLimitUsd: number | null;    // the run's limit on treg + AI spend
+  limitDefaulted?: true;           // nobody set that limit: it's rows x a row's most
   rows: { mode: EnrichRowsMode; status: EnrichRowsStatus; test: number | null };
   fresh: boolean;                  // "always call again": no reuse, no dry run answers
   noReuse?: boolean;               // this run only ("Rerun this row")

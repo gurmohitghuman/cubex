@@ -22,7 +22,8 @@ import {
 import { dayCapOf, isPaidStep, tregPart, usesTreg } from '../lib/waterfall/caps';
 import { getDailyLimitMicro, getTregToken, spentTodayMicro } from './treg-key';
 import { getReuseDays } from './enrich-reuse';
-import { dropHold, heldMicro, releaseRow, setRunHold } from './enrich-holds';
+import { dropHold, heldMicro, releaseRow, runHeldMicro, setRunHold } from './enrich-holds';
+import { saveAiCalls, waterfallSpend } from './waterfall-ai-out';
 import { clearCooldowns } from './enrich-providers';
 import { getOpenRouterClient } from './openrouter';
 import { shouldStopHttpRun } from './run-row-write';
@@ -54,22 +55,20 @@ export function pauseWaterfallRun(runId: string, generation: number, reason: str
   `).run(reason, redactSecrets(message).slice(0, 500), runId, generation);
 }
 
-// What the run spent: treg's charges (the ledger's counter) and its AI steps'.
-export function runSpentWaterfallUsd(runId: string, userId: string): number {
-  const r = db.prepare('SELECT spent_micro / 1e6 + ai_cost_usd AS s FROM http_runs WHERE id = ? AND user_id = ?')
-    .get(runId, userId) as { s: number } | undefined;
-  return r?.s ?? 0;
-}
-
-type Allowed = { n: number; tregMicro: number; aiMicro: number } | { reason: string; message: string } | { wait: true };
+// again: only calls cut off (not what was billed) used an auto-run batch's
+// limit up, so its rows go back in the queue without pausing the column.
+type Allowed = { n: number; tregMicro: number; aiMicro: number }
+  | { reason: string; message: string; again?: boolean } | { wait: true };
 
 // How many more rows may start now, or why none can (see enrich-runner.ts
 // holdRows: one IMMEDIATE transaction reads what is spent and held, and holds
 // the room for the rows it lets start). treg's part of a row is held in
 // enrich_holds' hold_micro, which every run's daily room reads; its AI part in
-// ai_hold_micro, which only the run's access token's spend cap reads (with what
-// the token's other runs spent and hold); this run's own limit counts the AI
-// part of its rows still out here. A paid run whose steps have no known price
+// ai_hold_micro, which this run's own limit reads too, every worker's (an
+// earlier one's rows still out after a resume), and its access token's spend
+// cap (with what the token's other runs spent and hold). The run's limit
+// counts what the user's own provider key was billed, and calls cut off before
+// they answered at their most (waterfall-ai-out.ts). A paid run whose steps have no known price
 // (cap 0) stops on what it really spent; so does today's limit when a treg
 // step has none.
 function holdRows(run: HTTPRunRow, config: WaterfallRunConfig, generation: number, free: number, out: number)
@@ -85,14 +84,20 @@ function holdRows(run: HTTPRunRow, config: WaterfallRunConfig, generation: numbe
   };
   return db.transaction((): Allowed => {
     hold(out);
-    const spent = runSpentWaterfallUsd(run.id, run.user_id);
+    const { billedUsd, cutOffUsd: cutAll } = waterfallSpend(run.id, run.user_id, generation);
+    // The default limit is nobody's own: calls cut off (a restart sends their rows again) don't use it up.
+    const cutOffUsd = w.limitDefaulted ? 0 : cutAll;
+    const spent = billedUsd + cutOffUsd;
     if (limitReached(w.spendLimitUsd, spent, rowCap)) {
+      const cut = cutOffUsd > 0 ? ' AI calls cut off before their answer came back may still be billed (up to '
+        + `${money(cutOffUsd)}), so that counts as spent.` : '';
       return {
         reason: 'spend_limit',
-        message: `The run reached its ${money(w.spendLimitUsd ?? 0)} spend limit (${money(spent)} spent).`,
+        message: `The run reached its ${money(w.spendLimitUsd ?? 0)} spend limit (${money(billedUsd)} spent).${cut}`,
+        again: cutOffUsd > 0 && !limitReached(w.spendLimitUsd, billedUsd, rowCap),
       };
     }
-    const inFlight = heldMicro(run.user_id, run.id) / 1e6 + out * aiCap;
+    const inFlight = runHeldMicro(run.user_id, run.id) / 1e6;
     const byRun = rowCap === null ? Infinity : rowsThatFit(w.spendLimitUsd, spent + inFlight, rowCap);
     const limit = treg.any ? getDailyLimitMicro(run.user_id) : null;
     const today = limit === null ? 0 : spentTodayMicro(run.user_id) / 1e6;
@@ -142,8 +147,8 @@ export async function processWaterfallRun(
   };
   const halted = () => !!enrich.halt || own.halt !== null;
   const stopped = () => halted() || enrich.stopped();
-  const stop = (reason: string, message: string): Promise<void> | void => (run.autorun_id
-    ? stopAutorunRun(run, generation, reason, message, targets)
+  const stop = (reason: string, message: string, again = false): Promise<void> | void => (run.autorun_id
+    ? stopAutorunRun(run, generation, reason, message, targets, again)
     : pauseWaterfallRun(run.id, generation, reason, message));
   const needsTreg = steps.some(usesTreg);
   const needsAi = steps.some(s => s.built.kind === 'ai');
@@ -191,7 +196,7 @@ export async function processWaterfallRun(
   const out = new Set<Promise<void>>();
   let slotFreed: (() => void) | null = null;
   const rowSettled = () => new Promise<void>(resolve => { slotFreed = resolve; });
-  let ended: { reason: string; message: string } | null = null;
+  let ended: { reason: string; message: string; again?: boolean } | null = null;
   const poll = setInterval(() => { if (stopped()) wake.abort(); }, STOP_POLL_MS);
   // A row waits before it is sized and its money held while a column its inputs read is held by another run;
   // a halt or a stop ends the wait at once (run-input-gate.ts, run-gated-rows.ts).
@@ -248,6 +253,7 @@ export async function processWaterfallRun(
     formulas.dispose();
     lookups.dispose();
     gate.waiting.close();
+    saveAiCalls(run, generation);
     if (paid) dropHold(run.id, generation);
     try { pruneKeptAnswers(run.user_id); } catch (error) {
       console.error('Pruning waterfall answers failed:', redactError(error));
@@ -260,7 +266,7 @@ export async function processWaterfallRun(
   }
   if (own.halt !== null) { await stop(own.halt.reason, own.halt.message); return; }
   if (enrich.stopped()) return;
-  if (ended) { await stop(ended.reason, ended.message); return; }
+  if (ended) { await stop(ended.reason, ended.message, ended.again); return; }
   // Its rows wait for a run that can't go on in a job slot: the run parks (lib/run-park.ts).
   if (gate.parked !== null) return { parkMs: gate.parked };
 }

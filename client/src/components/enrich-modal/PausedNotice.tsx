@@ -62,9 +62,11 @@ export const PausedNotice: React.FC<Props> = ({ status, run }) => {
   switch (status.pauseReason) {
     case 'spend_limit': {
       const limit = status.spendLimitUsd ?? 0
+      // No per-row cap: any cent above what treg charged lets a row run.
+      const least = status.spentUsd + (status.maxCostPerRowUsd === null ? 0.01 : cap)
       text = `The run reached its ${limitText(limit)} limit (${spent(status.spentUsd)} spent).`
-      fix = <RaiseAndResume label="Raise the run limit to" suggest={cents(status.spentUsd + toFinish)}
-        least={status.spentUsd + cap} cap={cap} busy={run.busy} onRaise={v => run.resume(v)} />
+      fix = <RaiseAndResume label="Raise the run limit to" suggest={cents(Math.max(status.spentUsd + toFinish, least))}
+        least={least} cap={cap} busy={run.busy} onRaise={v => run.resume(v)} />
       break
     }
     case 'daily_limit': {

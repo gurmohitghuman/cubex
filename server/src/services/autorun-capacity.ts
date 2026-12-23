@@ -46,7 +46,10 @@ export function autorunCapacity(e: AutorunEntry, config: HTTPAPIConfig): Capacit
   if (limitReached(capUsd, spentUsd, perRow)) {
     return { reason: 'column_cap', message: `It reached today's ${money(capUsd ?? 0)} cap for this column.${billed}` };
   }
-  if (perRow === null) return { rows: AUTORUN_MAX_ROWS, runLimitUsd: null };
+  // No price for a row: the batch still stops once what treg charges reaches what is left of the cap.
+  if (perRow === null) {
+    return { rows: AUTORUN_MAX_ROWS, runLimitUsd: capUsd === null ? null : round6(capUsd - spentUsd) };
+  }
   // What running batches hold for their calls still out shrinks the run, but
   // pauses nothing: it comes back as they settle, and the run waits for it.
   const byDay = limit === null ? Infinity

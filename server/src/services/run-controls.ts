@@ -26,6 +26,7 @@ export type RunControlStarted = { ok: { kind: RunKind; runId: string; rows: numb
 export interface RunControlOpts {
   rowGeneration: number | null; spendLimitUsd: number | null;
   spendCeilingUsd?: number | null; allowSecrets?: boolean;
+  limitIsQuote?: boolean;   // spendLimitUsd is the default a confirm quoted, not one a person set
 }
 
 export async function startRunControl(
@@ -60,6 +61,7 @@ export async function startRunControl(
   const out = await rerunWaterfallColumn(userId, sheetId, {
     column: col.main, status: rows.status, rowIndexes: rows.rowIndexes, test: null, rowGeneration: opts.rowGeneration,
     fresh: false, noReuse: false, spendLimitUsd: opts.spendCeilingUsd ?? opts.spendLimitUsd,
+    limitIsQuote: opts.limitIsQuote && opts.spendCeilingUsd == null,
   }, { estimateOnly: false, hasSecretsScope: opts.allowSecrets ?? true });
   if ('fail' in out) return out;
   if (!('started' in out.ok)) return { fail: 'bad_request', message: 'The run didn\'t start.' };

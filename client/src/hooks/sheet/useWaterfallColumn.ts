@@ -38,7 +38,7 @@ export function useWaterfallColumn(a: Args) {
   const body = (p: PendingWaterfallRun) => ({
     column: p.column, status: STATUS[p.action],
     ...(p.action === 'selected' ? { rowIndexes: p.rowIndices, rowGeneration: p.rowGeneration } : {}),
-    ...(p.estimate?.run_limit_usd != null ? { spendLimitUsd: p.estimate.run_limit_usd } : {}),
+    ...(p.estimate?.run_limit_usd != null ? { spendLimitUsd: p.estimate.run_limit_usd, limitIsQuote: true } : {}),
     ...(p.noReuse ? { noReuse: true } : {}),
   })
   const afterChange = (sheetId: string) => { a.fetchActiveHTTPRuns(sheetId); a.reloadSheetData?.(sheetId) }

@@ -104,7 +104,8 @@ export interface WaterfallRunStatus {
   starting: boolean; processed_rows: number; total_rows: number; skipped_rows: number
   condition_skipped_rows: number; result_column: string | null; answered_by_column: string | null
   result_type: string; dry: boolean; auto_run: boolean
-  spent: { treg_usd: number; ai_usd: number; total_usd: number }; run_limit_usd: number | null
+  // cut_off_usd: AI calls cut off before they answered may still be billed; the limit counts them at their most.
+  spent: { treg_usd: number; ai_usd: number; total_usd: number; cut_off_usd?: number }; run_limit_usd: number | null
   max_per_row_usd: number
   steps: WaterfallStepStatus[]
   notes?: string[]
@@ -151,6 +152,7 @@ export interface WaterfallTemplateView {
 
 export interface WaterfallRerunRequest {
   column: string; status: RowsStatus; rowIndexes?: number[]; rowGeneration?: number; spendLimitUsd?: number
+  limitIsQuote?: boolean   // spendLimitUsd is the default the confirm quoted
   noReuse?: boolean   // this run asks every step afresh ("Run this row again")
 }
 

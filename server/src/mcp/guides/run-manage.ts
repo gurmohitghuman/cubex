@@ -56,7 +56,8 @@ export const RUN_MANAGE_GUIDES: Record<string, ToolGuide> = {
       'AI runs add concurrency, rows_paid_with, searches, web_search and spend_limit_usd; enrichment runs '
         + 'daily_limit, enrichment, providers and list; waterfall runs waterfall. On your own provider key cost_usd '
         + 'is only OpenRouter\'s fee; provider_cost_usd is the provider\'s bill. condition_skipped_rows (run_if) are '
-        + 'not in total_rows.',
+        + 'not in total_rows. A waterfall\'s cost_usd counts both, and its resume_least_usd is the least a resume '
+        + 'takes.',
       STATUS_WORDS,
       'results: Each row\'s outcome in a run: row id, status, error message and an error_class saying what to DO. '
         + 'Use it when cells are blank or wrong, instead of rerunning blind. include_answers adds each row\'s stored '

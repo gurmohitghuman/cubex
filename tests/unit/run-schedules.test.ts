@@ -27,7 +27,8 @@ const prices = http.createServer((req, res) => {
   req.on('end', () => {
     res.writeHead(200, { 'content-type': 'application/json' })
     const pricing = { prompt: '0.00001', completion: '0.00003' }
-    res.end(JSON.stringify({ data: [{ id: 'test/priced', name: 'p', pricing }] }))
+    res.end(JSON.stringify({ data: [{ id: 'test/priced', name: 'p', pricing },
+      { id: 'test/varies', name: 'v', pricing: { prompt: '-1', completion: '-1' } }] }))
   })
 })
 await new Promise<void>(resolve => prices.listen(0, '127.0.0.1', resolve))
@@ -225,7 +226,7 @@ await check('the sheet in the trash: the firing says so', async () => {
 })
 
 // A table of two sheets, each with a priced AI column on three rows.
-function pricedTable(name: string): { tableId: string; sheets: string[] } {
+function pricedTable(name: string, ...models: string[]): { tableId: string; sheets: string[] } {
   const t2 = uuid()
   db.prepare('INSERT INTO tables (id,user_id,name) VALUES (?,?,?)').run(t2, uid, name)
   const sheets = ['P1', 'P2'].map((sheet, k) => {
@@ -237,7 +238,8 @@ function pricedTable(name: string): { tableId: string; sheets: string[] } {
         .run(uuid(), id2, uid, i, JSON.stringify({ Name: `P${i}`, 'Fit (Output)': 'x' }))
     }
     db.prepare(`INSERT INTO ai_runs (id,sheet_id,user_id,column_name,prompt,model,status,total_rows)
-      VALUES (?,?,?,'Fit (Output)','Describe /name','test/priced','completed',3)`).run(uuid(), id2, uid)
+      VALUES (?,?,?,'Fit (Output)','Describe /name',?,'completed',3)`)
+      .run(uuid(), id2, uid, models[k] ?? models[0] ?? 'test/priced')
     return id2
   })
   return { tableId: t2, sheets }
@@ -277,6 +279,35 @@ await check('a table\'s max_cost_usd is for the whole firing: its sheets share i
   db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
   db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
   ok(store.deleteSchedule(uid, s2.id))
+})
+
+await check('sheets with a column of no known price share what the others don\'t need', async () => {
+  const ceilingsOf = async (tableId: string, max: number) => {
+    const s = ok(store.createSchedule(uid, { table_id: tableId, rows: 'all', cadence: 'daily', at_time: '09:00',
+      time_zone: 'UTC', max_cost_usd: max, allow_unpriced: true }, caller))
+    const fired = ok(await fireMod.fireScheduleNow(uid, s.id, caller))
+    const planOf = db.prepare('SELECT plan FROM setup_runs WHERE id = ?').pluck()
+    const shares = fired.last_run_ids.map((id: string) =>
+      (JSON.parse(planOf.get(id) as string) as { ceiling: { maxCostUsd: number } }).ceiling.maxCostUsd)
+    db.prepare("UPDATE setup_runs SET status = 'cancelled' WHERE status IN ('running', 'paused')").run()
+    db.prepare("UPDATE ai_runs SET status = 'cancelled' WHERE status IN ('pending', 'running', 'paused')").run()
+    ok(store.deleteSchedule(uid, s.id))
+    return { shares, error: fired.last_error }
+  }
+  assert.deepEqual((await ceilingsOf(pricedTable('Both open', 'test/varies').tableId, 50)).shares, [25, 25])
+  // Before a priced sheet, it takes only what that one doesn't need; that one has its full need.
+  const mixed = pricedTable('One open', 'test/varies', 'test/priced')
+  const est = ok(await runColumns(uid, mixed.sheets[1], { columns: ['Fit (Output)'], mode: 'all', rowIds: null,
+    where: null, estimateOnly: true, maxCostUsd: null, allowUnpriced: false, webhookId: null }, caller))
+  assert.ok('estimate' in est)
+  const need = Math.round((est.estimate.high_usd + est.estimate.row_most_usd) * 1e6) / 1e6
+  const near = (a: number, b: number) => Math.abs(a - b) < 3e-6
+  const roomy = await ceilingsOf(mixed.tableId, 5)
+  assert.ok(near(roomy.shares[0], 5 - need) && near(roomy.shares[1], need), JSON.stringify({ roomy, need }))
+  // Nothing over: the priced sheet still runs, and the other is named.
+  const tight = await ceilingsOf(pricedTable('One open, tight', 'test/varies', 'test/priced').tableId, need)
+  assert.ok(tight.shares.length === 1 && near(tight.shares[0], need), JSON.stringify(tight))
+  assert.match(tight.error ?? '', /^P1: It has a column with no known price, and the other sheets need all of/)
 })
 
 await check('a firing stops the one before it that Cubex paused, skips one paused by hand, and says so', async () => {
