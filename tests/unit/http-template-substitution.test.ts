@@ -48,6 +48,13 @@ check('path-segment: /domain must not corrupt /domain-search',
   sub('https://api.hunter.io/v2/domain-search?domain=/domain&x=1', { domain: 'acme.com' }),
   'https://api.hunter.io/v2/domain-search?domain=acme.com&x=1');
 
+// --- A word right after a {{name}} is the next part of the path, whatever the columns are called ---
+check('path after a {{name}}: /employees stays, with an Employees column',
+  sub('https://a.co/c/{{Domain}}/employees', { Domain: 'acme.com', Employees: '250' }), 'https://a.co/c/acme.com/employees');
+check('and each {{name}} after a / is still filled in',
+  sub('https://a.co/{{Domain}}/{{Employees}}?q=/Domain', { Domain: 'acme.com', Employees: '250' }),
+  'https://a.co/acme.com/250?q=acme.com');
+
 // --- Behavior-preserving regression guards ---
 check('brace value substitutes', sub('{{col}}', { col: 'X' }), 'X');
 // A live request with an unresolved {{brace}} fails the row instead of sending

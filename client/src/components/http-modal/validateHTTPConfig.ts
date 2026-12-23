@@ -1,19 +1,5 @@
 import { HTTPAPIConfig } from './types'
-
-// Normalize a user-typed endpoint the way submission does (bare host → https://)
-// and return its parsed URL, or null if it's unparseable OR not http(s). The
-// scheme gate is the important part: `new URL()` happily accepts javascript:,
-// file:, data:, etc. The server SSRF guard is the real defense, but rejecting
-// non-http(s) here gives the user an immediate, clear error instead of a confusing
-// server-side failure — and closes the client-only validation bypass.
-export const normalizeHttpUrl = (raw: string): URL | null => {
-  try {
-    const u = new URL(raw.includes('/') && !raw.startsWith('http') ? `https://${raw}` : raw)
-    return (u.protocol === 'http:' || u.protocol === 'https:') ? u : null
-  } catch {
-    return null
-  }
-}
+import { normalizeHttpUrl } from './requestUrl'
 
 // Pure validation for the HTTP-enrichment config. Extracted from useHTTPRunHandlers
 // so the hook stays focused on run lifecycle + preview-commit. Writes errors via the

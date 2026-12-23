@@ -20,7 +20,7 @@ const router = express.Router();
 //
 // Sensitive values (Bearer tokens, API keys, headers like Authorization) are
 // REDACTED before being sent to the model — the model only needs to know the
-// shape, not the secret. The user's saved-key references (`/keyName`) are
+// shape, not the secret. The user's references (`{{key_name}}`, `/keyName`) are
 // kept as-is since they're not secrets themselves.
 router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, res) => {
   try {
@@ -132,7 +132,8 @@ Output ONLY a strict JSON object with this exact shape (no markdown):
 }
 
 Preserve user-supplied values unless changing them is the fix:
-- Keep /columnName and /apiKeyName tokens — these are runtime substitutions, NOT broken values.
+- Keep references as they are: {{name}} and /name stand for a column or a saved API key, and Cubex fills them in for each row. They are not broken values. Write any reference you add as {{name}}.
+- One exception: a /name in the URL path is sent as written. If one was meant as a column or a saved key, that is the fault: write /users/{{Email}}, not /users/Email.
 - Keep responseMapping entries the user already added.
 - Only edit fields you're changing as part of the fix.`;
 
@@ -143,15 +144,16 @@ function truncate(s: string, n: number): string {
 // Replace any header value that looks like a real secret with a marker before
 // sending the config to the model. The model doesn't need the actual key —
 // it just needs to know "there's an Authorization: Bearer header here." Saved-
-// key references (`/keyName`) are NOT secrets and are preserved.
+// key references (`{{key_name}}` or `/key-name`) are NOT secrets and are preserved.
+const REFERENCE = /^(?:Bearer\s+)?(?:\{\{[^{}]+\}\}|\/[a-zA-Z0-9_-]+)$/;
 function redactConfig(config: any): any {
   if (!config || typeof config !== 'object') return config;
   const headers = Array.isArray(config.headers)
     ? config.headers.map((h: any) => {
         if (!h || typeof h.value !== 'string') return h;
         const v = h.value;
-        // Saved-key reference (`/name`) — not a secret, preserve.
-        if (/^\/[a-zA-Z0-9_]+$/.test(v) || /^Bearer\s+\/[a-zA-Z0-9_]+$/.test(v)) return h;
+        // Only a reference (a saved key or a column): not a secret, preserve.
+        if (REFERENCE.test(v.trim())) return h;
         // Bearer with anything else → redact the token portion.
         if (/^Bearer\s+/.test(v)) return { ...h, value: 'Bearer [REDACTED]' };
         // Any header named like an API key → redact the value.
