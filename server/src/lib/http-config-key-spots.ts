@@ -8,6 +8,9 @@ import { TOKEN_RE, isKeyHeader, keyParamStrength, looksLikeKey } from './curl/ke
 export type Span = [start: number, end: number];
 // Whether a /name is a column or a saved key ({{name}} always reads as one).
 export type IsRef = (name: string) => boolean;
+// heldKey: whether this name held a key before in this form (http-config-key-memory.ts), and value isn't around one
+// that is known by its text, which is hidden by itself.
+export interface Reads { isRef: IsRef; heldKey?: (name: string, value: string) => boolean }
 
 const SLASH_REF = /^\/([a-zA-Z0-9_-]+)$/;
 const REFS = /\{\{[^{}]+\}\}/g;
@@ -18,6 +21,8 @@ const SAMPLE = new RegExp(`^(?:<[^<>\\d]{1,80}>|[[{][a-z _-]*${KEY_WORD}[\\]}]|y
 // The word before the key in an Authorization header; "Bearer x" and "Basic x" are keys in any header.
 const SCHEME = /^\s*[A-Za-z][A-Za-z-]{0,30}\s+(?=\S)/;
 const BEARER = /^\s*(?:bearer|basic)\s+(?=\S)/i;
+// And in a header that held a key: the model may have to take the word out.
+const WORD = /^\s*(?:token|api[-_]?key|key|jwt)\s+(?=\S)/i;
 // The shortest value under a name that is often no key (?key=status) that can be one.
 const MIN_WEAK = 6;
 
@@ -25,7 +30,7 @@ const MIN_WEAK = 6;
 // "api_key": "x", escaped quotes included) and <apiKey>x</apiKey>. Lengths are bounded, so a long text stays quick.
 const SIGN_IN = /:\/\/([^\s/?#"'<>\\@:]{0,200}:[^\s/?#"'<>\\@]{1,300})(?=@)/g;
 const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
-const NAMED = /([\w.-]{2,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
+const NAMED = /([\w.-]{1,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
 // What follows: its start says whether it is a key, then all of it is.
 const VALUE_START = /[^\s"'\\,;&<>]{4,200}/y, VALUE = /[^\s"'\\,;&<>]+/y;
 const ELEMENT = /<([\w:.-]{2,60})(?:\s[^<>]{0,200})?>([^\s<>]{4,})(?=<)/g;
@@ -41,6 +46,19 @@ const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
   return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
 };
 
+// spans that aren't in a reference's own name: hiding a part of {{name}} or /name would break it.
+export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
+  if (spans.length === 0) return spans;
+  const refs = [...text.matchAll(REFS)].filter(m => !isKeyInBraces(m[0], isRef))
+    .map((m): Span => [m.index, m.index + m[0].length]);
+  return spans.filter(([a, b]) => {
+    const before = /\/([a-zA-Z0-9_-]*)$/.exec(text.slice(Math.max(0, a - 200), a));
+    const after = /^[a-zA-Z0-9_-]*/.exec(text.slice(b, b + 200))![0];
+    return !(before && isRef(before[1] + text.slice(a, b) + after))
+      && !refs.some(([from, to]) => a < to && b > from && (a > from || b < to));
+  });
+}
+
 // Text in a key's place that is no key: nothing, a sample, or only references.
 export function isNoKey(text: string, isRef: IsRef): boolean {
   const t = text.trim();
@@ -55,82 +73,85 @@ export function isNoKey(text: string, isRef: IsRef): boolean {
 // command's (session_id, jwt, otp): hiding one too many costs nothing here.
 const MORE_NAMES = new RegExp('^x?(?:pat|otp|pin|jwt|sid|bearer|cookie|setcookie|appid|accesscode)$'
   + '|pass(?:code)?$|session?id$|sig$');
+export const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 function strengthOf(name: string): 'strong' | 'weak' | null {
-  const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const n = plainName(name);
   return n === 'pass' || n === 'pw' ? 'strong' : keyParamStrength(name) ?? (MORE_NAMES.test(n) ? 'weak' : null);
 }
-function countsAsKey(name: string, value: string): boolean {
+function countsAsKey(name: string, value: string, reads: Reads): boolean {
+  if (reads.heldKey?.(name, value)) return true;
   const strength = strengthOf(name);
   if (strength !== 'weak') return strength === 'strong';
   const own = value.replace(REFS, '').trim();
   return (own.length >= MIN_WEAK && /\d/.test(own)) || /^[A-Za-z]{16,}$/.test(own);
 }
 
-const wholeFrom = (text: string, start: number, isRef: IsRef): Span[] => {
-  if (isNoKey(text.slice(start), isRef)) return [];
+const wholeFrom = (text: string, start: number, reads: Reads): Span[] => {
+  if (isNoKey(text.slice(start), reads.isRef)) return [];
   return [[text.length - text.slice(start).trimStart().length, text.trimEnd().length]];
 };
 
 // The keys in a text that isn't in a key's place itself. May overlap.
-export function textSpots(text: string, isRef: IsRef): Span[] {
+export function textSpots(text: string, reads: Reads): Span[] {
   const out: Span[] = [...text.matchAll(TOKEN_RE)].map(m => [m.index, m.index + m[0].length]);
   const add = (m: RegExpMatchArray, value: string) => {
     const end = m.index! + m[0].length;
-    if (!isNoKey(value, isRef)) out.push([end - value.length, end]);
+    if (!isNoKey(value, reads.isRef)) out.push([end - value.length, end]);
   };
-  for (const m of text.matchAll(SIGN_IN)) if (!m[1].split(':').every(p => isNoKey(p, isRef))) add(m, m[1]);
+  for (const m of text.matchAll(SIGN_IN)) if (!m[1].split(':').every(p => isNoKey(p, reads.isRef))) add(m, m[1]);
   for (const m of text.matchAll(SCHEMED)) add(m, m[1]);
-  for (const re of [ELEMENT, PART]) for (const m of text.matchAll(re)) if (countsAsKey(m[1], m[2])) add(m, m[2]);
+  for (const re of [ELEMENT, PART]) for (const m of text.matchAll(re)) if (countsAsKey(m[1], m[2], reads)) add(m, m[2]);
   for (const m of text.matchAll(IN_PATH)) if (strengthOf(m[1]) && looksLikeKey(m[2])) add(m, m[2]);
   // Name by name, each value read apart: it can hold an address with a key in it (url=https://x.co/?api_key=…).
   let done = 0;
   for (const m of text.matchAll(NAMED)) {
     const at = m.index + m[0].length;
-    if (at < done || !strengthOf(m[1])) continue;
+    if (at < done || !(strengthOf(m[1]) || reads.heldKey?.(m[1], ''))) continue;
     VALUE_START.lastIndex = VALUE.lastIndex = at;
     const start = VALUE_START.exec(text);
-    if (!start || !countsAsKey(m[1], start[0]) || isNoKey(start[0], isRef)) continue;
+    if (!start || !countsAsKey(m[1], start[0], reads) || isNoKey(start[0], reads.isRef)) continue;
     done = at + VALUE.exec(text)![0].length;
     out.push([at, done]);
   }
   return out;
 }
 
-export function headerSpots(name: string, value: string, isRef: IsRef): Span[] {
+export function headerSpots(name: string, value: string, reads: Reads): Span[] {
   const lower = name.trim().toLowerCase();
-  const scheme = (/^(?:proxy-)?authorization$/.test(lower) ? SCHEME.exec(value) : null) ?? BEARER.exec(value);
-  return scheme || isKeyHeader(lower) ? wholeFrom(value, scheme?.[0].length ?? 0, isRef)
-    : fieldSpots(name, value, isRef);
+  const scheme = (/^(?:proxy-)?authorization$/.test(lower) ? SCHEME.exec(value) : null) ?? BEARER.exec(value)
+    ?? (reads.heldKey?.(name, value) ? WORD.exec(value) : null);
+  return scheme || isKeyHeader(lower) ? wholeFrom(value, scheme?.[0].length ?? 0, reads)
+    : fieldSpots(name, value, reads);
 }
 
 // A header's name, or a whole "Name: value" typed into its box.
-export function headerNameSpots(name: string, isRef: IsRef): Span[] {
+export function headerNameSpots(name: string, reads: Reads): Span[] {
   const at = name.indexOf(':') + 1;
-  return at === 0 ? textSpots(name, isRef)
-    : headerSpots(name.slice(0, at - 1), name.slice(at), isRef).map(([a, b]) => [a + at, b + at]);
+  return at === 0 ? textSpots(name, reads)
+    : headerSpots(name.slice(0, at - 1), name.slice(at), reads).map(([a, b]) => [a + at, b + at]);
 }
 
 // A query parameter, a form field or a JSON field.
-export function fieldSpots(name: string, value: string, isRef: IsRef): Span[] {
-  if (countsAsKey(name, value)) return wholeFrom(value, 0, isRef);
-  const spots = textSpots(value, isRef);
+export function fieldSpots(name: string, value: string, reads: Reads): Span[] {
+  if (countsAsKey(name, value, reads)) return wholeFrom(value, 0, reads);
+  const spots = textSpots(value, reads);
   if (spots.length > 0 || !value.includes('%')) return spots;
   // An address with a user and password in it, encoded to be a parameter.
   let plain = value;
   try { plain = decodeURIComponent(value); } catch { /* not encoded */ }
-  return textSpots(plain, isRef).length > 0 ? wholeFrom(value, 0, isRef) : [];
+  return textSpots(plain, reads).length > 0 ? wholeFrom(value, 0, reads) : [];
 }
 
 // "a=1&b=2": an address's query (or what follows its #), or a form body.
-export function pairSpots(text: string, isRef: IsRef): Span[] {
+export function pairSpots(text: string, reads: Reads): Span[] {
   const out: Span[] = [];
   let at = 0;
   for (const pair of text.split('&')) {
     const eq = pair.indexOf('=');
     const name = eq < 0 ? pair : pair.slice(0, eq);
-    for (const [a, b] of textSpots(name, isRef)) out.push([at + a, at + b]);
+    for (const [a, b] of textSpots(name, reads)) out.push([at + a, at + b]);
     const from = at + eq + 1;
-    if (eq >= 0) for (const [a, b] of fieldSpots(name, pair.slice(eq + 1), isRef)) out.push([from + a, from + b]);
+    if (eq >= 0) for (const [a, b] of fieldSpots(name, pair.slice(eq + 1), reads)) out.push([from + a, from + b]);
     at += pair.length + 1;
   }
   return out;
@@ -138,20 +159,20 @@ export function pairSpots(text: string, isRef: IsRef): Span[] {
 
 // A JSON body, read as text: with a {{name}} in it, it often isn't JSON yet. A list's items go by the list's name, a
 // "value" by the name beside it or the one its object has ({"auth": {"value": "x"}}).
-export function jsonSpots(text: string, isRef: IsRef): Span[] {
-  const out: Span[] = textSpots(text, isRef);
+export function jsonSpots(text: string, reads: Reads): Span[] {
+  const out: Span[] = textSpots(text, reads);
   let name = '', label = '', value: { at: number; text: string } | null = null;
   const add = (at: number, spots: Span[]) => { for (const [a, b] of spots) out.push([at + a, at + b]); };
   for (const m of text.matchAll(/\{\{[^{}]*\}\}|[{}]|"((?:[^"\\]|\\[\s\S])*)(?:"(\s*:)?|\\?$)|\d[\d.]*/g)) {
     if (m[0].startsWith('{{')) continue;
     if (m[0] === '{' || m[0] === '}') { label = m[0] === '{' ? name : ''; value = null; continue; }
     const at = m.index + (m[1] === undefined ? 0 : 1), found = m[1] ?? m[0];
-    if (m[2] !== undefined) { name = found; add(at, textSpots(found, isRef)); continue; }
+    if (m[2] !== undefined) { name = found; add(at, textSpots(found, reads)); continue; }
     if (m[1] === undefined && found.length < MIN_WEAK) continue; // a count, a port, a page
-    add(at, fieldSpots(name, found, isRef));
+    add(at, fieldSpots(name, found, reads));
     if (LABEL.test(name)) label = found;
     if (name.toLowerCase() === 'value') value = { at, text: found };
-    if (label && value) { add(value.at, fieldSpots(label, value.text, isRef)); value = null; }
+    if (label && value) { add(value.at, fieldSpots(label, value.text, reads)); value = null; }
   }
   return out;
 }

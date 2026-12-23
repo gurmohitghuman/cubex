@@ -4,6 +4,7 @@ import { HTTPAPIConfig, HTTPPreview } from './types'
 import { JsonTree } from '../json-mapping/JsonTree'
 import { PreviewFlatList } from './PreviewFlatList'
 import { PreviewErrorTroubleshoot } from './PreviewErrorTroubleshoot'
+import type { EarlierRequests } from './useEarlierRequests'
 import { EditButtons } from './ConfigureStep'
 
 interface Props {
@@ -22,6 +23,7 @@ interface Props {
   // Called after AI troubleshoot proposes a corrected config and the user
   // accepts. Parent merges into state and re-runs preview.
   onApplyAIFix: (next: HTTPAPIConfig) => Promise<void> | void
+  earlier: EarlierRequests
 }
 
 // ReviewStep renders the raw API response for the first successful preview row
@@ -34,7 +36,7 @@ interface Props {
 // users who prefer it or for huge responses where the tree is unwieldy.
 export const ReviewStep: React.FC<Props> = ({
   sheetId, previewResults, config, updateConfig, selectedFields, setSelectedFields,
-  isCommittingPreview, onBack, onCommit, onStartRun, onApplyAIFix, edit,
+  isCommittingPreview, onBack, onCommit, onStartRun, onApplyAIFix, earlier, edit,
 }) => {
   const [view, setView] = useState<'tree' | 'list'>('tree')
   // Bumping `expandSignal` sets the JsonTree to forceOpenState. It opens by
@@ -77,6 +79,7 @@ export const ReviewStep: React.FC<Props> = ({
         config={config}
         previewResults={previewResults}
         onApplyFix={onApplyAIFix}
+        earlier={earlier}
       />
 
       <div className="bg-gray-50 border border-gray-200 p-3 text-sm text-gray-700">

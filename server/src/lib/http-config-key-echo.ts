@@ -34,13 +34,14 @@ function textsOf({ plain, raw, pair }: HiddenKey): string[] {
 }
 
 // text in any writing, as a pattern: a letter or digit is itself, anything else may be escaped or encoded.
-function anyWriting(text: string): RegExp {
+export function anyWriting(text: string): RegExp {
   const literal = (c: string) => c.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
   return new RegExp([...text].map(c => {
     if (/[A-Za-z0-9]/.test(c)) return c;
     const code = c.codePointAt(0)!;
     const bytes = [...Buffer.from(c, 'utf8')].map(b => `%(?:25)*${b.toString(16).padStart(2, '0')}`).join('');
-    const ways = [`\\\\*${literal(c)}`, bytes,
+    // Encoded first: in "%252" (a key's "%2"), the "%" is all of "%25".
+    const ways = [bytes, `\\\\*${literal(c)}`,
       `\\\\+u${code.toString(16).padStart(4, '0')}`, `&(?:amp;)*#(?:x0*${code.toString(16)}|0*${code});`,
       ...(NAMED[c] ? [`&(?:amp;)*${NAMED[c]};`] : []), ...(c === ' ' ? ['\\+'] : c === '+' ? [' '] : [])];
     return `(?:${ways.join('|')})`;

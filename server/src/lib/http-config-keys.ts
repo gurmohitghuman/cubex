@@ -4,9 +4,10 @@
 // A reference ({{name}}, or a /name of a column or saved key) is no secret and stays as it is. Whether a key may go
 // back into the answer: http-config-key-site.ts. An error that repeats one: http-config-key-echo.ts.
 import {
-  fieldSpots, headerNameSpots, headerSpots, isNoKey, jsonSpots, meantSignIn, pairSpots, textSpots,
-  type IsRef, type Span,
+  fieldSpots, headerNameSpots, headerSpots, isNoKey, jsonSpots, meantSignIn, outsideRefs, pairSpots, textSpots,
+  plainName, type IsRef, type Reads, type Span,
 } from './http-config-key-spots';
+import type { KnownKeys } from './http-config-key-memory';
 
 type Pair = { key: string; value: string };
 export interface HelperConfig {
@@ -30,6 +31,7 @@ const known = (keys: HiddenKeys, names: Array<string | undefined>) =>
 // Everything between the scheme (which may be missing) and the last @ before the host's end; a {{name}} whole, as it
 // can hold a "?". (?!\s): or a long run of spaces is split every way there is, which takes minutes.
 const SIGN_IN = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)(?!\s)((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^/?#])*)@/i;
+const HOST_END = /^\s*(?:[a-z][a-z0-9+.-]*:\/\/)?[^/]*/i;
 const AFTER_HOST = /^((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^?#])*)(\?[^#]*)?(#[\s\S]*)?$/;
 const isJson = (text: string) => /^\s*(?:\{(?!\{)|\[(?!KEY_\d+\]))/.test(text);
 const bodyPlace = (text: string): Place => (isJson(text) ? 'json' : /^[^\s<]+=/.test(text) ? 'query' : 'text');
@@ -69,8 +71,12 @@ const isPair = (p: unknown): p is Pair =>
   !!p && typeof (p as Pair).key === 'string' && typeof (p as Pair).value === 'string';
 
 // The request with its keys hidden, and nothing else of the form: only what the model may change, in the shape the
-// dialog sends it.
-export function hideKeys(config: HelperConfig, isRef: IsRef): { config: HelperConfig; keys: HiddenKeys } {
+// dialog sends it. known: what the form's earlier requests say is a key (http-config-key-memory.ts).
+export function hideKeys(
+  config: HelperConfig, isRef: IsRef, known?: Pick<KnownKeys, 'names' | 'spots'>,
+): { config: HelperConfig; keys: HiddenKeys } {
+  const reads: Reads = { isRef, ...(known ? {
+    heldKey: (name, value) => known.names.has(plainName(name)) && known.spots(value).length === 0 } : {}) };
   const keys: HiddenKeys = new Map();
   // The person's own text may hold a [KEY_1] too: that number isn't used.
   const taken = new Set([...JSON.stringify(config).matchAll(/KEY_(\d+)/gi)].map(m => Number(m[1])));
@@ -89,10 +95,12 @@ export function hideKeys(config: HelperConfig, isRef: IsRef): { config: HelperCo
     byPlain.set(plain, [...same, name]);
     return name;
   };
-  const hide = (text: string, spots: Span[], place: Place): string => {
+  // from: where an earlier key is looked for (not in an address's host, which a fix can't change and keep the key).
+  const hide = (text: string, spots: Span[], place: Place, from = 0): string => {
     let out = '', at = 0;
     const joined: Span[] = [];
-    for (const [a, b] of [...spots].sort((x, y) => x[0] - y[0])) {
+    const again = outsideRefs(text, known?.spots(text) ?? [], isRef).filter(([a]) => a >= from);
+    for (const [a, b] of [...spots, ...again].sort((x, y) => x[0] - y[0])) {
       const last = joined[joined.length - 1];
       if (last && a < last[1]) last[1] = Math.max(last[1], b); else joined.push([a, b]);
     }
@@ -108,23 +116,24 @@ export function hideKeys(config: HelperConfig, isRef: IsRef): { config: HelperCo
     }
     return byAddressPart(text, {
       signIn: t => (t.split(':').every(p => isNoKey(p, isRef)) ? t : standIn(t, 'signIn', true)),
-      path: t => hide(t, textSpots(t, isRef), 'path'), query: t => hide(t, pairSpots(t, isRef), 'query'),
+      path: t => hide(t, textSpots(t, reads), 'path', HOST_END.exec(t)![0].length),
+      query: t => hide(t, pairSpots(t, reads), 'query'),
     });
   };
   const body = (text: string) => {
     const place = bodyPlace(text);
-    return hide(text, place === 'json' ? jsonSpots(text, isRef) : place === 'query' ? pairSpots(text, isRef)
-      : textSpots(text, isRef), place);
+    return hide(text, place === 'json' ? jsonSpots(text, reads) : place === 'query' ? pairSpots(text, reads)
+      : textSpots(text, reads), place);
   };
   const { method, endpointUrl, headers, queryParams, body: text, responseMapping } = config;
   return { keys, config: {
     ...(typeof method === 'string' ? { method } : {}),
     ...(typeof endpointUrl === 'string' ? { endpointUrl: address(endpointUrl) } : {}),
     ...(Array.isArray(headers) ? { headers: headers.filter(isPair).map(({ key, value }) => ({
-      key: hide(key, headerNameSpots(key, isRef), 'text'), value: hide(value, headerSpots(key, value, isRef), 'text'),
+      key: hide(key, headerNameSpots(key, reads), 'text'), value: hide(value, headerSpots(key, value, reads), 'text'),
     })) } : {}),
     ...(Array.isArray(queryParams) ? { queryParams: queryParams.filter(isPair).map(({ key, value }) => ({
-      key: hide(key, textSpots(key, isRef), 'query'), value: hide(value, fieldSpots(key, value, isRef), 'query'),
+      key: hide(key, textSpots(key, reads), 'query'), value: hide(value, fieldSpots(key, value, reads), 'query'),
     })) } : {}),
     ...(typeof text === 'string' ? { body: body(text) } : {}),
     ...(Array.isArray(responseMapping) ? { responseMapping } : {}),

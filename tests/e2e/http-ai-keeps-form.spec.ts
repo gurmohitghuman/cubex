@@ -75,8 +75,12 @@ test('Ask AI to fix this changes the request; the rule and the other settings st
     await route.fulfill({ json: { previewResults: [
       { rowIndex: 0, status: 'error', error: 'HTTP 404: no such route', extractedFields: {} }] } })
   })
-  await page.route('**/api/http/troubleshoot-config', route => route.fulfill({
-    json: { config: answer('https://api.example.test/fixed'), explanation: 'Fixed the address.' } }))
+  const asked: any[] = []
+  await page.route('**/api/http/troubleshoot-config', route => {
+    asked.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: { config: answer('https://api.example.test/fixed'), explanation: 'Fixed the address.' } })
+  })
   await page.getByRole('button', { name: /^Try on/ }).click()
   await page.getByRole('button', { name: 'Ask AI to fix this' }).click()
   await page.getByRole('button', { name: 'Apply fix and try again' }).click()
@@ -86,6 +90,14 @@ test('Ask AI to fix this changes the request; the rule and the other settings st
   const kept = { ...SETTINGS, requestConfig: { ...REQUEST, method: 'POST', url: 'https://api.example.test/fixed',
     headers: { 'X-New': 'b' }, body: '{"v": "{{val}}"}' } }
   expect(previews[1]).toMatchObject(kept)
+  // Asked again, it sends the requests the form held before too: they say what in it is a key (lib unit-tested).
+  await page.getByRole('button', { name: 'Ask AI to fix this' }).click()
+  await expect.poll(() => asked.length).toBe(2)
+  const urls = asked.map(a => a.earlier.map((r: any) => r.endpointUrl))
+  const [one, fixed] = ['https://api.example.test/one?q={{val}}', 'https://api.example.test/fixed']
+  expect(urls).toEqual([[one], [one, fixed]])
+  expect(asked[1].earlier[0].headers).toEqual([{ key: 'X-Kind', value: 'a' }])
+  await page.getByRole('button', { name: 'Ignore', exact: true }).click()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await save(page)
   expect(newest(sheetId)).toMatchObject({ ...kept, responseMapping: [{ jsonPath: '$.y', columnName: 'X' }] })

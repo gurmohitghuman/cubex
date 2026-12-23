@@ -17,6 +17,7 @@ import { insertReferenceInto } from './http-modal/insertReference'
 import { blankHTTPConfig, templateToConfig, saveAsTemplate } from './http-modal/template-helpers'
 import { requestPart, withTemplate } from './http-modal/requestPart'
 import { useAutoFill } from './http-modal/useAutoFill'
+import { useEarlierRequests } from './http-modal/useEarlierRequests'
 import { SavedKeyNote } from './http-modal/SavedKeyNote'
 import { CurlPasteBox } from './http-modal/CurlPasteBox'
 import { useCurlImport } from './http-modal/useCurlImport'
@@ -54,7 +55,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   })
 
   function resetState() {
-    setStep('configure'); autoFill.newForm()
+    setStep('configure'); autoFill.newForm(); earlier.clear()
     setConfig(blankHTTPConfig); setErrors({}); setMasterColumnName('')
     h.setPreviewResults([]); h.setSelectedFields(new Set()); h.setAvailableFields(new Set())
     h.setCurrentRun(null); h.setRunResults([])
@@ -88,8 +89,9 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   }, [h.currentRun?.id, isOpen])
 
   const updateConfig = (updates: Partial<HTTPAPIConfig>) => setConfig(prev => ({ ...prev, ...updates }))
+  const { earlier, fill } = useEarlierRequests(updateConfig)
   const sugg = useSuggestions(isOpen, sheetId, (ref, target) => insertReferenceInto(config, updateConfig, ref, target))
-  const curl = useCurlImport(sheetId, isOpen, pasted => { autoFill.forgetKeys(); updateConfig(pasted) })
+  const curl = useCurlImport(sheetId, isOpen, pasted => { autoFill.forgetKeys(); fill(pasted) })
   const arrOps = useConfigArrayOps(config, updateConfig)
   const {
     addQueryParam, removeQueryParam, updateQueryParam,
@@ -99,17 +101,17 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
 
   const handleSelectTemplate = (template: any) => {
     setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setShowTemplateModal(false)
-    autoFill.forgetKeys()
+    autoFill.forgetKeys(); earlier.hold(templateToConfig(template))
   }
   const handleSaveAsTemplate = (name: string, description?: string, tags?: string, isDraft?: boolean) =>
     saveAsTemplate(config, name, description, tags, isDraft)
 
   const handleClose = () => { onClose(); resetState() }
-  const edit = useHttpEdit({ isOpen, sheetId, editColumn, config, setConfig, setMasterColumnName, setErrors,
-    onSuccess, onRunStarted, close: handleClose })
+  const edit = useHttpEdit({ isOpen, sheetId, editColumn, config, setMasterColumnName, setErrors,
+    setConfig: c => { earlier.hold(c); setConfig(c) }, onSuccess, onRunStarted, close: handleClose })
 
   const autoFill = useAutoFill({ shown: isOpen && step === 'configure' && !edit.loading && !h.isGeneratingPreview,
-    name: masterColumnName, setName: setMasterColumnName, editing: edit.editing, updateConfig })
+    name: masterColumnName, setName: setMasterColumnName, editing: edit.editing, updateConfig: fill })
 
   return (
     // A narrow right-side drawer. The config is a vertical accordion (Method/Endpoint, Query, Body, Headers, Response,
@@ -165,9 +167,9 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
             isCommittingPreview={h.isCommittingPreview}
             onBack={() => setStep('configure')}
             onCommit={h.handleCommitPreviewToSheet}
-            onStartRun={h.handleStartRun} edit={edit.prop(h.selectedFields)}
+            onStartRun={h.handleStartRun} edit={edit.prop(h.selectedFields)} earlier={earlier}
             onApplyAIFix={async (fix) => {
-              updateConfig(requestPart(fix))
+              fill(requestPart(fix))
               // Preview the fixed request at once: passed on, since this render still holds the old one.
               await h.handleGeneratePreview({ ...config, ...requestPart(fix) })
             }}

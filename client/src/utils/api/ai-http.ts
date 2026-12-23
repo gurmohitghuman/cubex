@@ -183,10 +183,10 @@ export const httpAPI = {
 
   // AI Troubleshoot: send the failed request shape + the upstream errors back
   // to the model and get a corrected config + a one-sentence explanation.
-  // Auth/secret values in headers are redacted server-side before reaching
-  // the model.
+  // The server hides the keys in it from the model. earlier: the requests the form held before, so that it still knows
+  // one a fix moved.
   troubleshootConfig: (
-    params: { goal?: string; sheetId: string; currentConfig: any; errorSamples: any[] },
+    params: { goal?: string; sheetId: string; currentConfig: any; errorSamples: any[]; earlier?: any[] },
   ): Promise<{ config: any; explanation: string }> =>
     api.post('/http/troubleshoot-config', params, { timeout: AI_HELPER_TIMEOUT_MS, ...noServerToast })
       .then(res => res.data),
