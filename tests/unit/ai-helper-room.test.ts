@@ -149,6 +149,16 @@ for (const h of HELPERS) {
         + `{"endpointUrl": "https://draft.example", "explanation": "Draft."}\nThus, final answer.${h.says}`
       assert.deepEqual(await h.run(), { ok: true, value: h.gives })
     })
+    await check(`${h.name}: a draft in a reply the model didn't finish isn't its answer`, async () => {
+      useModel(MODEL)
+      const endings = { length: /used all its room/, content_filter: /could not parse|unparseable/ }
+      for (const [finish, says] of Object.entries(endings)) {
+        const content = `Mapping: a draft: ${h.says} But the path`
+        instead = { status: 200, body: JSON.stringify({ choices: [{ message: { content }, finish_reason: finish }] }) }
+        const { ok, message } = await h.run()
+        assert.ok(!ok, finish); assert.match(message!, says)
+      }
+    })
   }
   await check(`${h.name}: a refused call says why, in OpenRouter's words`, async () => {
     useModel(MODEL); affords = 3_333

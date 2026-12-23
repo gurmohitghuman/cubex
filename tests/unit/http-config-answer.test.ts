@@ -40,11 +40,30 @@ check('nothing usable is nothing: thinking only, an answer cut off or garbled, a
   for (const text of ['', thinking, `${thinking}${json.slice(0, -40)}`, `${thinking}{"size": 40}`,
     `${thinking}${json.replace('"method"', 'method"')}`]) assert.equal(safeParseJSON(text), null, text.slice(-80))
 })
+check('an error quoted after the answer, or in the thinking, is not the model\'s own', () => {
+  const quoted = `${thinking}${json}\n\nThe API said {"error": "no such path"}, so I moved it.`
+  assert.deepEqual(safeParseJSON(quoted), answer)
+  assert.equal(safeParseJSON(`${thinking}The API said {"error": "Invalid API key"}, so the key is wrong.`), null)
+  assert.deepEqual(safeParseJSON(`${thinking}\`\`\`json\n{"error": "too vague"}\n\`\`\`\n`), { error: 'too vague' })
+})
+check('a draft doesn\'t stand in for a final answer that can\'t be read', () => {
+  const draft = JSON.stringify({ ...answer, endpointUrl: 'https://draft.example' })
+  for (const final of [json.slice(0, -40), json.replace('"method"', 'method"')]) {
+    assert.equal(safeParseJSON(`${thinking}First: ${draft}. No, final:\n${final}`), null)
+  }
+})
+check('an object inside the answer is a part of it, not the answer', () => {
+  const mapping = { size: '$.size', error: '$.error' }
+  for (const part of [{ body: { endpointUrl: '{{Domain}}' } }, { responseMapping: mapping }]) {
+    const whole = { ...answer, ...part }
+    assert.deepEqual(safeParseJSON(`${thinking}${JSON.stringify(whole)}`), whole)
+  }
+})
 check('when the model ran out of room, a draft doesn\'t pass for the answer', () => {
   const text = `${thinking}First: ${json}\nBut the path should`
   assert.deepEqual(safeParseJSON(text), answer)
-  assert.equal(safeParseJSON(text, true), null)
-  assert.deepEqual(safeParseJSON(json, true), answer)
+  assert.equal(safeParseJSON(text, false), null)
+  assert.deepEqual(safeParseJSON(json, false), answer)
 })
 check('a very long reply is read quickly, whatever it holds', () => {
   const start = performance.now()

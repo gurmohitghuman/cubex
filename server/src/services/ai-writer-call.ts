@@ -36,8 +36,8 @@ export interface HelperCall {
   answerTokens: number; // what the answer needs on a model that doesn't think first (AI_HELPER_ANSWER_TOKENS)
   tools?: object[];
 }
-// cut: the model used all its room before it finished.
-export interface HelperReply { text: string; cut: boolean; costUsd: number | null }
+// cut: the model used all its room before it finished. whole: it finished by itself, not cut nor stopped by a filter.
+export interface HelperReply { text: string; cut: boolean; whole: boolean; costUsd: number | null }
 
 // The call is in the usage history (services/usage-calls.ts) as soon as it comes back: a second try asks the access
 // token's spend cap first. Throws when no answer came, one that says so in a 200 included.
@@ -66,7 +66,8 @@ export async function askWriterModel(openai: WriterClient, call: HelperCall, clo
   if (failed || choice?.finish_reason === 'error') {
     throw new Error(typeof failed?.message === 'string' ? failed.message : 'the provider stopped with an error');
   }
-  return { text: choice?.message?.content ?? '', cut: choice?.finish_reason === 'length', costUsd };
+  const finish = choice?.finish_reason, text = choice?.message?.content ?? '';
+  return { text, cut: finish === 'length', whole: !finish || finish === 'stop', costUsd };
 }
 
 // Before a second try: true, go on; false, too little time is left; a refusal, when the first call took the access
