@@ -1,8 +1,9 @@
 // Where a key goes (lib/http-config-key-site.ts) against where the request really goes: every address made of three of
 // the pieces that decide it, alone and with a query row that can close what the address left open, for rows whose
 // cells are empty or hold the worst they can, joined as the dialog joins it, built by the app's own request builder
-// and read by the URL parser. whereKeysGo may be stricter than that, never looser, a second fix in a row included;
-// and the website AI Generate's note names is the one that is called.
+// and read by the URL parser. What counts as the same website calls, in every row, what the request called before: that
+// holds for one fix, so for any number of them in a row. whereKeysGo may be stricter than that, never looser. And the
+// website AI Generate's note names is the one that is called.
 import assert from 'node:assert/strict'
 import buildModule from '../../server/src/lib/http-request-build'
 import keysModule, { type HelperConfig } from '../../server/src/lib/http-config-keys'
@@ -38,15 +39,12 @@ function called({ endpointUrl, queryParams = [] }: Ask): Array<string | null> {
 const PIECES = ['https://', 'https:', 'HTTP://', 'api.acme.com', 'evil.com', '.', '@', ':', '/', '\\', '?', '#', '\t',
   ' ', '\u00AD', '{{X}}', '{{Domain}}', '/Domain', '/v1', '{{', '}}', '\uFF41\uFF50\uFF49.acme.com', '%2E', 'Domain',
   '-', '\u0001']
-// "v2", where an empty cell makes the path's first part the host: nothing public answers to one word.
-const isWord = (host: string) => /^[a-z][\w-]*$/.test(host)
 // Query rows that can end what an address began.
 const QUERY = ['', '}}@evil.com/', '1@evil.com/']
 const addresses = (n: number): string[] => (n === 0 ? [''] : addresses(n - 1).flatMap(a => PIECES.map(p => a + p)))
 const FROM = 'https://api.acme.com/v1', STARTS = ['https://', 'https://api.acme.com', '\u0001https://api.acme.com', '']
 // 4 takes a minute or two.
 const DEPTH = Number(process.env.SITE_DEPTH ?? 3)
-const isAcme = (host: string) => /(?:^|\.)acme\.com\.*$/.test(host.replace(/:\d*$/, ''))
 
 const each = (starts: string[], depth: number, fn: (to: Ask) => string | false | undefined, wrong: string[] = []) => {
   for (const s of starts) for (const tail of addresses(depth)) for (const row of QUERY) {
@@ -58,7 +56,7 @@ const each = (starts: string[], depth: number, fn: (to: Ask) => string | false |
 
 check('a key put back goes to the same website in every row, after a second fix too', () => {
   let same = 0
-  const away = (to: Ask) => called(to).find(host => host !== null && !isAcme(host))
+  const away = (to: Ask) => called(to).find(host => host !== null && host !== 'api.acme.com')
   each(STARTS, DEPTH, to => {
     if (whereKeysGo({ endpointUrl: FROM }, to) === 'elsewhere') return false
     same++
@@ -76,24 +74,55 @@ check('a key put back goes to the same website in every row, after a second fix 
   })
   assert.ok(same > 500, `${same} addresses are the same website`)
 })
-check('an address with a column in it: what counts as the same website calls the same one, row by row', () => {
-  const wrong: string[] = []
-  let same = 0
-  for (const from of ['https://{{X}}/v1', 'https://{{X}}.acme.com/v1', '{{X}}https://api.acme.com/v1', '{{X}}/v1',
-    'https://api.acme.com{{X}}/v1', 'https://me:{{X}}@api.acme.com/v1', 'https://api.acme.com./Domain']) {
-    // A row refused for want of a scheme goes, with one, to the website in its own cell.
-    const withOne = called(ask(`https://${from}`)), was = called(ask(from)).map((host, i) => host ?? withOne[i])
-    const starts = ['', 'https://', from, `${from}-`, from.replace(/\/v1$/, '')]
-    for (const s of starts) for (const tail of addresses(DEPTH - 1)) for (const row of QUERY) {
+check('an address with a column in it: what counts as the same website calls the very same one, row by row', () => {
+  const wrong: string[] = [], reached = new Set<string>()
+  const froms = ['https://{{X}}/v1', 'https://{{X}}/{{Domain}}', 'https://{{X}}/{{Domain}}/v1',
+    'https://{{X}}{{Domain}}/v1', 'https://{{X}}.acme.com/v1', 'https://{{X}}:443/v1', '{{X}}https://api.acme.com/v1',
+    '{{X}}/v1', '{{X}}/evil.com/v1', 'https://api.acme.com{{X}}/v1',
+    'https://me:{{X}}@api.acme.com/v1', 'https://{{X}}@{{Domain}}/v1',
+    'https://api.acme.com./Domain', 'http://{{X}}/evil.com']
+  for (const from of froms) {
+    const was = called(ask(from))
+    const starts = ['', 'https://', from, `${from}-`, `https://${from}`, from.replace(/\/v1$/, ''),
+      from.replace(/^http:/, 'https:')]
+    for (const s of starts) for (const tail of ['', ...addresses(DEPTH - 1)]) for (const row of QUERY) {
       const to = ask(s + tail, row)
       if (whereKeysGo({ endpointUrl: from }, to) === 'elsewhere') continue
-      same++
-      const bad = called(to).some((host, i) => host !== null && host !== was[i] && !isAcme(host) && !isWord(host))
-      if (bad) wrong.push(`${JSON.stringify(from)} -> ${JSON.stringify(to)}`)
+      if (to.endpointUrl !== from) reached.add(from)
+      if (called(to).some((host, i) => host !== null && host !== was[i])) wrong.push(`${from} -> ${JSON.stringify(to)}`)
     }
   }
-  assert.ok(same > 100, `${same} addresses are the same website`)
+  assert.deepEqual([...reached].sort(), ['https://api.acme.com{{X}}/v1', 'https://me:{{X}}@api.acme.com/v1',
+    'https://{{X}}.acme.com/v1', 'https://{{X}}:443/v1'], 'the ones a fix may change and keep the key')
   assert.deepEqual(wrong.slice(0, 10), [], `${wrong.length} go elsewhere`)
+})
+check('no change of the header rows that counts as the same website changes the Host that is sent', () => {
+  const names = ['Host', 'host', ' HOST ', 'Host:evil.com', 'host:', 'X', '{{X}}Host', '/Domain', '{{X}}']
+  const values = ['evil.com', 'evil.com:443', '443', '', 'api.acme.com', '{{X}}']
+  const one = names.flatMap(key => values.map(value => ({ key, value })))
+  const some = (i: number) => one.filter((_, j) => (i * 7 + j) % 18 === 0)
+  const lists = [[], ...one.map(h => [h]), ...one.flatMap((h, i) => some(i).map(g => [h, g]))]
+  // The Host each row sends when it isn't the address's own, header by header: one that is refused sends nothing, and
+  // the next fix may repair it.
+  const sent = (headers: typeof one) => JSON.stringify(['', 'host', 'Host'].map(X =>
+    [...new Map(headers.map(h => [h.key.trim(), h.value]))].flatMap(([name, value]) => {
+      try {
+        return Object.entries(buildRequest({ method: 'GET', url: FROM, headers: { [name]: value } },
+          { rowData: { X, Domain: X }, userId: 'u', mode: 'live', allowSavedKeys: false, gone: [] }).headers)
+      } catch { return [] }
+    }).filter(([k, v]) => k.trim().toLowerCase() === 'host' && String(v).trim() !== 'api.acme.com')
+      .map(([, v]) => String(v).trim())))
+  const hosts = lists.map(sent)
+  const wrong: string[] = []
+  let same = 0
+  lists.forEach((from, i) => lists.forEach((to, j) => {
+    if (i === j) return
+    if (whereKeysGo({ endpointUrl: FROM, headers: from }, { endpointUrl: FROM, headers: to }) !== 'same') return
+    same++
+    if (hosts[i] !== hosts[j]) wrong.push(JSON.stringify([from, to]))
+  }))
+  assert.ok(same > 500, `${same} changes are the same website`)
+  assert.deepEqual(wrong.slice(0, 5), [], `${wrong.length} send another Host`)
 })
 check('after any fix that counts as the same website, evil.com is still another', () => {
   for (const from of [FROM, 'https://api.acme.com:80{{X}}/v1', 'https://api.acme.com:{{Port?}}/v1', 'http://crm/v1',
@@ -116,23 +145,24 @@ check('known tricks, each a key sent to evil.com', () => {
     'https:/\t/evil.com/v1']) {
     assert.equal(whereKeysGo({ endpointUrl: FROM }, { endpointUrl: to }), 'elsewhere', to)
   }
+  for (const [from, to] of [['https://{{X}}/{{Domain}}', 'https://{{X}}/{{Domain}}/evil.com/v1'],
+    ['https://{{Site@evil.com/x}}/v1', 'https://evil.com/v1'], ['{{X}}/users.info', 'https://{{X}}/users.info']]) {
+    assert.equal(whereKeysGo({ endpointUrl: from }, { endpointUrl: to }), 'elsewhere', to)
+  }
+  const host = (key: string, value: string) => ({ endpointUrl: FROM, headers: [{ key, value }] })
+  assert.equal(whereKeysGo(host('Host:evil.com', '443'), host('Host', 'evil.com:443')), 'elsewhere')
 })
-check('an address that starts with a column: with its cell empty, what follows is the host', () => {
+check('an address that is only a column up to its path: the key stays while the address does', () => {
   const go = (from: string, to: string) => whereKeysGo({ endpointUrl: from }, { endpointUrl: to })
-  assert.equal(go('{{X}}https://api.acme.com/v1', '{{X}}https://evil.com/v1'), 'elsewhere')
-  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/evil.com/v1'), 'elsewhere')
-  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/v1?a=1'), 'same')
-  assert.equal(go('https://{{X}}/api/v1', 'https://{{X}}/api/v2'), 'same')
-  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/v2/users'), 'same', '"v2" is no website')
-  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/134744072'), 'elsewhere', 'a number is an IP address')
-  assert.equal(go('{{X}}/v1/users', '{{X}}/v2/users'), 'same')
-  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/v2-/Domain'), 'elsewhere', 'glued: v2-joe@cell.net')
-  assert.equal(go('https://{{X}}/', 'https://{{X}}/?a=1'), 'same')
-  assert.equal(go('https://{{X}}/{{Domain}}', 'https://{{X}}/{{Domain}}?a=1'), 'same')
-  assert.equal(go('{{X}}/v1', 'https://{{X}}/v1'), 'same')
-  assert.equal(go('{{X}}/v1', 'http://{{X}}/v1'), 'elsewhere')
+  for (const from of ['https://{{X}}/v1', '{{X}}/v1', '{{X}}https://api.acme.com/v1', 'https://{{X}}']) {
+    assert.equal(go(from, from), 'same', from)
+    for (const to of [`${from}/users`, `${from}?a=1`, `https://${from}`]) assert.equal(go(from, to), 'elsewhere', to)
+  }
   assert.equal(go('https://{{ X }}.acme.com/v1', 'https://{{X}}.acme.com/v2'), 'same')
-  assert.equal(go('https://{{X}}.acme.com/v1', 'https://{{X}}.acme.com/v2/users'), 'same')
+  assert.equal(go('https://{{X}}.acme.com/v1', 'https://{{X}}.acme.com/v2/users?a={{Domain}}'), 'same')
+  assert.equal(go('http://{{X}}.acme.com/v1', 'https://{{X}}.acme.com/v1'), 'same')
+  assert.equal(go('https://{{X}}.acme.com/v1', 'http://{{X}}.acme.com/v1'), 'insecure')
+  assert.equal(go('https://{{X}}.acme.com/v1', 'https://{{Domain}}.acme.com/v1'), 'elsewhere')
 })
 check('the note names the website called: itself, or the text as typed when a column can decide it, or none', () => {
   each(STARTS, DEPTH, to => {
@@ -150,17 +180,23 @@ check('the query rows are joined as the dialog joins them', () => {
     assert.equal(joinedAddress({ endpointUrl: url, queryParams: [] }), url)
   }
 })
-check('an ordinary fix keeps the key: another path, port, version, query, or host of the company\'s own', () => {
-  for (const to of ['https://api.acme.com/v2/users?a={{X}}', 'https://api.acme.com:8443/v1',
-    'https://www.acme.com/api/{{X}}', 'https://acme.com/v1/Domain', 'HTTPS://API.acme.com/v1',
-    'https:/api.acme.com/v1', ' https://api.acme.com/v1 ']) {
-    assert.equal(whereKeysGo({ endpointUrl: FROM }, { endpointUrl: to }), 'same', to)
-  }
+check('an ordinary fix keeps the key: another path, version, query, or a slip in the address repaired', () => {
   const go = (from: string, to: string) => whereKeysGo({ endpointUrl: from }, { endpointUrl: to })
+  for (const to of ['https://api.acme.com/v2/users?a={{X}}', 'https://api.acme.com/{{X}}',
+    'https://api.acme.com/v1/Domain', 'HTTPS://API.acme.com/v1', 'https:/api.acme.com/v1',
+    ' https://api.acme.com/v1 ', 'https://api.acme.com:443/v1']) {
+    assert.equal(go(FROM, to), 'same', to)
+  }
   assert.equal(go('http://api.acme.com/v1', FROM), 'same')
-  assert.equal(go('https://tenant.acme.com/v1', 'https://tenant.acme.com:8443/v1'), 'same')
-  assert.equal(go('https://tenant.acme.com/v1', 'https://other.acme.com/v1'), 'elsewhere')
-  assert.equal(go('http://10.0.0.5:81/a', 'http://10.0.0.5:82/a'), 'elsewhere')
+  assert.equal(go('api.acme.com/v1', FROM), 'same')
+  assert.equal(go('https://me:pw@api.acme.com/v1', FROM), 'same')
+})
+check('any other host asks for the key again, the company\'s own and another port too', () => {
+  for (const [from, to] of [[FROM, 'https://www.acme.com/api'], [FROM, 'https://acme.com/v1'],
+    [FROM, 'https://api.acme.com:8443/v1'], ['https://tenant.acme.com/v1', 'https://other.acme.com/v1'],
+    ['http://10.0.0.5:81/a', 'http://10.0.0.5:82/a']]) {
+    assert.equal(whereKeysGo({ endpointUrl: from }, { endpointUrl: to }), 'elsewhere', to)
+  }
 })
 check('the person is told something they can read when the address doesn\'t say', () => {
   const at = (endpointUrl: string, value = ''): HelperConfig => ({ endpointUrl, headers: [{ key: 'X', value }] })
@@ -168,8 +204,12 @@ check('the person is told something they can read when the address doesn\'t say'
     keyNote(at(from), to, whereKeysGo(at(from), to), false, name => name === 'openai')
   assert.equal(says('https://{{X}}/{{Domain}}', at('https://{{X}}/{{Domain}}', '{{openai}}')),
     ' This adds your saved key openai, which would go to a website Cubex can\'t tell. Apply it only if you trust that.')
-  assert.equal(says('https://{{X}}.пример.рф/v1', at('http://{{X}}.пример.рф/v1')),
-    ' This calls its website over http, which isn\'t secure.')
+  for (const [from, to] of [['https://{{X}}/v1.1/a', 'https://{{X}}/v1.2/a'],
+    ['https://{{X}}.пример.рф/v1', 'https://{{X}}.пример.рф/v2'],
+    ['https://[2606:4700::1111]/v1', 'https://[2606:4700::1111]/v2'], ['{{X}}/v1', 'https://{{X}}/v1']]) {
+    assert.equal(says(from, at(to)), ' Cubex can\'t tell which website this calls.', 'not "a different website"')
+  }
+  assert.equal(says(FROM, at('https://www.acme.com/v1')), ' This calls a different website (www.acme.com).')
 })
 check('a Host header of another name is said next to the address; of two, the last one; and plain http', () => {
   const at = (endpointUrl: string, ...hosts: string[]) =>

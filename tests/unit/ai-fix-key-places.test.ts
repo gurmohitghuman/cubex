@@ -235,12 +235,13 @@ check('the rest of an error stays, an address in it too', () => {
 })
 
 // --- where a key may go ---------------------------------------------------------------------------------------------
-check('a key may go to the same site only', () => {
+check('a key may go to the same host only', () => {
   const from = 'https://api.acme.com/v1'
   const go = (to: string, before = from) => whereKeysGo(before, to)
-  for (const to of ['https://api.acme.com/v2/users', 'https://www.acme.com/api', 'https://acme.com:8443/x',
-    'https://me:x@api.acme.com/', 'api.acme.com', 'https://api.acme.com\\x@evil.com/']) assert.equal(go(to), 'same', to)
-  for (const to of ['https://evil.com/v1', 'https://acme.com.evil.com/', 'https://evil.com\\.acme.com/',
+  for (const to of ['https://api.acme.com/v2/users', 'https://me:x@api.acme.com/',
+    'api.acme.com', 'https://api.acme.com\\x@evil.com/']) assert.equal(go(to), 'same', to)
+  for (const to of ['https://www.acme.com/api', 'https://api.acme.com:8443/x', 'https://evil.com/v1',
+    'https://acme.com.evil.com/', 'https://evil.com\\.acme.com/',
     'https://api.acme.com@evil.com/', 'https://{{Domain}}/v1', 'https://api.acme.com.{{Domain}}/v1', '', 'not a url',
     'https://{{Domain}}.acme.com/', 'https://evil.com{{Path}}@api.acme.com/v1', 'https://api.acme.com{{Path}}/v1',
     'https://api.acme.com\t.evil.com/', 'http://evil.com/', 'https://billing.acme.com/', 'https:/evil.com',
