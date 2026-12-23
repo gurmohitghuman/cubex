@@ -58,7 +58,7 @@ export function classifyHttpError(errorMessage: string | null | undefined): Http
 
 export const HTTP_ERROR_CLASS_HINT: Record<HttpErrorClass, string> = {
   retryable:
-    'Transient (rate limit, timeout or server error). Re-running these rows will likely work (control_run action "rerun" mode "missing").',
+    'Transient (rate limit, timeout or server error). Re-running these rows will likely work (control_run action "rerun" mode "errored").',
   not_found:
     'The API had nothing for this row\'s value (404/410). If every row says this, the URL path is wrong; otherwise that is the answer, and a rerun won\'t change it.',
   configuration:

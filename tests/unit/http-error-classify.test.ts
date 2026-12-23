@@ -57,6 +57,8 @@ for (const [msg, want] of cases) assert.equal(cls(msg), want, `${JSON.stringify(
 
 const summary = summarizeHttpErrorClasses(['HTTP 404 from upstream', 'HTTP 404 from upstream', 'HTTP 500 from upstream'])
 assert.deepEqual(summary.map(s => [s.error_class, s.count]), [['not_found', 2], ['retryable', 1]])
-assert.ok(summary[1].hint.includes('"missing"'), 'HTTP retry hint names the HTTP rerun mode')
+// "missing" would also take blank rows and, on an enrichment or waterfall, every "⏭️ Not found": paid for again.
+assert.ok(summary[1].hint.includes('"errored"') && !summary[1].hint.includes('"missing"'),
+  'the retry hint names the mode that takes the failed rows only')
 
 console.log('All http-error-classify assertions passed.')

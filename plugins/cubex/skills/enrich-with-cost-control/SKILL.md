@@ -15,13 +15,13 @@ Runs cost money. An AI column calls the model once per row (plus search fees wit
 
 ## 2. Check the budget
 
-`get_account` (action `balances`) (free): the treg balance that pays for enrichments, the enrichment `daily_limit` (`limit_usd`, `used_today_usd`, `remaining_usd`, UTC days) and what OpenRouter reports for the AI key. Only the user can change the daily limit, in Settings.
+`get_account` (action `balances`) (free): the treg balance that pays for enrichments, `enrichment_daily_limit` (`limit_usd`, `used_today_usd`, `remaining_usd`, UTC days), what OpenRouter reports for the AI key, and `access_token`, this token's own spend cap for its whole life (`left_usd`; null: no cap). Only the user can change the daily limit, in Settings.
 
 ## 3. Estimate
 
 - **AI**: `run_ai_column` with `estimate_only: true` gives `rows_to_process` and `estimated_cost_usd` (low and high), web fees included. Then `preview_rows: 5` runs 5 real rows and returns their outputs and the measured cost, creating nothing.
 - **Enrichment**: `find_enrichments` (action `search`), then `find_enrichments` (action `get`) for the tool's inputs, outputs, providers and price, then `run_enrichment` with `estimate_only: true`: the rows it would take, the cost range, the per-row cap and run limit it would use, and `daily_limit`.
-- **HTTP API**: `run_http_enrichment` with `estimate_only: true` checks the request and the rows without sending anything. It costs whatever the user's API charges. API keys never go through the chat. The user saves a key in Cubex (Settings, Enrichment, saved API keys) and a request names it as `{{key_name}}`, for example `Authorization: Bearer {{people_api_key}}`. Using a saved key needs a token with the `secrets` scope. Never ask the user to paste a key, and never put one in a request, a prompt or a file.
+- **HTTP API**: `run_http_enrichment` with `estimate_only: true` checks the request and the rows without sending anything. It costs whatever the user's API charges. API keys never go through the chat. The user saves a key in Cubex (Settings, Enrichment, External service keys) and a request names it as `{{key_name}}`, for example `Authorization: Bearer {{people_api_key}}`. Using a saved key needs a token with the `secrets` scope. Never ask the user to paste a key, and never put one in a request, a prompt or a file.
 
 Tell the user: how many rows, the cost range, what it buys, and how much of the daily limit is left.
 

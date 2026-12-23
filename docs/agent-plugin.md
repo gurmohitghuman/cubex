@@ -6,7 +6,7 @@ The Cubex plugin connects a coding agent to your Cubex and teaches it the jobs p
 |---|---|
 | `onboard` | Checks the connection (Cubex up, token working), lists your tables and explains a sheet: what fills each column, what's failing. |
 | `clean-and-dedupe` | Cleans names, companies, emails, domains and phone numbers into new columns and removes duplicate rows, for free, with a dry run first. |
-| `fix-failed-rows` | Finds the rows where an AI, HTTP API or enrichment run failed, groups the reasons, fixes the cause and reruns only those rows. |
+| `fix-failed-rows` | Finds the rows where an AI, HTTP API, enrichment or waterfall run failed, groups the reasons, fixes the cause and reruns only those rows. |
 | `enrich-with-cost-control` | Picks the cheapest way to fill a column, estimates first, tests on a few rows, sets spend limits and respects the daily limit. |
 | `trace-a-value` | Explains where a cell's value came from: the run, prompt, API, provider, formula, cleaner or other sheet, and what it cost. |
 | `check-limits` | Rows and columns left, money left, auto-run caps and request limits, before a big job. |
