@@ -3,16 +3,14 @@
 // its user), or written another way (encoded once or twice, as \u002B or &#43;, or decoded from Basic), and Cubex
 // keeps the first 400 characters of an error, so one can be cut at the end.
 import type { HiddenKey } from './http-config-keys';
+import { keyText, readText } from './http-config-key-writings';
 
 // Shorter than this, a text is too common to look for in an error message.
 const MIN_ECHO = 6;
 // A run of letters and digits this long is looked for by itself: what is around it may be written any way.
 const MIN_RUN = 8;
-// Above this, a text is looked for as it is and by its runs, not in every other writing (a pattern that long fails).
-const MAX_WRITTEN = 500;
 // Longest start of a key looked for at the end of an error.
 const MAX_CUT = 4_000;
-const NAMED: Record<string, string> = { '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": 'apos' };
 
 // "user:password" from a Basic sign-in's base64, or null.
 function signInOf(text: string): string | null {
@@ -33,30 +31,19 @@ function textsOf({ plain, raw, pair }: HiddenKey): string[] {
   return [...new Set([...whole, ...parts, ...runs, ...inBase64])].filter(t => t.length >= MIN_ECHO);
 }
 
-// text in any writing, as a pattern: a letter or digit is itself, anything else may be escaped or encoded.
-export function anyWriting(text: string): RegExp {
-  const literal = (c: string) => c.replace(/[\\^$.*+?()[\]{}|/-]/g, '\\$&');
-  return new RegExp([...text].map(c => {
-    if (/[A-Za-z0-9]/.test(c)) return c;
-    const code = c.codePointAt(0)!;
-    const bytes = [...Buffer.from(c, 'utf8')].map(b => `%(?:25)*${b.toString(16).padStart(2, '0')}`).join('');
-    // Encoded first: in "%252" (a key's "%2"), the "%" is all of "%25".
-    const ways = [bytes, `\\\\*${literal(c)}`,
-      `\\\\+u${code.toString(16).padStart(4, '0')}`, `&(?:amp;)*#(?:x0*${code.toString(16)}|0*${code});`,
-      ...(NAMED[c] ? [`&(?:amp;)*${NAMED[c]};`] : []), ...(c === ' ' ? ['\\+'] : c === '+' ? [' '] : [])];
-    return `(?:${ways.join('|')})`;
-  }).join(''), 'gi');
-}
-
 // keys by what each reads as in the text: its stand-in, or a saved key's {{name}}.
 export function hideEchoes(text: string, keys: Map<string, HiddenKey>): string {
   const all = [...keys].flatMap(([name, key]) => textsOf(key).map(look => ({ name, look })))
     .sort((a, b) => b.look.length - a.look.length);
-  let out = text;
+  // The longest first: a part of a key that is hidden whole isn't hidden again.
+  const find = readText(text), found: Array<{ a: number; b: number; name: string }> = [];
   for (const { name, look } of all) {
-    if (look.length > MAX_WRITTEN) out = out.split(look).join(name);
-    else out = out.replace(anyWriting(look), () => name);
+    for (const [a, b] of find(keyText(look))) {
+      if (!found.some(f => a < f.b && b > f.a)) found.push({ a, b, name });
+    }
   }
+  let out = text;
+  for (const { a, b, name } of found.sort((x, y) => y.a - x.a)) out = out.slice(0, a) + name + out.slice(b);
   // Cut off at the end: the longest start of a key that the text ends with, before any closing marks and a note of
   // Cubex's own in brackets.
   const [after] = /["'\])}\s.*\u2026]*(?: \([^()]*\))?["'\])}\s.*\u2026]*$/.exec(out.slice(-300)) ?? [''];

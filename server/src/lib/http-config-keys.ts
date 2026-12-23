@@ -5,9 +5,10 @@
 // back into the answer: http-config-key-site.ts. An error that repeats one: http-config-key-echo.ts.
 import {
   fieldSpots, headerNameSpots, headerSpots, isNoKey, jsonSpots, meantSignIn, outsideRefs, pairSpots, textSpots,
-  plainName, type IsRef, type Reads, type Span,
+  type IsRef, type Reads, type Span,
 } from './http-config-key-spots';
 import type { KnownKeys } from './http-config-key-memory';
+import { joinSpans } from './http-config-key-writings';
 
 type Pair = { key: string; value: string };
 export interface HelperConfig {
@@ -26,12 +27,14 @@ export const KEY_AGAIN = 'YOUR_API_KEY';
 // shown the next time), in its brackets, with them encoded for an address, or without.
 const STAND_IN = new RegExp(['\\{\\{\\s*\\[?(KEY_\\d+)\\]?\\s*\\}\\}', '\\[([Kk][Ee][Yy]_\\d+)\\]',
   '%5[Bb](KEY_\\d+)%5[Dd]', '(?<![A-Za-z0-9_])(KEY_\\d+)(?![A-Za-z0-9_])'].join('|'), 'g');
+// Braces around one with other text ({{v [KEY_1]}}): no reference either, and in them the key would be taken apart.
+const IN_BRACES = /\{\{([^{}]*\[KEY_\d+\][^{}]*)\}\}/gi;
 const known = (keys: HiddenKeys, names: Array<string | undefined>) =>
   keys.get(`[${names.find(n => n !== undefined)?.toUpperCase()}]`);
 // Everything between the scheme (which may be missing) and the last @ before the host's end; a {{name}} whole, as it
 // can hold a "?". (?!\s): or a long run of spaces is split every way there is, which takes minutes.
 const SIGN_IN = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)(?!\s)((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^/?#])*)@/i;
-const HOST_END = /^\s*(?:[a-z][a-z0-9+.-]*:\/\/)?[^/]*/i;
+const HOST_END = /^\s*(?:[a-z][a-z0-9+.-]*:\/\/)?[^/\\]*/i;
 const AFTER_HOST = /^((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^?#])*)(\?[^#]*)?(#[\s\S]*)?$/;
 const isJson = (text: string) => /^\s*(?:\{(?!\{)|\[(?!KEY_\d+\]))/.test(text);
 const bodyPlace = (text: string): Place => (isJson(text) ? 'json' : /^[^\s<]+=/.test(text) ? 'query' : 'text');
@@ -73,17 +76,17 @@ const isPair = (p: unknown): p is Pair =>
 // The request with its keys hidden, and nothing else of the form: only what the model may change, in the shape the
 // dialog sends it. known: what the form's earlier requests say is a key (http-config-key-memory.ts).
 export function hideKeys(
-  config: HelperConfig, isRef: IsRef, known?: Pick<KnownKeys, 'names' | 'spots'>,
+  config: HelperConfig, isRef: IsRef, known?: KnownKeys,
 ): { config: HelperConfig; keys: HiddenKeys } {
-  const reads: Reads = { isRef, ...(known ? {
-    heldKey: (name, value) => known.names.has(plainName(name)) && known.spots(value).length === 0 } : {}) };
+  const reads: Reads = { isRef, heldKey: known?.holds };
   const keys: HiddenKeys = new Map();
   // The person's own text may hold a [KEY_1] too: that number isn't used.
   const taken = new Set([...JSON.stringify(config).matchAll(/KEY_(\d+)/gi)].map(m => Number(m[1])));
   const byPlain = new Map<string, string[]>();
   let n = 0;
   const standIn = (raw: string, place: Place, pair = false): string => {
-    const plain = plainOf(raw, place);
+    // A key left in braces is what is in them, anywhere but where it was.
+    const plain = plainOf(raw, place).replace(/^\{\{([^{}]*)\}\}$/, '$1');
     const same = byPlain.get(plain) ?? [];
     for (const name of same) {
       const k = keys.get(name)!;
@@ -98,13 +101,11 @@ export function hideKeys(
   // from: where an earlier key is looked for (not in an address's host, which a fix can't change and keep the key).
   const hide = (text: string, spots: Span[], place: Place, from = 0): string => {
     let out = '', at = 0;
-    const joined: Span[] = [];
     const again = outsideRefs(text, known?.spots(text) ?? [], isRef).filter(([a]) => a >= from);
-    for (const [a, b] of [...spots, ...again].sort((x, y) => x[0] - y[0])) {
-      const last = joined[joined.length - 1];
-      if (last && a < last[1]) last[1] = Math.max(last[1], b); else joined.push([a, b]);
+    for (const [a, b] of joinSpans([...spots, ...again])) {
+      out += text.slice(at, a) + standIn(text.slice(a, b), place);
+      at = b;
     }
-    for (const [a, b] of joined) { out += text.slice(at, a) + standIn(text.slice(a, b), place); at = b; }
     return out + text.slice(at);
   };
   const address = (text: string): string => {
@@ -149,18 +150,22 @@ export function putKeysBack<T extends HelperConfig>(
 ): { config: T; left: boolean } {
   let left = false;
   const again = () => { left = true; return KEY_AGAIN; };
-  const back = (text: string, place: Place) => text.replace(STAND_IN, (whole, a, b, c, d, at: number) => {
-    const k = known(keys, [a, b, c, d]);
-    if (!k) return whole;
-    if (!may) return again();
-    if (k.raw[place] !== undefined) return k.raw[place];
-    if (!k.pair || place !== 'text') return written(k.plain, place);
-    // A user name and password from the address, now in a header: "Basic" takes them in base64, which can't be made
-    // before a row fills in a {{name}}. Elsewhere an empty half is left out ("key:" is the key).
-    if (!/basic\s+$/i.test(text.slice(0, at))) return k.plain.replace(/^:|:$/g, '');
-    if (k.plain.includes('{{')) return again();
-    return Buffer.from(k.plain.includes(':') ? k.plain : `${k.plain}:`, 'utf8').toString('base64');
-  });
+  const back = (from: string, place: Place) => {
+    const text = from.replace(IN_BRACES, (whole, inside: string) =>
+      (/^\s*\[KEY_\d+\]\s*$/i.test(inside) ? whole : inside));
+    return text.replace(STAND_IN, (whole, a, b, c, d, at: number) => {
+      const k = known(keys, [a, b, c, d]);
+      if (!k) return whole;
+      if (!may) return again();
+      if (k.raw[place] !== undefined) return k.raw[place];
+      if (!k.pair || place !== 'text') return written(k.plain, place);
+      // A user name and password from the address, now in a header: "Basic" takes them in base64, which can't be made
+      // before a row fills in a {{name}}. Elsewhere an empty half is left out ("key:" is the key).
+      if (!/basic\s+$/i.test(text.slice(0, at))) return k.plain.replace(/^:|:$/g, '');
+      if (k.plain.includes('{{')) return again();
+      return Buffer.from(k.plain.includes(':') ? k.plain : `${k.plain}:`, 'utf8').toString('base64');
+    });
+  };
   // That user name and password alone in an Authorization header: "Basic" was left out, and without it no API reads
   // it. Not a key alone before the @, which some APIs take as it is, nor one that a header had already.
   const scheme = ({ key, value }: Pair) => {

@@ -18,9 +18,8 @@ export function useEarlierRequests(updateConfig: (request: Partial<HTTPAPIConfig
     hold: request => {
       const part = requestPart(request as HTTPAPIConfig)
       const text = JSON.stringify(part)
-      // Oldest first, each one once, where it was last held.
-      held.current.delete(text)
-      held.current.set(text, part)
+      // Oldest first, and each one stays where it was first held: the server reads one with what those before it say.
+      if (!held.current.has(text)) held.current.set(text, part)
     },
     list: () => [...held.current.values()],
     clear: () => held.current.clear(),

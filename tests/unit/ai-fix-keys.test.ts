@@ -199,6 +199,13 @@ await check('a new key typed where a fix put the old one, or left a place for on
     assert.deepEqual(out.config.headers, at(OTHER).headers)
   }
 })
+await check('an error that repeats a key the request no longer holds: hidden, and nothing puts it back', async () => {
+  answer = shown => ({ ...shown, headers: [{ key: 'X-Trace', value: 'YOUR_API_KEY' }] })
+  const out = await fix({ headers: [{ key: 'X-Api-Key', value: OTHER }] }, `${KEY} was used before`, undefined,
+    [{ ...base, headers: pasted.headers }])
+  assert.ok(!sent.includes(KEY), sent); assert.match(sent, /YOUR_API_KEY was used before/)
+  assert.ok(!JSON.stringify(out).includes(KEY))
+})
 await check('what an old form or another client sends as earlier requests never breaks the answer', async () => {
   answer = shown => shown
   for (const earlier of [[], [null, 1, 'x', {}, { headers: 'x', body: 5 }]]) {

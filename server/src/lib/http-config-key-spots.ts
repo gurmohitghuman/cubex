@@ -8,8 +8,8 @@ import { TOKEN_RE, isKeyHeader, keyParamStrength, looksLikeKey } from './curl/ke
 export type Span = [start: number, end: number];
 // Whether a /name is a column or a saved key ({{name}} always reads as one).
 export type IsRef = (name: string) => boolean;
-// heldKey: whether this name held a key before in this form (http-config-key-memory.ts), and value isn't around one
-// that is known by its text, which is hidden by itself.
+// heldKey: whether this name held a key before in this form, and value is one now (http-config-key-memory.ts holds).
+// It is asked about every name with a value, since it learns from them.
 export interface Reads { isRef: IsRef; heldKey?: (name: string, value: string) => boolean }
 
 const SLASH_REF = /^\/([a-zA-Z0-9_-]+)$/;
@@ -46,16 +46,19 @@ const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
   return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
 };
 
-// spans that aren't in a reference's own name: hiding a part of {{name}} or /name would break it.
+// spans, but none in a reference's own name: hiding a part of {{name}} or /name would break it. In other braces, all of
+// them: what comes back in a stand-in's braces loses them.
 export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
   if (spans.length === 0) return spans;
-  const refs = [...text.matchAll(REFS)].filter(m => !isKeyInBraces(m[0], isRef))
-    .map((m): Span => [m.index, m.index + m[0].length]);
-  return spans.filter(([a, b]) => {
+  const braces = [...text.matchAll(REFS)].map(m => ({ from: m.index, to: m.index + m[0].length,
+    ref: isRef(m[0].slice(2, -2).trim()) }));
+  return spans.flatMap(([a, b]): Span[] => {
     const before = /\/([a-zA-Z0-9_-]*)$/.exec(text.slice(Math.max(0, a - 200), a));
     const after = /^[a-zA-Z0-9_-]*/.exec(text.slice(b, b + 200))![0];
-    return !(before && isRef(before[1] + text.slice(a, b) + after))
-      && !refs.some(([from, to]) => a < to && b > from && (a > from || b < to));
+    if (before && isRef(before[1] + text.slice(a, b) + after)) return [];
+    const cut = braces.filter(({ from, to }) => a < to && b > from && (a > from || b < to));
+    if (cut.some(({ ref }) => ref)) return [];
+    return [[Math.min(a, ...cut.map(c => c.from)), Math.max(b, ...cut.map(c => c.to))]];
   });
 }
 
@@ -73,9 +76,8 @@ export function isNoKey(text: string, isRef: IsRef): boolean {
 // command's (session_id, jwt, otp): hiding one too many costs nothing here.
 const MORE_NAMES = new RegExp('^x?(?:pat|otp|pin|jwt|sid|bearer|cookie|setcookie|appid|accesscode)$'
   + '|pass(?:code)?$|session?id$|sig$');
-export const plainName = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, '');
 function strengthOf(name: string): 'strong' | 'weak' | null {
-  const n = plainName(name);
+  const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
   return n === 'pass' || n === 'pw' ? 'strong' : keyParamStrength(name) ?? (MORE_NAMES.test(n) ? 'weak' : null);
 }
 function countsAsKey(name: string, value: string, reads: Reads): boolean {
@@ -118,8 +120,9 @@ export function textSpots(text: string, reads: Reads): Span[] {
 
 export function headerSpots(name: string, value: string, reads: Reads): Span[] {
   const lower = name.trim().toLowerCase();
+  const held = reads.heldKey?.(name, value);
   const scheme = (/^(?:proxy-)?authorization$/.test(lower) ? SCHEME.exec(value) : null) ?? BEARER.exec(value)
-    ?? (reads.heldKey?.(name, value) ? WORD.exec(value) : null);
+    ?? (held ? WORD.exec(value) : null);
   return scheme || isKeyHeader(lower) ? wholeFrom(value, scheme?.[0].length ?? 0, reads)
     : fieldSpots(name, value, reads);
 }

@@ -5,10 +5,10 @@ import { getSheetColumns } from '../lib/sql-helpers';
 import { templateTokenIs } from '../lib/template-token-match';
 import { lookupApiKey } from '../lib/http-api-key-lookup';
 import {
-  hideKeys, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKeys,
+  KEY_AGAIN, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKeys,
 } from '../lib/http-config-keys';
 import { hideEchoes } from '../lib/http-config-key-echo';
-import { knownKeys } from '../lib/http-config-key-memory';
+import { hideKnownKeys } from '../lib/http-config-key-memory';
 import { keyNote, namesIn, whereKeysGo } from '../lib/http-config-key-site';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { getOpenRouterClient } from '../services/openrouter';
@@ -65,21 +65,18 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     const saved = new Set(db.prepare('SELECT name FROM api_keys WHERE user_id = ?')
       .pluck().all(req.userId!) as string[]);
     const isColumn = (name: string) => columns.some(c => templateTokenIs(name, c));
-    const isRef = (name: string) => saved.has(name) || isColumn(name);
-    const known = knownKeys(earlier, isRef);
-    const hidden = hideKeys(before, isRef, known);
+    const hidden = hideKnownKeys(before, earlier, name => saved.has(name) || isColumn(name));
     // A saved key the request names can come back in the API's error too: there it reads as its {{name}}.
     const echoes: HiddenKeys = new Map(hidden.keys);
     for (const name of namesIn(before)) {
       const key = saved.has(name) ? lookupApiKey(req.userId!, name) : null;
       if (key) echoes.set(`{{${name}}}`, { plain: key, raw: {} });
     }
-    // One the request no longer holds is hidden too, by a name the model can't put back.
-    const now = new Set([...hidden.keys.values()].map(key => key.plain));
-    known.keys.filter(key => !now.has(key.plain)).forEach((key, i) => echoes.set(`[OLD_KEY_${i + 1}]`, key));
     // Upstream error bodies can echo the user's own API key. Hide the keys the request holds or names, then anything
     // else shaped like one (redactSecrets), BEFORE truncating, so one straddling the 800-char boundary is caught.
-    const clean = (text: string) => redactSecrets(hideEchoes(text, echoes));
+    // One the request no longer holds reads as a sample: the model has nothing to put it back with.
+    const clean = (text: string) => redactSecrets(hidden.old.reduce((t, key) => hideEchoes(t, new Map([[KEY_AGAIN, key]])),
+      hideEchoes(text, echoes)));
     const samplesText = (errorSamples as any[])
       .slice(0, 3)
       .map((s, i) => `Sample ${i + 1}: ${truncate(clean(typeof s === 'string' ? s : JSON.stringify(s)), 800)}`)
