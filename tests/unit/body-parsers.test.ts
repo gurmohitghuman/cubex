@@ -202,6 +202,30 @@ async function inflating<T>(f: () => Promise<T>): Promise<{ answer: T; made: num
   check('sign-in still takes a small gzip body (inflated, read as JSON)', login.status === 401, login.status)
 }
 
+// Junk after a complete gzip body: body-parser 1.20.8 read the body, then its inflater failed on the junk with no one
+// listening, an uncaught error that stopped the server. Sign-in needs no account, so anyone could send it.
+{
+  const late: string[] = []
+  const onLate = (e: Error) => { late.push(e.message) }
+  process.on('uncaughtException', onLate)
+  const junk = (o: object) => Buffer.concat([zlib.gzipSync(JSON.stringify(o)), Buffer.from([0]),
+    Buffer.alloc(100 * 1024, 'X')])
+  const bearer = { ...gzip, Authorization: `Bearer ${pat.token}` }
+  const survives = async (label: string, path: string, headers: Record<string, string>, body: object) => {
+    const from = late.length
+    const a = await send('POST', path, headers, junk(body))
+    await new Promise(r => setTimeout(r, 200))
+    check(`${label}: junk after a gzip body is answered, and stops nothing`, a.status > 0 && late.length === from,
+      { status: a.status, uncaught: late.slice(from) })
+  }
+  await survives('sign-in, no account', '/api/auth/login', gzip, { password: 'p' })
+  await survives('a webhook, its token checked', `/api/webhooks/${webhook}`, gzip, { Name: 'x' })
+  await survives('/api/v1, its token checked', '/api/v1/tables', bearer, { name: 'x' })
+  await survives('/mcp, its token checked', '/mcp', { ...bearer, Accept: 'application/json, text/event-stream' },
+    { jsonrpc: '2.0', id: 1, method: 'ping' })
+  process.off('uncaughtException', onLate)
+}
+
 check('nothing logged for any refused body', logged.length === 0, logged.slice(0, 3))
 check('the server answers normally after it all', (await fetch(`http://127.0.0.1:${port}/api/tables`,
   { headers: { Cookie: cookie } })).status === 200)
