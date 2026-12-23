@@ -188,7 +188,7 @@ check('a password typed with a / in it is hidden, and the fix writes it so that 
   assert.equal(shown.endpointUrl, 'https://[KEY_1]@api.acme.com/v1')
   const to = back(keys, shown).config.endpointUrl!
   assert.deepEqual([new URL(to).host, decodeURIComponent(new URL(to).password)], ['api.acme.com', `12/${KEY}#`])
-  assert.equal(whereKeysGo(from, to), 'same')
+  assert.equal(whereKeysGo(from, to), 'elsewhere', 'what such an address means is never guessed')
   for (const plain of ['https://api.acme.com:8080/users/@me', 'https://localhost:3000/a@b', 'https://a.co/x:y@z']) {
     assert.equal(hidden({ endpointUrl: plain }).config.endpointUrl, plain)
   }

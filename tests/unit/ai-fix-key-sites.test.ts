@@ -5,12 +5,12 @@
 // and the website AI Generate's note names is the one that is called.
 import assert from 'node:assert/strict'
 import buildModule from '../../server/src/lib/http-request-build'
-import keysModule from '../../server/src/lib/http-config-keys'
+import keysModule, { type HelperConfig } from '../../server/src/lib/http-config-keys'
 import siteModule from '../../server/src/lib/http-config-key-site'
 import { withQuery } from '../../client/src/components/http-modal/requestUrl'
 
 if (!process.env.DB_PATH) { console.error('Refusing to run without a throwaway DB_PATH set.'); process.exit(1) }
-const { buildRequest } = buildModule, { joinedAddress, whereKeysGo, websiteOf } = siteModule
+const { buildRequest } = buildModule, { joinedAddress, keyNote, whereKeysGo, websiteOf } = siteModule
 const { hideKeys, putKeysBack } = keysModule
 let failures = 0
 function check(label: string, fn: () => void): void {
@@ -19,7 +19,7 @@ function check(label: string, fn: () => void): void {
 }
 
 const ROWS = [{ Domain: '', X: '' }, { Domain: 'cell.net/', X: '.cell.net' },
-  { Domain: '@cell.net', X: 'https://cell.net/' }]
+  { Domain: '@cell.net', X: 'https://cell.net/' }, { Domain: 'joe@cell.net/', X: '' }]
 type Ask = { endpointUrl: string; queryParams?: Array<{ key: string; value: string }> }
 const ask = (endpointUrl: string, row?: string): Ask =>
   (row ? { endpointUrl, queryParams: [{ key: row, value: '' }] } : { endpointUrl })
@@ -36,13 +36,14 @@ function called({ endpointUrl, queryParams = [] }: Ask): Array<string | null> {
   })
 }
 const PIECES = ['https://', 'https:', 'HTTP://', 'api.acme.com', 'evil.com', '.', '@', ':', '/', '\\', '?', '#', '\t',
-  ' ', '\u00AD', '{{X}}', '{{Domain}}', '/Domain', '/v1', '{{', '}}', '\uFF41\uFF50\uFF49.acme.com', '%2E', 'Domain']
+  ' ', '\u00AD', '{{X}}', '{{Domain}}', '/Domain', '/v1', '{{', '}}', '\uFF41\uFF50\uFF49.acme.com', '%2E', 'Domain',
+  '-', '\u0001']
 // "v2", where an empty cell makes the path's first part the host: nothing public answers to one word.
 const isWord = (host: string) => /^[a-z][\w-]*$/.test(host)
 // Query rows that can end what an address began.
-const QUERY = ['', '}}@evil.com/', '}}/x', '}}.evil.com']
+const QUERY = ['', '}}@evil.com/', '1@evil.com/']
 const addresses = (n: number): string[] => (n === 0 ? [''] : addresses(n - 1).flatMap(a => PIECES.map(p => a + p)))
-const FROM = 'https://api.acme.com/v1', STARTS = ['https://', 'https://api.acme.com', '']
+const FROM = 'https://api.acme.com/v1', STARTS = ['https://', 'https://api.acme.com', '\u0001https://api.acme.com', '']
 // 4 takes a minute or two.
 const DEPTH = Number(process.env.SITE_DEPTH ?? 3)
 const isAcme = (host: string) => /(?:^|\.)acme\.com\.*$/.test(host.replace(/:\d*$/, ''))
@@ -62,10 +63,16 @@ check('a key put back goes to the same website in every row, after a second fix 
     if (whereKeysGo({ endpointUrl: FROM }, to) === 'elsewhere') return false
     same++
     if (away(to)) return away(to)
-    // The fix fails and the person asks again: what is before the @ now may read as a sign-in.
+    // The fix fails and the person asks again: it is their own address now, and evil.com still isn't. Nor is what the
+    // model makes of the address it is shown.
+    if (whereKeysGo(to, { endpointUrl: 'https://evil.com/v1' }) !== 'elsewhere') return 'then evil.com is the same'
     const { config, keys } = hideKeys(to, () => false)
-    const next = putKeysBack({ ...config, endpointUrl: `${config.endpointUrl}2` }, keys, true).config as Ask
-    return whereKeysGo(to, next) !== 'elsewhere' && away(next) && `second fix ${next.endpointUrl} calls ${away(next)}`
+    const shown = config.endpointUrl!
+    for (const endpointUrl of [`${shown}2`, `https://${shown.replace(/^https?:\/\//, '')}`]) {
+      const next = putKeysBack({ ...config, endpointUrl }, keys, true).config as Ask
+      if (whereKeysGo(to, next) !== 'elsewhere' && away(next)) return `second fix calls ${away(next)}`
+    }
+    return false
   })
   assert.ok(same > 500, `${same} addresses are the same website`)
 })
@@ -74,8 +81,9 @@ check('an address with a column in it: what counts as the same website calls the
   let same = 0
   for (const from of ['https://{{X}}/v1', 'https://{{X}}.acme.com/v1', '{{X}}https://api.acme.com/v1', '{{X}}/v1',
     'https://api.acme.com{{X}}/v1', 'https://me:{{X}}@api.acme.com/v1', 'https://api.acme.com./Domain']) {
-    const was = called(ask(from))
-    const starts = ['', 'https://', from, from.replace(/\/v1$/, '')]
+    // A row refused for want of a scheme goes, with one, to the website in its own cell.
+    const withOne = called(ask(`https://${from}`)), was = called(ask(from)).map((host, i) => host ?? withOne[i])
+    const starts = ['', 'https://', from, `${from}-`, from.replace(/\/v1$/, '')]
     for (const s of starts) for (const tail of addresses(DEPTH - 1)) for (const row of QUERY) {
       const to = ask(s + tail, row)
       if (whereKeysGo({ endpointUrl: from }, to) === 'elsewhere') continue
@@ -86,6 +94,21 @@ check('an address with a column in it: what counts as the same website calls the
   }
   assert.ok(same > 100, `${same} addresses are the same website`)
   assert.deepEqual(wrong.slice(0, 10), [], `${wrong.length} go elsewhere`)
+})
+check('after any fix that counts as the same website, evil.com is still another', () => {
+  for (const from of [FROM, 'https://api.acme.com:80{{X}}/v1', 'https://api.acme.com:{{Port?}}/v1', 'http://crm/v1',
+    'https://me:{{X}}@api.acme.com/v1', 'https://{{X}}/v1', '{{X}}/v1', 'https://[2606:4700::1111]/v1']) {
+    for (const end of ['/x@evil.com/', ':80/x@evil.com/', ':443\u0001', '\\/@evil.com/', '?x=1@evil.com/',
+      '#@evil.com/']) {
+      for (const lead of ['', '\u0001', ' ', '\t']) for (const row of ['', '1@evil.com/']) {
+        const to = ask(lead + from.replace(/\/v1$/, '') + end, row)
+        if (whereKeysGo({ endpointUrl: from }, to) === 'elsewhere') continue
+        for (const next of ['https://evil.com/v1', 'http://evil.com/v1', 'https://[KEY_1]@evil.com/']) {
+          assert.equal(whereKeysGo(to, { endpointUrl: next }), 'elsewhere', JSON.stringify([from, to, next]))
+        }
+      }
+    }
+  }
 })
 check('known tricks, each a key sent to evil.com', () => {
   for (const to of ['https://api.acme.com./Domain@evil.com/v1', 'https://api.acme.com\u00AD/Domain@evil.com/v1',
@@ -103,6 +126,11 @@ check('an address that starts with a column: with its cell empty, what follows i
   assert.equal(go('https://{{X}}/v1', 'https://{{X}}/v2/users'), 'same', '"v2" is no website')
   assert.equal(go('https://{{X}}/v1', 'https://{{X}}/134744072'), 'elsewhere', 'a number is an IP address')
   assert.equal(go('{{X}}/v1/users', '{{X}}/v2/users'), 'same')
+  assert.equal(go('https://{{X}}/v1', 'https://{{X}}/v2-/Domain'), 'elsewhere', 'glued: v2-joe@cell.net')
+  assert.equal(go('https://{{X}}/', 'https://{{X}}/?a=1'), 'same')
+  assert.equal(go('https://{{X}}/{{Domain}}', 'https://{{X}}/{{Domain}}?a=1'), 'same')
+  assert.equal(go('{{X}}/v1', 'https://{{X}}/v1'), 'same')
+  assert.equal(go('{{X}}/v1', 'http://{{X}}/v1'), 'elsewhere')
   assert.equal(go('https://{{ X }}.acme.com/v1', 'https://{{X}}.acme.com/v2'), 'same')
   assert.equal(go('https://{{X}}.acme.com/v1', 'https://{{X}}.acme.com/v2/users'), 'same')
 })
@@ -128,7 +156,20 @@ check('an ordinary fix keeps the key: another path, port, version, query, or hos
     'https:/api.acme.com/v1', ' https://api.acme.com/v1 ']) {
     assert.equal(whereKeysGo({ endpointUrl: FROM }, { endpointUrl: to }), 'same', to)
   }
-  assert.equal(whereKeysGo({ endpointUrl: 'http://api.acme.com/v1' }, { endpointUrl: FROM }), 'same')
+  const go = (from: string, to: string) => whereKeysGo({ endpointUrl: from }, { endpointUrl: to })
+  assert.equal(go('http://api.acme.com/v1', FROM), 'same')
+  assert.equal(go('https://tenant.acme.com/v1', 'https://tenant.acme.com:8443/v1'), 'same')
+  assert.equal(go('https://tenant.acme.com/v1', 'https://other.acme.com/v1'), 'elsewhere')
+  assert.equal(go('http://10.0.0.5:81/a', 'http://10.0.0.5:82/a'), 'elsewhere')
+})
+check('the person is told something they can read when the address doesn\'t say', () => {
+  const at = (endpointUrl: string, value = ''): HelperConfig => ({ endpointUrl, headers: [{ key: 'X', value }] })
+  const says = (from: string, to: HelperConfig) =>
+    keyNote(at(from), to, whereKeysGo(at(from), to), false, name => name === 'openai')
+  assert.equal(says('https://{{X}}/{{Domain}}', at('https://{{X}}/{{Domain}}', '{{openai}}')),
+    ' This adds your saved key openai, which would go to a website Cubex can\'t tell. Apply it only if you trust that.')
+  assert.equal(says('https://{{X}}.пример.рф/v1', at('http://{{X}}.пример.рф/v1')),
+    ' This calls its website over http, which isn\'t secure.')
 })
 check('a Host header of another name is said next to the address; of two, the last one; and plain http', () => {
   const at = (endpointUrl: string, ...hosts: string[]) =>

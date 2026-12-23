@@ -8,7 +8,6 @@
 // address with the query rows joined on, since a "{{" left open in one can close in the other, and references by the
 // request builder's own pattern, since a /name after a dot or a hidden character is filled in without its slash.
 import { parse } from 'tldts';
-import { meantSignIn } from './http-config-key-spots';
 import { TEMPLATE_TOKEN_RE, extractTemplateTokenNames } from './template-tokens';
 import type { HelperConfig } from './http-config-keys';
 
@@ -21,8 +20,9 @@ export type KeysGo = 'same' | 'insecure' | 'elsewhere';
 const OWN_HOST = /^(?:www|apis?|v)\d*$/;
 const onSameSite = (a: URL, b: URL): boolean => {
   const [x, y] = [a, b].map(u => parse(u.hostname, { allowPrivateDomains: true }));
-  return !!x.domain && x.domain === y.domain
-    && [x, y].every(p => (p.subdomain ?? '').split('.').every(label => !label || OWN_HOST.test(label)));
+  // Another port of a named host is the same company's; of an IP address it may be anything.
+  return !!x.domain && x.domain === y.domain && (a.hostname === b.hostname
+    || [x, y].every(p => (p.subdomain ?? '').split('.').every(label => !label || OWN_HOST.test(label))));
 };
 
 const pairsOf = (list: HelperConfig['headers']) => (Array.isArray(list) ? list : [])
@@ -58,7 +58,7 @@ function read(joined: string): Address {
   }
   const m = HOST.exec(joined); // a {{name}} can hold a "?" itself
   // As the builder reads it: {{ name }} is {{name}}.
-  const host = (m?.[2] ?? m?.[3] ?? '').replace(/\{\{\s*([^{}]*?)\s*\}\}/g, '{{$1}}');
+  const host = (m?.[2] ?? m?.[3] ?? '').replace(/\{\{([^{}]*)\}\}/g, (_, name: string) => `{{${name.trim()}}}`);
   const scheme = m?.[1]?.toLowerCase() ?? '';
   const url = !host.includes('{') && CLOSED.test(host) ? readUrl(`${scheme}://${host}`) : null;
   return { url, scheme, host, rest: joined.slice(m?.[0].length ?? 0) };
@@ -66,29 +66,32 @@ function read(joined: string): Address {
 
 // A host with {{names}} in it is the same one only as the very same text, and only while no path can become it:
 //   - all references ("https://{{Domain}}/v1"): with an empty cell the first part of the path is the host, so that
-//     part stays as it was, or is a word that is no website (no dot, no number: "v2");
+//     part stays as it was, or is a word that is no website (no dot, no number: "v2") and that nothing can be glued to
+//     (after a "-" a /name is filled in without its slash);
 //   - ending in a character a /name can follow ("рф", "."): the first part of the path may be filled in, glued to the
 //     host, so it stays as it was.
 const literalOf = (host: string) => host.replace(/\{\{[^{}]+\}\}/g, '');
 const isOpenEnded = (host: string) => !/[\p{L}\p{N}]/u.test(literalOf(host));
 const firstPart = (rest: string) => /^\/+[^/?#\\]*/.exec(rest)?.[0] ?? '';
 function sameText(a: Address, b: Address): boolean {
-  if (!b.host || a.host !== b.host || (!a.scheme && !!b.scheme) || (!!a.scheme && !b.scheme)) return false;
+  if (!b.host || a.host !== b.host) return false;
+  // "{{Site}}/v1" may get its "https://": a cell that has one of its own then calls nothing.
+  if (a.scheme !== b.scheme && !(a.scheme ? b.scheme : b.scheme === 'https')) return false;
   const openEnded = isOpenEnded(b.host);
   const closed = CLOSED.test(b.host);
   const part = firstPart(b.rest);
   if ((closed && !openEnded) || !part) return true;
-  return (part === firstPart(a.rest) && /^[^{}]*[A-Za-z0-9_]$/.test(part))
-    || (closed && /^\/+[A-Za-z][\w-]*$/.test(part));
+  return (/^\/+$/.test(part) && b.rest[part.length] !== '\\')
+    || (part === firstPart(a.rest) && /^(?:\{\{[^{}]+\}\}|[^{}])*(?<=\w|\}\})$/.test(part))
+    || (closed && /^\/+[A-Za-z](?:[\w-]*\w)?$/.test(part));
 }
 
-// The person's own address: a sign-in may hold a {{name}} or a character that breaks the address, and the host after
-// it is still what they meant.
-function ownUrl(joined: string, a: Address): URL | null {
-  const meant = meantSignIn(joined);
-  if (meant) return read(`https://${joined.slice(meant.end + 1)}`).url;
+// The website the person's own request calls: read as any other, never guessed. It may be the last fix, which the same
+// error steered, so what an odd address "meant" is what an attacker makes it mean. Only a {{name}} in the user name or
+// password is looked past: the host after it is text a fix can't change without being another website.
+function ownUrl(a: Address): URL | null {
   const at = a.host.lastIndexOf('@');
-  return at < 0 ? a.url : read(`${a.scheme || 'https'}://${a.host.slice(at + 1)}`).url;
+  return a.url ?? (at < 0 ? null : read(`${a.scheme}://${a.host.slice(at + 1)}`).url);
 }
 
 // A header the fix added or changed that decides who answers, and whose certificate the call accepts: a Host header
@@ -109,7 +112,7 @@ export function whereKeysGo(before: HelperConfig, after: HelperConfig): KeysGo {
   const [a, b] = [read(from), read(to)];
   if (otherHost(before, after, b.url) !== undefined) return 'elsewhere';
   if (from === to) return 'same';
-  const x = a.url && !meantSignIn(from) ? a.url : ownUrl(from, a);
+  const x = ownUrl(a);
   const same = b.url ? !!x && (x.host === b.url.host || onSameSite(x, b.url)) : sameText(a, b);
   if (!same) return 'elsewhere';
   return (b.url ? x!.protocol === 'https:' && b.url.protocol !== 'https:' : a.scheme === 'https' && b.scheme === 'http')
@@ -126,7 +129,7 @@ function siteOf(before: HelperConfig, answer: HelperConfig): string | null {
   const part = isOpenEnded(host) || !CLOSED.test(host) ? firstPart(rest) : '';
   const typed = (host.slice(0, at).includes('{') ? host : host.slice(at)) + part;
   const readable = host !== '' && typed.length <= 100 && /^[\x20-\x7E]*$/.test(literalOf(typed))
-    && (part === '' ? CLOSED.test(host) || !rest : /^\/+[\w.@-]+$/.test(part) && rest[part.length] !== '\\');
+    && (part === '' ? CLOSED.test(host) || !rest : /^\/+[\w.@-]*\w$/.test(part) && rest[part.length] !== '\\');
   const long = (text: string) => (text.length > 100 ? `…${text.slice(-100)}` : text);
   const site = url ? long(url.host) : readable ? typed : null;
   const other = otherHost(before, answer, url);
@@ -159,10 +162,11 @@ export function keyNote(
   if (go === 'elsewhere') {
     says.push(site ? `This calls a different website (${site}).` : 'Cubex can\'t tell which website this calls.');
   }
-  if (go === 'insecure') says.push(`This calls ${site} over http, which isn't secure.`);
+  if (go === 'insecure') says.push(`This calls ${site ?? 'its website'} over http, which isn't secure.`);
   if (left) says.push(`Your key was left out: put it in again${go === 'same' ? '.' : ' if you trust it.'}`);
   if (names.length > 0) {
-    says.push(go === 'same' ? `This adds your saved ${listed}, which would go to ${site}.`
+    const where = site ?? 'a website Cubex can\'t tell';
+    says.push(go === 'same' ? `This adds your saved ${listed}, which would go to ${where}.`
       : `Your saved ${listed} would go there.`, 'Apply it only if you trust that.');
   }
   return says.map(s => ` ${s}`).join('');
