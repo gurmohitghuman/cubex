@@ -51,7 +51,7 @@ async function main() {
   const { autorunTick } = await import('../../server/src/services/autorun-loop')
   const { heldMicro, setRunHold, tokenHeldMicro } = await import('../../server/src/services/enrich-holds')
   const { processOneRow } = await import('../../server/src/routes/ai-preview-runner')
-  const { askWriterModel } = await import('../../server/src/services/ai-writer-call')
+  const { askWriterModel, helperClock } = await import('../../server/src/services/ai-writer-call')
   const { runAs, CUBEX } = await import('../../server/src/lib/actor')
   const { PLACEHOLDER } = await import('../../server/src/lib/placeholder-cells')
   type Run = import('../../server/src/services/http-runner-status').HTTPRunRow
@@ -241,9 +241,13 @@ async function main() {
   check('a preview row whose billed call came back empty is an error that still carries its cost',
     !!empty.error && empty.costUsd === 0.003)
   reply = { content: 'ok', usage: { cost: 0.001, is_byok: true, cost_details: { upstream_inference_cost: 0.004 } } }
-  const byok = await askWriterModel(client, 'test/model', 'system', 'user', 50)
-  check("an AI helper's call says what the user's own provider key billed", byok.cost === 0.001
-    && byok.providerCost === 0.004)
+  const sheetId = db.prepare('SELECT id FROM sheets WHERE user_id = ? LIMIT 1').pluck().get(uid) as string
+  await askWriterModel(client, { userId: uid, sheetId, model: 'test/model', system: 'system', user: 'user',
+    temperature: 0, answerTokens: 400 }, helperClock())
+  const byok = db.prepare(`SELECT ai_cost_usd AS ai, provider_cost_usd AS provider FROM run_usage
+    WHERE mode = 'assist' AND provider_cost_usd > 0`).get() as { ai: number; provider: number }
+  check("an AI helper's call is recorded with what the user's own provider key billed",
+    byok.ai === 0.001 && byok.provider === 0.004)
 
   if (failures > 0) { console.error(`${failures} token-cap-runs assertion(s) failed`); process.exit(1) }
   console.log('All token-cap-runs assertions passed.')
