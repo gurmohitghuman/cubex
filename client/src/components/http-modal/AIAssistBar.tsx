@@ -13,10 +13,11 @@ interface Props {
   // The sheet's saved AI model — feeds the "no model" banner (sheet default >
   // account default, the same chain the server enforces with a 400).
   sheetDefaultModel?: string | null
-  // Called with a freshly AI-generated config + a connection-name hint. The
-  // parent merges these into its existing `config` state so the visible
-  // fields below this bar populate immediately.
-  onAutoFill: (config: HTTPAPIConfig, connectionName?: string) => void
+  // Called at the click; what it returns, with the freshly AI-generated config + a
+  // connection-name hint. The parent merges these into its existing `config` state
+  // so the visible fields below this bar populate immediately. False: the answer
+  // came too late for that form, and isn't used.
+  onAutoFill: () => (config: HTTPAPIConfig, connectionName?: string) => boolean
 }
 
 // Top-of-modal "AI assist" bar. The user types a goal, optionally pastes the
@@ -82,6 +83,7 @@ export const AIAssistBar: React.FC<Props> = ({ sheetId, sheetDefaultModel, onAut
     if (!goal.trim()) { setError('Tell us what to look up first.'); return }
     setLoading(true)
     setError(null)
+    const fill = onAutoFill()
     try {
       const keyValue = await resolveApiKeyValue()
       const { config, notes } = await httpAPI.generateConfig({
@@ -90,9 +92,10 @@ export const AIAssistBar: React.FC<Props> = ({ sheetId, sheetDefaultModel, onAut
         keyedColumn: keyedColumn.trim() || undefined,
         sheetId,
       })
-      if (notes) toast(notes, { duration: 5000 })
       const wired = keyValue ? wireAuthHeader(config as HTTPAPIConfig, keyValue) : (config as HTTPAPIConfig)
-      onAutoFill(wired, (config as any).connectionName)
+      if (!fill(wired, (config as any).connectionName)) {
+        toast('Auto-fill finished after you had moved on, so its answer wasn\'t used.', { duration: 6000 })
+      } else if (notes) toast(notes, { duration: 5000 })
     } catch (e: any) {
       setError(e?.response?.data?.error || e?.message || 'Could not generate the config')
     } finally {

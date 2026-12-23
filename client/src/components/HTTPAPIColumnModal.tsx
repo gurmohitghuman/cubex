@@ -15,7 +15,8 @@ import { AIAssistBar } from './http-modal/AIAssistBar'
 import { useConfigArrayOps } from './http-modal/useConfigArrayOps'
 import { insertReferenceInto } from './http-modal/insertReference'
 import { blankHTTPConfig, templateToConfig, saveAsTemplate } from './http-modal/template-helpers'
-import { requestPart } from './http-modal/requestPart'
+import { requestPart, withTemplate } from './http-modal/requestPart'
+import { useAutoFill } from './http-modal/useAutoFill'
 import { CurlPasteBox } from './http-modal/CurlPasteBox'
 import { useCurlImport } from './http-modal/useCurlImport'
 import { useHttpEdit } from './http-modal/useHttpEdit'
@@ -52,7 +53,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   })
 
   function resetState() {
-    setStep('configure')
+    setStep('configure'); autoFill.newForm()
     setConfig(blankHTTPConfig); setErrors({}); setMasterColumnName('')
     h.setPreviewResults([]); h.setSelectedFields(new Set()); h.setAvailableFields(new Set())
     h.setCurrentRun(null); h.setRunResults([])
@@ -96,8 +97,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   } = arrOps
 
   const handleSelectTemplate = (template: any) => {
-    setConfig(templateToConfig(template))
-    setErrors({}); setShowTemplateModal(false)
+    setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setShowTemplateModal(false)
   }
   const handleSaveAsTemplate = (name: string, description?: string, tags?: string, isDraft?: boolean) =>
     saveAsTemplate(config, name, description, tags, isDraft)
@@ -106,18 +106,13 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   const edit = useHttpEdit({ isOpen, sheetId, editColumn, config, setConfig, setMasterColumnName, setErrors,
     onSuccess, onRunStarted, close: handleClose })
 
-  // Auto-fill can take a minute: its answer goes into the form as it is by then (a column being edited keeps its name).
-  const handleAutoFill = (generated: HTTPAPIConfig, connectionName?: string) => {
-    updateConfig(requestPart(generated))
-    if (connectionName && !edit.editing) setMasterColumnName(connectionName)
-  }
+  const autoFill = useAutoFill({ shown: isOpen && step === 'configure' && !edit.loading && !h.isGeneratingPreview,
+    name: masterColumnName, setName: setMasterColumnName, editing: edit.editing, updateConfig })
 
   return (
-    // A narrow right-side drawer. The config is a vertical accordion
-    // (Method/Endpoint, Query, Body, Headers, Response, Settings — all stacked,
-    // single-column), so this stays a true side panel at max-w-lg (~512px), a touch
-    // roomier than the Webhook drawer for the denser config. (panelClassName
-    // overrides the Drawer's default max-w-md.)
+    // A narrow right-side drawer. The config is a vertical accordion (Method/Endpoint, Query, Body, Headers, Response,
+    // Settings — all stacked, single-column), so this stays a true side panel at max-w-lg (~512px), a touch roomier
+    // than the Webhook drawer for the denser config. (panelClassName overrides the Drawer's default max-w-md.)
     <Drawer isOpen={isOpen} onClose={handleClose} panelClassName="max-w-lg">
       <DrawerHeader
         icon={<div className="bg-cube-black p-1.5"><Globe className="h-4 w-4 text-white" /></div>}
@@ -135,7 +130,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
         {edit.loading && <EditLoading />}
         {step === 'configure' && !edit.loading && (
           <div className="p-4 space-y-4">
-            <AIAssistBar sheetId={sheetId} sheetDefaultModel={defaultAiModel} onAutoFill={handleAutoFill} />
+            <AIAssistBar sheetId={sheetId} sheetDefaultModel={defaultAiModel} onAutoFill={autoFill.onAutoFill} />
             <CurlPasteBox c={curl} />
             <ConfigureStep key={curl.formKey} openFilled={curl.formKey > 0} onPasteCurl={curl.pasteFromUrl}
               sheetId={sheetId} active={isOpen}

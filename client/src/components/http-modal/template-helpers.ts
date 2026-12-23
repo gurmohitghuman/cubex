@@ -37,6 +37,9 @@ export function templateToConfig(template: { config: any }): HTTPAPIConfig {
     retries: typeof tc.retries === 'number' ? tc.retries : HTTP_RETRY_DEFAULT,
     retryPost: tc.retryPost === true,
     skipEmpty: tc.skipEmpty === true,
+    ...(typeof tc.runIf === 'string' && tc.runIf.trim() ? { runIf: tc.runIf } : {}),
+    ...(typeof tc.timeoutMs === 'number' ? { timeoutMs: tc.timeoutMs } : {}),
+    ...(Array.isArray(tc.goneColumns) ? { goneColumns: tc.goneColumns } : {}),
   }
 }
 
