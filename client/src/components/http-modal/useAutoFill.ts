@@ -1,0 +1,34 @@
+import { useRef } from 'react'
+import { requestPart } from './requestPart'
+import { HTTPAPIConfig } from './types'
+
+interface Args {
+  // The form is on screen and its request isn't being tried: an answer can still go in.
+  shown: boolean
+  name: string
+  setName: (name: string) => void
+  // A column being edited keeps its name.
+  editing: boolean
+  updateConfig: (updates: Partial<HTTPAPIConfig>) => void
+}
+
+// Auto-fill's answer (AIAssistBar) can take minutes. It goes into the form as it is by then, the request and the
+// fields it maps only; a new column's name too, unless one was typed meanwhile. It isn't used (false) when the form it
+// was asked from is gone: another column's may be open, or its request may be on the review step or being tried, and
+// "Run on all rows" would send one nobody saw an answer from. newForm: called for each opening.
+export function useAutoFill(args: Args) {
+  const turn = useRef(0)
+  const now = useRef(args)
+  now.current = args
+  const onAutoFill = () => {
+    const [mine, name] = [turn.current, now.current.name]
+    return (generated: HTTPAPIConfig, connectionName?: string): boolean => {
+      const form = now.current
+      if (turn.current !== mine || !form.shown) return false
+      form.updateConfig(requestPart(generated))
+      if (connectionName && !form.editing && form.name === name) form.setName(connectionName)
+      return true
+    }
+  }
+  return { onAutoFill, newForm: () => { turn.current++ } }
+}
