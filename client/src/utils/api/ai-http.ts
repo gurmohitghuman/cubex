@@ -177,7 +177,7 @@ export const httpAPI = {
   // Slow: a docs-URL fetch + LLM round trip can take 20-30s, longer on a model that thinks first.
   generateConfig: (
     params: { goal: string; docsUrl?: string; keyedColumn?: string; sheetId: string },
-  ): Promise<{ config: any; notes?: string; savedKeys?: { names: string[]; website: string } }> =>
+  ): Promise<{ config: any; notes?: string; savedKeys?: { names: string[]; website: string | null } }> =>
     api.post('/http/generate-config', params, { timeout: AI_HELPER_TIMEOUT_MS, ...noServerToast })
       .then(res => res.data),
 

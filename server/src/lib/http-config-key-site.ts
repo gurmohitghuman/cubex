@@ -1,42 +1,20 @@
 // Where a request's keys may go once an AI helper changed it (http-config-keys.ts), and what the person is told before
 // they apply it. The errors the model reads were written by the API that was called, so they can ask it for anything:
 // to call another website with the same key, or to add another saved key. A pasted key goes back only into a request
-// to the same website; a saved key's {{name}} stays, and the person hears which key goes where. Everything is read as
-// the request is really sent: each text by itself, the address as the URL parser reads it.
+// to the same website; a saved key's {{name}} stays, and the person hears which key goes where.
+//
+// It is not a hunt for tricks: a key goes back only when the address is plain enough that no row can change where it
+// goes (whereKeysGo names the cases), and everything else is another website. What is read is what is sent: the
+// address with the query rows joined on, since a "{{" left open in one can close in the other, and references by the
+// request builder's own pattern, since a /name after a dot or a hidden character is filled in without its slash.
 import { parse } from 'tldts';
 import { meantSignIn } from './http-config-key-spots';
 import { TEMPLATE_TOKEN_RE, extractTemplateTokenNames } from './template-tokens';
 import type { HelperConfig } from './http-config-keys';
 
-// same: the keys may go. insecure: the same website, but http where it was https. elsewhere: another website.
+// same: the keys may go. insecure: the same website, but http where it was https. elsewhere: another website, or an
+// address that doesn't say for sure.
 export type KeysGo = 'same' | 'insecure' | 'elsewhere';
-
-// The parser drops tabs and line breaks anywhere and anything unprintable before the address, and takes any slashes
-// after "https:", none and "\" included.
-const asParsed = (text: string) => text.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, '');
-// References are found first, by the request builder's own pattern: a {{name}} can hold a "?", and a /name after a
-// dot or a hidden character is filled in without its slash ("https://acme.com./Domain@evil.com" calls evil.com). Each
-// is one MARK in what is read here. No scheme reads as https; any other than http and https is never sent, and has
-// no host here.
-const MARK = '\uE000';
-const START = new RegExp('^(?:(https?):[\\\\/]*|[a-z][a-z0-9+.-]*:\\/\\/[\\s\\S]*)?([^/?#\\\\]*)', 'i');
-// marked: the host with its references as marks; host: as typed. whole: the address up to its query, as typed.
-interface Start { scheme: string; marked: string; host: string; whole: string }
-function startOf(url: string): Start {
-  const refs: string[] = [];
-  const text = asParsed(url.replace(/\uE000/g, '\uFFFD')
-    .replace(TEMPLATE_TOKEN_RE, ref => { refs.push(ref); return MARK; }));
-  const [, scheme = 'https', marked = ''] = START.exec(text) ?? [];
-  const typed = (part: string) => { let n = 0; return part.replace(/\uE000/g, () => refs[n++]).trim(); };
-  return { scheme: scheme.toLowerCase(), marked, host: typed(marked), whole: typed(/^[^?#]*/.exec(text)![0]) };
-}
-const parsed = (start: { scheme: string; host: string }): URL | null => {
-  try { return new URL(`${start.scheme}://${start.host}`); } catch { return null; }
-};
-// A host that is only references, or references before the "https:" itself: for a row whose cells are empty, what
-// follows is the host ("https://{{Host}}/evil.com").
-const openEnded = ({ marked }: Start) => marked.includes(MARK)
-  && !/[a-z0-9]/i.test(marked.replace(/\uE000/g, '').replace(/^\s*https?:?/i, ''));
 
 // The names every company gives its own hosts. Any other may be another customer's: one.zendesk.com and
 // two.zendesk.com are two companies.
@@ -47,55 +25,119 @@ const onSameSite = (a: URL, b: URL): boolean => {
     && [x, y].every(p => (p.subdomain ?? '').split('.').every(label => !label || OWN_HOST.test(label)));
 };
 
-const pairsOf = (list: HelperConfig['headers']) => (Array.isArray(list) ? list : []);
-// As they are sent: of two headers of one name, the last (client toServerConfig.ts).
-const hostHeaders = (c: HelperConfig) => [...new Map(pairsOf(c.headers)
-  .filter(h => typeof h?.key === 'string' && typeof h.value === 'string').map(h => [h.key.trim(), h.value]))]
-  .filter(([name]) => name.toLowerCase() === 'host').map(([, value]) => value.trim().toLowerCase());
-// A Host header the fix added or changed, if it isn't the address's own host: it decides who answers, and whose
-// certificate the call accepts.
-function otherHost(before: HelperConfig, after: HelperConfig): string | undefined {
-  const own = [...hostHeaders(before), parsed(startOf(after.endpointUrl ?? ''))?.host];
-  return hostHeaders(after).find(host => !own.includes(host));
+const pairsOf = (list: HelperConfig['headers']) => (Array.isArray(list) ? list : [])
+  .filter(p => typeof p?.key === 'string' && typeof p.value === 'string');
+
+// The address as the dialog sends it (client toServerConfig.ts and requestUrl.ts withQuery): the query rows joined on.
+export function joinedAddress({ endpointUrl, queryParams }: HelperConfig): string {
+  const url = typeof endpointUrl === 'string' ? endpointUrl : '';
+  const query = pairsOf(queryParams).filter(p => p.key.trim()).map(p => `${p.key.trim()}=${p.value}`).join('&');
+  return !query ? url : `${url}${url.replace(/\{\{[^{}]+\}\}/g, '').includes('?') ? '&' : '?'}${query}`;
+}
+
+const HTTP = /^https?:$/;
+const readUrl = (text: string): URL | null => {
+  for (const url of [text, `https://${text}`]) {
+    try { const u = new URL(url); if (HTTP.test(u.protocol) && u.host) return u; } catch { /* the next */ }
+    if (/^\s*[a-z][a-z0-9+.-]*:\/\//i.test(text)) return null; // it has a scheme of its own
+  }
+  return null;
+};
+
+// An address up to its query. url: when nothing up to the host's end is filled in, what the URL parser makes of it.
+// host: when a {{name}} is, that part as typed, and rest, the path. Neither: it doesn't say where it goes.
+// A /name can't follow: the "/" after it begins the path (lib/template-tokens.ts).
+const CLOSED = /[A-Za-z0-9_:}]$/;
+interface Address { url: URL | null; scheme: string; host: string; rest: string }
+const HOST = /^(?:(https?):\/\/((?:\{\{[^{}]+\}\}|[^\s{}/?#\\])+)|((?:\{\{[^{}]+\}\})+))(?=[/?#]|$)/i;
+function read(joined: string): Address {
+  const text = /^[^?#]*/.exec(joined)![0];
+  if (!/[{}]/.test(text) && text.search(TEMPLATE_TOKEN_RE) < 0) {
+    const url = readUrl(text);
+    return { url, scheme: url?.protocol.slice(0, -1) ?? '', host: '', rest: '' };
+  }
+  const m = HOST.exec(joined); // a {{name}} can hold a "?" itself
+  // As the builder reads it: {{ name }} is {{name}}.
+  const host = (m?.[2] ?? m?.[3] ?? '').replace(/\{\{\s*([^{}]*?)\s*\}\}/g, '{{$1}}');
+  const scheme = m?.[1]?.toLowerCase() ?? '';
+  const url = !host.includes('{') && CLOSED.test(host) ? readUrl(`${scheme}://${host}`) : null;
+  return { url, scheme, host, rest: joined.slice(m?.[0].length ?? 0) };
+}
+
+// A host with {{names}} in it is the same one only as the very same text, and only while no path can become it:
+//   - all references ("https://{{Domain}}/v1"): with an empty cell the first part of the path is the host, so that
+//     part stays as it was, or is a word that is no website (no dot, no number: "v2");
+//   - ending in a character a /name can follow ("рф", "."): the first part of the path may be filled in, glued to the
+//     host, so it stays as it was.
+const literalOf = (host: string) => host.replace(/\{\{[^{}]+\}\}/g, '');
+const isOpenEnded = (host: string) => !/[\p{L}\p{N}]/u.test(literalOf(host));
+const firstPart = (rest: string) => /^\/+[^/?#\\]*/.exec(rest)?.[0] ?? '';
+function sameText(a: Address, b: Address): boolean {
+  if (!b.host || a.host !== b.host || (!a.scheme && !!b.scheme) || (!!a.scheme && !b.scheme)) return false;
+  const openEnded = isOpenEnded(b.host);
+  const closed = CLOSED.test(b.host);
+  const part = firstPart(b.rest);
+  if ((closed && !openEnded) || !part) return true;
+  return (part === firstPart(a.rest) && /^[^{}]*[A-Za-z0-9_]$/.test(part))
+    || (closed && /^\/+[A-Za-z][\w-]*$/.test(part));
+}
+
+// The person's own address: a sign-in may hold a {{name}} or a character that breaks the address, and the host after
+// it is still what they meant.
+function ownUrl(joined: string, a: Address): URL | null {
+  const meant = meantSignIn(joined);
+  if (meant) return read(`https://${joined.slice(meant.end + 1)}`).url;
+  const at = a.host.lastIndexOf('@');
+  return at < 0 ? a.url : read(`${a.scheme || 'https'}://${a.host.slice(at + 1)}`).url;
+}
+
+// A header the fix added or changed that decides who answers, and whose certificate the call accepts: a Host header
+// that isn't the address's own host, or one whose name holds a reference, which can be "Host" for a row. Of two of
+// one name the last is sent.
+function otherHost(before: HelperConfig, after: HelperConfig, url: URL | null): string | undefined {
+  const sent = (c: HelperConfig) => [...new Map(pairsOf(c.headers).map(h => [h.key.trim(), h.value.trim()]))];
+  const had = new Set(sent(before).map(([name, value]) => `${name.toLowerCase()}:${value.toLowerCase()}`));
+  const found = sent(after).find(([name, value]) => !had.has(`${name.toLowerCase()}:${value.toLowerCase()}`)
+    && (name.toLowerCase() === 'host' ? value.toLowerCase() !== url?.host
+      : /[{}]/.test(name) || name.search(TEMPLATE_TOKEN_RE) >= 0));
+  if (!found) return undefined;
+  return found[0].toLowerCase() === 'host' ? `the Host header ${found[1]}` : `the header ${found.join(': ')}`;
 }
 
 export function whereKeysGo(before: HelperConfig, after: HelperConfig): KeysGo {
-  if (otherHost(before, after) !== undefined) return 'elsewhere';
-  const from = typeof before.endpointUrl === 'string' ? before.endpointUrl : '';
-  const [a, b] = [startOf(from), startOf(after.endpointUrl ?? '')];
-  let same = a.host !== '' && a.host === b.host && (!openEnded(b) || a.whole === b.whole);
-  if (!same) {
-    // A {{column}} up to the host's end can hold any address, each row its own: {{Path}} in evil.com{{Path}}@acme.com
-    // ends the host at evil.com. Only the very same text is the same website. (In the person's own address, what is
-    // before the @ is their user name and password.)
-    const meant = meantSignIn(from);
-    const own = meant ? startOf(from.slice(meant.end + 1)) : a;
-    const after = (host: string) => host.slice(host.lastIndexOf('@') + 1);
-    if (after(own.marked).includes(MARK) || b.marked.includes(MARK)) return 'elsewhere';
-    const [x, y] = [parsed({ ...a, host: after(own.host) }), parsed(b)];
-    same = !!x?.host && !!y?.host && (x.host === y.host || onSameSite(x, y));
-  }
+  const [from, to] = [joinedAddress(before), joinedAddress(after)];
+  const [a, b] = [read(from), read(to)];
+  if (otherHost(before, after, b.url) !== undefined) return 'elsewhere';
+  if (from === to) return 'same';
+  const x = a.url && !meantSignIn(from) ? a.url : ownUrl(from, a);
+  const same = b.url ? !!x && (x.host === b.url.host || onSameSite(x, b.url)) : sameText(a, b);
   if (!same) return 'elsewhere';
-  return a.scheme === 'https' && b.scheme !== 'https' ? 'insecure' : 'same';
+  return (b.url ? x!.protocol === 'https:' && b.url.protocol !== 'https:' : a.scheme === 'https' && b.scheme === 'http')
+    ? 'insecure' : 'same';
 }
 
 // The website as the browser would name it (a look-alike letter shows as xn--…), a very long one by its end, which
-// says whose it is. With a reference in it, the text as it is: before the @ too, since what comes last isn't what is
-// called, and the path too when that can be the host. A Host header of another name is said next to it: over http the
-// address gets the request, over https the header's name has to be the server's.
-function siteOf(before: HelperConfig, answer: HelperConfig): string {
-  const start = startOf(answer.endpointUrl ?? '');
-  const at = start.host.lastIndexOf('@') + 1;
-  const site = !start.marked.includes(MARK) ? parsed(start)?.host : openEnded(start) ? start.whole
-    : start.host.slice(start.marked.slice(0, start.marked.lastIndexOf('@') + 1).includes(MARK) ? 0 : at);
-  const short = (host: string) => (host.length > 100 ? `…${host.slice(-100)}` : host);
-  const other = otherHost(before, answer);
-  return (site ? short(site) : 'unknown') + (other === undefined ? '' : `, with the Host header ${short(other)}`);
+// says whose it is. When a reference can decide it, the text as typed, with it; null when that is too long to read,
+// isn't plain letters, or the address doesn't say. A header that decides too is said next to it.
+function siteOf(before: HelperConfig, answer: HelperConfig): string | null {
+  const { url, host, rest } = read(joinedAddress(answer));
+  const at = host.lastIndexOf('@') + 1;
+  // The path's first part is told where it can be the host, or be glued to it: whole, or not at all.
+  const part = isOpenEnded(host) || !CLOSED.test(host) ? firstPart(rest) : '';
+  const typed = (host.slice(0, at).includes('{') ? host : host.slice(at)) + part;
+  const readable = host !== '' && typed.length <= 100 && /^[\x20-\x7E]*$/.test(literalOf(typed))
+    && (part === '' ? CLOSED.test(host) || !rest : /^\/+[\w.@-]+$/.test(part) && rest[part.length] !== '\\');
+  const long = (text: string) => (text.length > 100 ? `…${text.slice(-100)}` : text);
+  const site = url ? long(url.host) : readable ? typed : null;
+  const other = otherHost(before, answer, url);
+  return other === undefined ? site : `${site ?? 'the address below'}, with ${long(other)}`;
 }
 
-// Where a request goes, for the note on the saved keys AI Generate put in it.
-export const websiteOf = (c: HelperConfig): string => siteOf({}, c)
-  + (startOf(c.endpointUrl ?? '').scheme === 'http' ? ' over http, which isn\'t secure' : '');
+// Where a request goes, for the note on the saved keys AI Generate put in it; null: its address doesn't say.
+export function websiteOf(c: HelperConfig): string | null {
+  const site = siteOf({}, c);
+  return site && read(joinedAddress(c)).scheme === 'http' ? `${site} over http, which isn't secure` : site;
+}
 
 // The column and key names a request reads, each of its texts by itself as the request builder does: in one JSON text
 // a tab in {{<tab>name}} would be "\t", and the name another.
@@ -114,7 +156,9 @@ export function keyNote(
   const listed = names.length > 1 ? `keys ${names.slice(0, -1).join(', ')} and ${last}` : `key ${last}`;
   const site = siteOf(before, answer);
   const says: string[] = [];
-  if (go === 'elsewhere') says.push(`This calls a different website (${site}).`);
+  if (go === 'elsewhere') {
+    says.push(site ? `This calls a different website (${site}).` : 'Cubex can\'t tell which website this calls.');
+  }
   if (go === 'insecure') says.push(`This calls ${site} over http, which isn't secure.`);
   if (left) says.push(`Your key was left out: put it in again${go === 'same' ? '.' : ' if you trust it.'}`);
   if (names.length > 0) {

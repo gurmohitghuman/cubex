@@ -252,7 +252,8 @@ check('a key may go to the same site only', () => {
   assert.equal(go('http://10.0.0.5:81/b', 'http://10.0.0.5:81/a'), 'same')
   assert.equal(go('https:/evil.com/c', 'https:/api.acme.com/v1'), 'elsewhere', 'one slash in both')
   assert.equal(go('https://api.acme.com/v1', 'https:/api.acme.com/v1'), 'same', 'the slip repaired')
-  assert.equal(go('ftp://a.co/', 'ftp://a.co/'), 'elsewhere')
+  assert.equal(go('ftp://a.co/', 'ftp://a.co/'), 'same', 'nothing changed')
+  assert.equal(go('ftp://a.co/x', 'ftp://a.co/'), 'elsewhere')
   assert.equal(go('http://10.0.0.5:82/b', 'http://10.0.0.5:81/a'), 'elsewhere')
 })
 check('two customers of one company are two sites, and so are two apps on one hosting domain', () => {

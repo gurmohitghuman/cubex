@@ -26,7 +26,7 @@ const SECRET_PATTERNS: RegExp[] = [
   // Not the words themselves ("Use HTTP Basic authentication"): with them gone, neither a person nor AI fix this
   // could tell what the API asked for.
   new RegExp('\\b(?:Bearer|Basic)\\s+'
-    + '(?!(?:authentication|authorization|credentials?|challenge|required)(?![A-Za-z0-9_\\-=]|\\.[A-Za-z0-9]))'
+    + '(?!(?:authentication|authorization|credentials?|challenge|required)(?![A-Za-z0-9_\\-=]|\\.+[A-Za-z0-9_\\-]))'
     + '[A-Za-z0-9._\\-=]{8,}', 'gi'),
   // Authorization header echo. Group 1 keeps `Authorization:` plus an OPTIONAL
   // scheme word (Token/ApiKey/Digest/…), group-less tail is the credential we

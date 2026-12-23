@@ -1,6 +1,6 @@
 // The saved keys Auto-fill's answer put in the request, and the website they would go to as the server read it
 // (lib/http-config-key-site.ts websiteOf, the one place that knows): it holds while address is the same.
-export interface AddedKeys { names: string[]; website: string; address: string }
+export interface AddedKeys { names: string[]; website: string | null; address: string }
 
 interface Pair { key: string; value: string }
 interface Request { method: string; endpointUrl: string; body?: string; headers: Pair[]; queryParams: Pair[] }
