@@ -24,7 +24,9 @@ export function registerRunScheduleTools(server: McpServer, ctx: McpAuthCtx): vo
       sheet_id: z.string().optional().describe('create: the sheet; list: its schedules'),
       table_id: z.string().optional().describe('create: every sheet of this table instead'),
       columns: z.array(z.string()).nullable().optional().describe('Run columns; omit or null for all'),
-      rows: z.enum(['empty', 'errored', 'out_of_date', 'all']).optional().describe('Which rows each firing runs'),
+      rows: z.enum(['empty', 'errored', 'out_of_date', 'all']).optional()
+        .describe('Rows each firing takes: empty (never run, or left by its rule), errored (❌), out_of_date (made from '
+          + 'inputs changed since), all (every row again)'),
       cadence: z.enum(['daily', 'weekdays', 'weekly', 'monthly', 'hours']).optional().describe('How often'),
       at_time: z.string().optional().describe('HH:MM, 24-hour (not for hours)'),
       time_zone: z.string().optional().describe('IANA zone, default UTC'),

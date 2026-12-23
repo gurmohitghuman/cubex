@@ -126,9 +126,11 @@ export function ceilingProblem(e: CeilingFigures, c: CeilingArgs, names: Ceiling
 export function ceilingNote(e: CeilingFigures, c: CeilingArgs, names: CeilingNames = SNAKE): string | null {
   // Let in by allow_unpriced: no figure to compare, so it may always pause there.
   if (c.maxCostUsd !== null && c.allowUnpriced && e.unpriced.length > 0) {
-    const late = micro(e.highUsd) > 0 ? ', or not start if the priced ones use the ceiling up' : '';
+    const ceiling = `the ${money(c.maxCostUsd)} ceiling (${names.max})`;
+    const [late, at] = micro(e.highUsd) > 0
+      ? [', or not start if the priced ones use the ceiling up', `what is left for it of ${ceiling}`] : ['', ceiling];
     return `No price is known for ${listOf(e.unpriced)}, so it may pause before its last rows${late}: it stops once `
-      + `what was billed reaches what is left for it of the ${money(c.maxCostUsd)} ceiling (${names.max}).`;
+      + `what was billed reaches ${at}. Rows already out then can take it a little past.`;
   }
   if (!mayPassCeiling(e, c)) return null;
   return `It could cost up to ${moneyUp(e.highUsd + (e.rowMostUsd ?? 0))}, more than the ${money(c.maxCostUsd!)} `
