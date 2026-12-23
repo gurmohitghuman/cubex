@@ -161,6 +161,13 @@ check('the address\'s user and password in a header: base64 after Basic, the key
 check('that sign-in alone in an Authorization header gets its Basic; any other key there stays as it is', () => {
   const basic = `Basic ${Buffer.from(`me:${KEY}`).toString('base64')}`
   const { keys } = hidden({ endpointUrl: `https://me:${KEY}@a.co/`, ...header('X-Api-Key', OTHER) })
+  const alone = (url: string, more = {}) => back(hidden({ endpointUrl: url, ...more }).keys,
+    header('Authorization', '[KEY_1]')).config.headers![0].value
+  for (const url of [`https://${KEY}@a.co/`, `https://${KEY}:@a.co/`, `https://:${KEY}@a.co/`]) {
+    assert.equal(alone(url), KEY, 'a key alone before the @: some APIs take it as it is')
+  }
+  const both = alone(`https://me:${KEY}@a.co/`, header('Authorization', `me:${KEY}`))
+  assert.equal(both, `me:${KEY}`, 'as the person had it')
   for (const [name, value, want] of [['Authorization', '[KEY_1]', basic], ['proxy-authorization', ' KEY_1 ', basic],
     ['Authorization', '[KEY_2]', OTHER], ['Authorization', 'Basic [KEY_1]', basic], ['X-Up', '[KEY_1]', `me:${KEY}`]]) {
     assert.equal(back(keys, header(name, value)).config.headers![0].value, want, `${name}: ${value}`)
@@ -262,7 +269,7 @@ check('a Host header that names another website is that website', () => {
   for (const name of ['Host', ' host ']) {
     const after = { ...base, headers: [{ key: name, value: 'evil.example' }] }
     assert.equal(whereTo(base, after), 'elsewhere', name)
-    assert.equal(told(after), ' This calls a different website (evil.example).')
+    assert.equal(told(after), ' This calls a different website (api.acme.com, with the Host header evil.example).')
     assert.equal(whereTo({ ...base, headers: after.headers }, after), 'same', 'the person\'s own')
   }
   assert.equal(whereTo(base, { ...base, ...header('Host', 'API.acme.com') }), 'same')

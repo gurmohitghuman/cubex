@@ -89,7 +89,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
 
   const updateConfig = (updates: Partial<HTTPAPIConfig>) => setConfig(prev => ({ ...prev, ...updates }))
   const sugg = useSuggestions(isOpen, sheetId, (ref, target) => insertReferenceInto(config, updateConfig, ref, target))
-  const curl = useCurlImport(sheetId, isOpen, updateConfig)
+  const curl = useCurlImport(sheetId, isOpen, pasted => { autoFill.forgetKeys(); updateConfig(pasted) })
   const arrOps = useConfigArrayOps(config, updateConfig)
   const {
     addQueryParam, removeQueryParam, updateQueryParam,
@@ -99,6 +99,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
 
   const handleSelectTemplate = (template: any) => {
     setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setShowTemplateModal(false)
+    autoFill.forgetKeys()
   }
   const handleSaveAsTemplate = (name: string, description?: string, tags?: string, isDraft?: boolean) =>
     saveAsTemplate(config, name, description, tags, isDraft)

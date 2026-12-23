@@ -201,7 +201,11 @@ test('a saved key the AI added is named with its website, until it is taken out'
   await page.goto(`${BASE}/table/${tableId}`)
   await openColumnType(page, 'HTTP API')
   const config = { ...answer('https://api.example.test/new'), headers: [{ key: 'X-Api-Key', value: '{{apollo-key}}' }] }
-  await page.route('**/api/http/generate-config', r => r.fulfill({ json: { config, savedKeys: ['apollo-key'] } }))
+  const savedKeys = { names: ['apollo-key'], website: 'api.example.test' }
+  await page.route('**/api/http/generate-config', r => r.fulfill({ json: { config, savedKeys } }))
+  const template = { ...config, endpointUrl: 'https://api.example.test/template' }
+  const made = await api.post('/api/http/templates', { data: { name: 'With that key', config: template } })
+  expect(made.ok()).toBeTruthy()
   const fill = async () => {
     await page.getByPlaceholder(/Look up each company/).fill('company size')
     await page.getByRole('button', { name: 'Auto-fill below' }).click()
@@ -214,12 +218,20 @@ test('a saved key the AI added is named with its website, until it is taken out'
     + 'If it isn\'t for that website, take it out first, under Headers.')
   await page.screenshot({ path: 'test-results/shots/saved-key-note.png' })
   await address(page).fill('https://api.apollo.test/v1')
-  await expect(note).toContainText('sends it to api.apollo.test.')
+  await expect(note).toContainText('sends it to the address below.')
   await page.getByRole('button', { name: /^Headers/ }).click()
   await page.locator('input[value="{{apollo-key}}"]').fill('')
   await expect(note).toHaveCount(0)
 
-  // Another opening of the form starts without it.
+  // A template with the same key isn't the AI's, and another opening of the form starts without the note.
+  await fill()
+  await expect(note).toHaveCount(1)
+  await page.getByRole('button', { name: /Templates/ }).first().click()
+  await page.getByText('With that key', { exact: true }).click()
+  await expect(address(page)).toHaveValue('https://api.example.test/template')
+  await expect(note).toHaveCount(0)
+  // The templates' own dialog has slid away (while it does, Escape is for it, and getByRole doesn't see the form).
+  await expect(page.locator('[role="dialog"]')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await openColumnType(page, 'HTTP API')
   await expect(address(page)).toHaveValue('')

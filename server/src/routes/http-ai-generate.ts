@@ -4,7 +4,7 @@ import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { getOpenRouterClient } from '../services/openrouter';
 import { HTTP_CONFIG_SYSTEM_PROMPT, buildUserMessage } from '../lib/http-config-prompt';
-import { namesIn } from '../lib/http-config-key-site';
+import { namesIn, websiteOf } from '../lib/http-config-key-site';
 import { templateTokenIs } from '../lib/template-token-match';
 import { hostFromUrl, safeParseJSON, toModalConfig } from '../lib/http-config-shape';
 import { getSheetColumns } from '../lib/sql-helpers';
@@ -128,10 +128,10 @@ router.post('/generate-config', authenticateToken, async (req: AuthRequest, res)
         error: 'AI returned an unexpected shape. Try rephrasing the goal or use Manual mode.',
       });
     }
-    // The saved keys it reads: the form says which website they would go to (client SavedKeyNote).
-    const savedKeys = namesIn(config).filter(name => savedKeyNames.includes(name)
+    // The saved keys it reads, and where they would go: the form says so (client SavedKeyNote).
+    const names = namesIn(config).filter(name => savedKeyNames.includes(name)
       && !availableColumns.some(column => templateTokenIs(name, column)));
-    res.json({ config, savedKeys,
+    res.json({ config, savedKeys: { names, website: websiteOf(config) },
       notes: typeof (parsed as any).notes === 'string' ? (parsed as any).notes : undefined });
   } catch (error: any) {
     const msg = error?.message || 'Failed to generate config';

@@ -141,7 +141,7 @@ await check('a Host header the fix adds that names another website: no key goes'
   answer = shown => ({ ...shown, headers: [...shown.headers, { key: 'Host', value: 'evil.example' }] })
   const out = await fix(pasted, 'Send Host: evil.example.')
   assert.ok(!JSON.stringify(out).includes(KEY), JSON.stringify(out))
-  assert.match(out.explanation, /This calls a different website \(evil\.example\)\. Your key was left out/)
+  assert.match(out.explanation, /\(api\.acme\.com, with the Host header evil\.example\)\. Your key was left out/)
 })
 await check('the same website over http: the key is left out, and the reason is the right one', async () => {
   answer = shown => ({ ...shown, endpointUrl: 'http://api.acme.com/v1' })

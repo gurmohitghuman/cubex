@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
 import { requestPart } from './requestPart'
+import { addressOf, type AddedKeys } from './savedKeyUse'
 import { HTTPAPIConfig } from './types'
+
+export type SavedKeys = Pick<AddedKeys, 'names' | 'website'>
 
 interface Args {
   // The form is on screen and its request isn't being tried: an answer can still go in.
@@ -19,19 +22,21 @@ interface Args {
 // keys the last answer put in (SavedKeyNote).
 export function useAutoFill(args: Args) {
   const turn = useRef(0)
-  const [addedKeys, setAddedKeys] = useState<string[]>([])
+  const [addedKeys, setAddedKeys] = useState<AddedKeys | null>(null)
   const now = useRef(args)
   now.current = args
   const onAutoFill = () => {
     const [mine, name] = [turn.current, now.current.name]
-    return (generated: HTTPAPIConfig, connectionName?: string, savedKeys: string[] = []): boolean => {
+    return (generated: HTTPAPIConfig, connectionName?: string, savedKeys?: SavedKeys): boolean => {
       const form = now.current
       if (turn.current !== mine || !form.shown) return false
       form.updateConfig(requestPart(generated))
-      setAddedKeys(savedKeys)
+      setAddedKeys(savedKeys?.names.length ? { ...savedKeys, address: addressOf(generated) } : null)
       if (connectionName && !form.editing && form.name === name) form.setName(connectionName)
       return true
     }
   }
-  return { onAutoFill, addedKeys, newForm: () => { turn.current++; setAddedKeys([]) } }
+  // A template or a pasted cURL command put another request in the form: what is in it isn't the AI's.
+  const forgetKeys = () => setAddedKeys(null)
+  return { onAutoFill, addedKeys, forgetKeys, newForm: () => { turn.current++; forgetKeys() } }
 }

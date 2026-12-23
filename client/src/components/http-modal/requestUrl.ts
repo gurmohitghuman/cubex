@@ -18,15 +18,6 @@ export const normalizeHttpUrl = (typed: string): URL | null => {
   }
 }
 
-// The website a request goes to, as the person knows it: a Host header decides over the address. With a {{name}} in
-// it, the text as it is.
-export function websiteOf(url: string, headers: Array<{ key: string; value: string }>): string {
-  const named = headers.find(h => h.key.trim().toLowerCase() === 'host')?.value.trim()
-  if (named) return named
-  const host = /^\s*(?:https?:\/*)?((?:\{\{[^{}]*\}\}|[^/?#\\])*)/i.exec(url)?.[1] ?? ''
-  return host.includes('{') ? host : normalizeHttpUrl(url)?.host ?? host
-}
-
 // The address with the dialog's query rows on the end ("a=1&b=2").
 export const withQuery = (url: string, query: string): string =>
   `${url}${url.replace(TEMPLATE_NAME, '').includes('?') ? '&' : '?'}${query}`

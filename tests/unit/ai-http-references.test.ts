@@ -104,12 +104,12 @@ await check('AI Generate asks for {{name}}, for columns and saved keys, and for 
 })
 await check('a saved key is for its own provider, and the answer names each one it reads, not a column', async () => {
   assert.match(system(), /only when the goal or docsUrl names it or its provider/)
-  assert.deepEqual(generated.savedKeys, ['apollo-key'])
+  assert.deepEqual(generated.savedKeys, { names: ['apollo-key'], website: 'api.example.com' })
   reply = JSON.stringify({ ...written('{{Domain}}', '{{Company Name}}', 'YOUR_API_KEY'),
     headers: [{ key: 'X-A', value: '{{\tapollo-key}}' }, { key: 'X-B', value: '{{company_name}} {{nope}}' }] })
-  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys, ['apollo-key'])
+  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys.names, ['apollo-key'])
   reply = JSON.stringify(written('{{Domain}}', '{{Company Name}}', 'YOUR_API_KEY'))
-  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys, [])
+  assert.deepEqual((await post('/generate-config', { goal: 'size' })).savedKeys.names, [])
 })
 await check('a request written that way is filled in: path, query, header and body, a name with a space too',
   () => assert.deepEqual(seen(sends(generated.config)), FILLED))
