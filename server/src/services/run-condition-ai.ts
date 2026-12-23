@@ -12,14 +12,16 @@ import { holdsRunMarker } from '../lib/run-markers';
 import { CUBEX_PATHS } from '../lib/enrich-run-config';
 import { EMAIL_STATUS_WORDS } from '../lib/enrich-email-status';
 import { columnSamples, readRuleReply, ruleUserMessage, RULE_SYSTEM_PROMPT } from '../lib/run-condition-prompt';
-import { RULE_CHECK_SAMPLE_ROWS, RULE_GENERATE_SAMPLE_ROWS, RULE_WORDS_MAX_CHARS } from '../lib/constants-ai';
+import {
+  AI_HELPER_ANSWER_TOKENS, RULE_CHECK_SAMPLE_ROWS, RULE_GENERATE_SAMPLE_ROWS, RULE_WORDS_MAX_CHARS,
+} from '../lib/constants-ai';
 import { getOpenRouterClient } from './openrouter';
-import { askWriterModel } from './ai-writer-call';
+import {
+  askWriterModel, helperClock, maySecondTry, noAnswer, ranOutOfRoom, type HelperClock, type HelperReply,
+} from './ai-writer-call';
 import { scanRule } from './run-condition-rows';
 import type { RunFail } from './run-shared';
-import { redactSecrets } from '../lib/redact';
 import { actorSpendRefusal } from './token-spend';
-import { addCall, noSpend, recordCallUsage } from './usage-calls';
 import { batchOnlyRefusal } from '../lib/ai-model-check';
 import { ruleMisses } from '../lib/run-condition-explain';
 
@@ -127,42 +129,40 @@ export async function generateRule(
     .pluck().all(sheetId, userId, RULE_GENERATE_SAMPLE_ROWS) as string[]).map(parseRowData);
   const samples = { ...columnSamples(columns, rows, holdsRunMarker), ...fixedWords(sheetId, userId) };
 
-  // Every call it makes goes in the usage history as an AI helper's (services/usage-calls.ts).
-  const spent = noSpend();
-  try {
-    return await ruleAttempts(userId, sheetId, picked, async (refused) => {
-      const answer = await askWriterModel(openai, picked.model, RULE_SYSTEM_PROMPT,
-        ruleUserMessage(asked, samples, refused), 400);
-      addCall(spent, { costUsd: answer.cost, providerCostUsd: answer.providerCost });
-      return answer;
-    });
-  } finally {
-    recordCallUsage(userId, sheetId, null, 'assist', spent);
-  }
+  const clock = helperClock();
+  return ruleAttempts(userId, sheetId, picked, refused => askWriterModel(openai, { userId, sheetId, model: picked.model,
+    system: RULE_SYSTEM_PROMPT, user: ruleUserMessage(asked, samples, refused), temperature: 0,
+    answerTokens: AI_HELPER_ANSWER_TOKENS.rule }, clock), clock);
 }
 
-// The model's tries (two at most): each reply is checked on the sheet; a refusal is told back once.
+// The model's tries (two at most): each reply is checked on the sheet; a refusal is told back once, if there is time
+// and the token's spend cap has room. An answer cut short isn't asked for again: it would be paid for twice.
 async function ruleAttempts(
   userId: string, sheetId: string, picked: NonNullable<ReturnType<typeof ruleModel>>,
-  ask: (refused: string | undefined) => Promise<{ text: string; cost: number | null }>,
+  ask: (refused: string | undefined) => Promise<HelperReply>, clock: HelperClock,
 ): Promise<{ ok: GeneratedRule } | RunFail> {
   let cost: number | null = null, refused: string | undefined;
+  const cutShort: RunFail = { fail: 'upstream', message: `${ranOutOfRoom(picked.model)}, or write the rule yourself.` };
   for (let attempt = 0; attempt < 2; attempt++) {
-    let answer: { text: string; cost: number | null };
+    const go = attempt === 0 || maySecondTry(userId, clock);
+    if (go === false) break;
+    if (go !== true) return go;
+    let answer: HelperReply;
     try {
       answer = await ask(refused);
     } catch (error) {
-      const why = error instanceof Error ? redactSecrets(error.message).slice(0, 200) : 'no answer';
-      const message = `${picked.model} didn't answer (${why}). Try again, or write the rule yourself.`;
-      return { fail: 'upstream', message };
+      const why = noAnswer(picked.model, error, clock);
+      return { fail: 'upstream', message: `${why} Try again, or write the rule yourself.` };
     }
-    if (answer.cost !== null) cost = (cost ?? 0) + answer.cost;
+    if (answer.costUsd !== null) cost = (cost ?? 0) + answer.costUsd;
+    if (answer.cut && !answer.text.trim()) return cutShort;
     const reply = readRuleReply(answer.text);
     if ('cannot' in reply) return bad(`The AI couldn't write that as a rule: ${reply.cannot}`);
     const checked = await checkRuleOnSheet(userId, sheetId, reply.rule);
     if ('ok' in checked) {
       return { ok: { model: picked.model, model_source: picked.source, cost_usd: cost, check: checked.ok } };
     }
+    if (answer.cut) return cutShort;
     refused = checked.message;
   }
   return bad(`The AI's rule didn't work: ${refused} Try other words, or write the rule yourself.`);
