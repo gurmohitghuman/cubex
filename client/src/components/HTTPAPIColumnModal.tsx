@@ -17,6 +17,7 @@ import { insertReferenceInto } from './http-modal/insertReference'
 import { blankHTTPConfig, templateToConfig, saveAsTemplate } from './http-modal/template-helpers'
 import { requestPart, withTemplate } from './http-modal/requestPart'
 import { useAutoFill } from './http-modal/useAutoFill'
+import { SavedKeyNote } from './http-modal/SavedKeyNote'
 import { CurlPasteBox } from './http-modal/CurlPasteBox'
 import { useCurlImport } from './http-modal/useCurlImport'
 import { useHttpEdit } from './http-modal/useHttpEdit'
@@ -131,6 +132,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
         {step === 'configure' && !edit.loading && (
           <div className="p-4 space-y-4">
             <AIAssistBar sheetId={sheetId} sheetDefaultModel={defaultAiModel} onAutoFill={autoFill.onAutoFill} />
+            <SavedKeyNote added={autoFill.addedKeys} config={config} />
             <CurlPasteBox c={curl} />
             <ConfigureStep key={curl.formKey} openFilled={curl.formKey > 0} onPasteCurl={curl.pasteFromUrl}
               sheetId={sheetId} active={isOpen}

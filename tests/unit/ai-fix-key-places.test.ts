@@ -158,6 +158,14 @@ check('the address\'s user and password in a header: base64 after Basic, the key
   assert.equal(value(`https://${KEY}@a.co/`, 'Basic [KEY_1]'), basic(`${KEY}:`))
   assert.equal(value(`https://${KEY}:@a.co/`, 'Bearer [KEY_1]'), `Bearer ${KEY}`)
 })
+check('that sign-in alone in an Authorization header gets its Basic; any other key there stays as it is', () => {
+  const basic = `Basic ${Buffer.from(`me:${KEY}`).toString('base64')}`
+  const { keys } = hidden({ endpointUrl: `https://me:${KEY}@a.co/`, ...header('X-Api-Key', OTHER) })
+  for (const [name, value, want] of [['Authorization', '[KEY_1]', basic], ['proxy-authorization', ' KEY_1 ', basic],
+    ['Authorization', '[KEY_2]', OTHER], ['Authorization', 'Basic [KEY_1]', basic], ['X-Up', '[KEY_1]', `me:${KEY}`]]) {
+    assert.equal(back(keys, header(name, value)).config.headers![0].value, want, `${name}: ${value}`)
+  }
+})
 check('a stand-in the model wrote as a {{reference}} is the key, without the braces', () => {
   const { keys } = hidden(header('X-Api-Key', KEY))
   for (const text of ['{{KEY_1}}', '{{[KEY_1]}}', '{{ [KEY_1] }}', '[key_1]']) {

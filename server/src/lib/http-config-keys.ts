@@ -150,8 +150,13 @@ export function putKeysBack<T extends HelperConfig>(
     if (k.plain.includes('{{')) return again();
     return Buffer.from(k.plain.includes(':') ? k.plain : `${k.plain}:`, 'utf8').toString('base64');
   });
-  const pairs = (list: Pair[], place: Place) =>
-    list.map(p => ({ ...p, key: back(p.key, place), value: back(p.value, place) }));
+  // That sign-in alone in an Authorization header: "Basic" was left out, and without it no API reads it.
+  const scheme = ({ key, value }: Pair) => {
+    const alone = value.trim().replace(STAND_IN, (whole, a, b, c, d) => (known(keys, [a, b, c, d])?.pair ? '' : whole));
+    return /^\s*(?:proxy-)?authorization\s*$/i.test(key) && value.trim() && !alone ? `Basic ${value.trim()}` : value;
+  };
+  const pairs = (list: Pair[], place: Place) => list.map(p => ({
+    ...p, key: back(p.key, place), value: back(place === 'text' ? scheme(p) : p.value, place) }));
   const config = {
     ...answer,
     ...(answer.endpointUrl !== undefined ? { endpointUrl: byAddressPart(answer.endpointUrl, {

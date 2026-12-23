@@ -17,7 +17,8 @@ interface Props {
   // connection-name hint. The parent merges these into its existing `config` state
   // so the visible fields below this bar populate immediately. False: the answer
   // came too late for that form, and isn't used.
-  onAutoFill: () => (config: HTTPAPIConfig, connectionName?: string) => boolean
+  // savedKeys: the saved keys the AI put in, the one picked here aside.
+  onAutoFill: () => (config: HTTPAPIConfig, connectionName?: string, savedKeys?: string[]) => boolean
 }
 
 // Top-of-modal "AI assist" bar. The user types a goal, optionally pastes the
@@ -86,14 +87,15 @@ export const AIAssistBar: React.FC<Props> = ({ sheetId, sheetDefaultModel, onAut
     const fill = onAutoFill()
     try {
       const keyValue = await resolveApiKeyValue()
-      const { config, notes } = await httpAPI.generateConfig({
+      const { config, notes, savedKeys } = await httpAPI.generateConfig({
         goal: goal.trim(),
         docsUrl: docsUrl.trim() || undefined,
         keyedColumn: keyedColumn.trim() || undefined,
         sheetId,
       })
       const wired = keyValue ? wireAuthHeader(config as HTTPAPIConfig, keyValue) : (config as HTTPAPIConfig)
-      if (!fill(wired, (config as any).connectionName)) {
+      const added = savedKeys?.filter(name => keyValue !== `/${name}`)
+      if (!fill(wired, (config as any).connectionName, added)) {
         toast('Auto-fill finished after you had moved on, so its answer wasn\'t used.', { duration: 6000 })
       } else if (notes) toast(notes, { duration: 5000 })
     } catch (e: any) {

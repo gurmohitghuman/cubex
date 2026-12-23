@@ -192,3 +192,36 @@ test('a template keeps the rule and the timeout, unless it has its own', async (
   await pick('Own rule')
   await expect(rule).toHaveValue('{{val}} is "v2"')
 })
+
+test('a saved key the AI added is named with its website, until it is taken out', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const api = await authedApi()
+  const { tableId } = await seedSheet(api, 1)
+  await context.addCookies((await api.storageState()).cookies)
+  await page.goto(`${BASE}/table/${tableId}`)
+  await openColumnType(page, 'HTTP API')
+  const config = { ...answer('https://api.example.test/new'), headers: [{ key: 'X-Api-Key', value: '{{apollo-key}}' }] }
+  await page.route('**/api/http/generate-config', r => r.fulfill({ json: { config, savedKeys: ['apollo-key'] } }))
+  const fill = async () => {
+    await page.getByPlaceholder(/Look up each company/).fill('company size')
+    await page.getByRole('button', { name: 'Auto-fill below' }).click()
+    await expect(address(page)).toHaveValue('https://api.example.test/new')
+  }
+  const note = page.getByTestId('saved-key-note')
+  await expect(note).toHaveCount(0)
+  await fill()
+  await expect(note).toHaveText('AI assist added your saved key apollo-key. Trying this sends it to api.example.test. '
+    + 'If it isn\'t for that website, take it out first, under Headers.')
+  await page.screenshot({ path: 'test-results/shots/saved-key-note.png' })
+  await address(page).fill('https://api.apollo.test/v1')
+  await expect(note).toContainText('sends it to api.apollo.test.')
+  await page.getByRole('button', { name: /^Headers/ }).click()
+  await page.locator('input[value="{{apollo-key}}"]').fill('')
+  await expect(note).toHaveCount(0)
+
+  // Another opening of the form starts without it.
+  await page.keyboard.press('Escape')
+  await openColumnType(page, 'HTTP API')
+  await expect(address(page)).toHaveValue('')
+  await expect(note).toHaveCount(0)
+})

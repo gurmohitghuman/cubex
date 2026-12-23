@@ -165,6 +165,9 @@ await check('a user name and password in the address become a Basic header that 
   assert.ok(!sent.includes(KEY), sent)
   assert.equal(out.config.headers[0].value, `Basic ${Buffer.from(`me@x.co:${KEY}`).toString('base64')}`)
   assert.equal(out.explanation, 'Fixed.')
+  await fix({ endpointUrl: `https://me:${KEY}@api.acme.com/v1` },
+    '{"error":"Use HTTP Basic authentication in the Authorization header."}')
+  assert.match(sent, /Use HTTP Basic authentication in the/, 'the model reads what the API asked for')
   const needsRow = await fix({ endpointUrl: 'https://me:{{Domain}}@api.acme.com/v1' })
   assert.equal(needsRow.config.headers[0].value, 'Basic YOUR_API_KEY')
   assert.equal(needsRow.explanation, 'Fixed. Your key was left out: put it in again.')

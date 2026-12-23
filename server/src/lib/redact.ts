@@ -23,7 +23,11 @@
 //   cubex_whsig_*  run webhook signing secrets
 const SECRET_PATTERNS: RegExp[] = [
   /\bsk-(?:or-v\d+|ant|[A-Za-z0-9])[A-Za-z0-9_\-]{8,}/g,
-  /\b(?:Bearer|Basic)\s+[A-Za-z0-9._\-=]{8,}/gi,
+  // Not the words themselves ("Use HTTP Basic authentication"): with them gone, neither a person nor AI fix this
+  // could tell what the API asked for.
+  new RegExp('\\b(?:Bearer|Basic)\\s+'
+    + '(?!(?:authentication|authorization|credentials?|challenge|required)(?![A-Za-z0-9_\\-=]|\\.[A-Za-z0-9]))'
+    + '[A-Za-z0-9._\\-=]{8,}', 'gi'),
   // Authorization header echo. Group 1 keeps `Authorization:` plus an OPTIONAL
   // scheme word (Token/ApiKey/Digest/…), group-less tail is the credential we
   // redact. Must consume the WHOLE value (scheme + token), not just one word —
