@@ -20,8 +20,9 @@ const openrouter = http.createServer((req, res) => {
   const chunks: Buffer[] = []
   req.on('data', c => chunks.push(c))
   req.on('end', () => {
-    sent = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     res.writeHead(200, { 'content-type': 'application/json' })
+    if (req.url?.endsWith('/models')) { res.end(JSON.stringify({ data: [] })); return }
+    sent = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     res.end(JSON.stringify({ id: 'gen-1', object: 'chat.completion', created: 0, model: 'test/model',
       choices: [{ index: 0, message: { role: 'assistant', content: reply }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 40, completion_tokens: 50, cost: 0.001 } }))

@@ -1,0 +1,166 @@
+// Where the keys are in an HTTP API column's setup, for the AI helper that may not read them (http-config-keys.ts).
+// Names and formats are the pasted cURL command's (curl/key-rules.ts), but this errs the other way: there a finding
+// is something the person must act on, here a hidden text comes back as it was, so whatever sits where a key goes is
+// one, "my-secret-…" and text next to a {{reference}} included, unless it is plainly a sample (YOUR_API_KEY, <…>).
+// What it can't know: a key with no telling name or format, such as an opaque code in the middle of an address.
+import { TOKEN_RE, isKeyHeader, keyParamStrength, looksLikeKey } from './curl/key-rules';
+
+export type Span = [start: number, end: number];
+// Whether a /name is a column or a saved key ({{name}} always reads as one).
+export type IsRef = (name: string) => boolean;
+
+const SLASH_REF = /^\/([a-zA-Z0-9_-]+)$/;
+const REFS = /\{\{[^{}]+\}\}/g;
+const KEY_WORD = '(?:key|token|secret|password|sid)';
+// What docs put where a key goes. Never one with a digit, nor "my-secret": people's own keys look like that.
+const SAMPLE = new RegExp(`^(?:<[^<>\\d]{1,80}>|[[{][a-z _-]*${KEY_WORD}[\\]}]|your[a-z _-]*${KEY_WORD}(?:[ _-]?here)?`
+  + `|[a-z _-]*${KEY_WORD}[ _-]here|bearer|basic|x{3,}|\\*{3,}|\\.{3,}|\\u2022{3,}|\\u2026)$`, 'i');
+// The word before the key in an Authorization header; "Bearer x" and "Basic x" are keys in any header.
+const SCHEME = /^\s*[A-Za-z][A-Za-z-]{0,30}\s+(?=\S)/;
+const BEARER = /^\s*(?:bearer|basic)\s+(?=\S)/i;
+// The shortest value under a name that is often no key (?key=status) that can be one.
+const MIN_WEAK = 6;
+
+// What gives a key away inside any other text: a user and password in an address, "Bearer x", "api_key=x" (or
+// "api_key": "x", escaped quotes included) and <apiKey>x</apiKey>. Lengths are bounded, so a long text stays quick.
+const SIGN_IN = /:\/\/([^\s/?#"'<>\\@:]{0,200}:[^\s/?#"'<>\\@]{1,300})(?=@)/g;
+const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
+const NAMED = /([\w.-]{2,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
+// What follows: its start says whether it is a key, then all of it is.
+const VALUE_START = /[^\s"'\\,;&<>]{4,200}/y, VALUE = /[^\s"'\\,;&<>]+/y;
+const ELEMENT = /<([\w:.-]{2,60})(?:\s[^<>]{0,200})?>([^\s<>]{4,})(?=<)/g;
+// A form's part sent as multipart, and a key as the part of a path after its name (/token/x).
+const PART = /name="([\w.-]{2,60})"[^\r\n]{0,200}\r?\n(?:[^\r\n]{1,200}\r?\n){0,3}\r?\n(\S{4,})/g;
+const IN_PATH = /\/([\w.-]{2,60})\/([^\s/?#"'\\&<>]{16,})/g;
+// {"name": "api_key", "value": "x"}: the two halves of a pair.
+const LABEL = /^(?:name|key|field|header|param|parameter)$/i;
+
+// A {{name}} is a reference, unless what is in the braces is a key itself.
+const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
+  const name = ref.slice(2, -2).trim();
+  return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
+};
+
+// Text in a key's place that is no key: nothing, a sample, or only references.
+export function isNoKey(text: string, isRef: IsRef): boolean {
+  const t = text.trim();
+  if (!t || (t.length <= 100 && SAMPLE.test(t))) return true;
+  const slash = SLASH_REF.exec(t)?.[1];
+  return (slash !== undefined && isRef(slash))
+    || (t.includes('{{') && /^[\s:]*$/.test(t.replace(REFS, ref => (isKeyInBraces(ref, isRef) ? 'key' : ''))));
+}
+
+// Whether a value under this name is a key's: always for a strong name (api_key, password), for one that is often no
+// key (?key=status, ?auth=none) when it has a digit in it or is one long run of letters. More names than a cURL
+// command's (session_id, jwt, otp): hiding one too many costs nothing here.
+const MORE_NAMES = new RegExp('^x?(?:pat|otp|pin|jwt|sid|bearer|cookie|setcookie|appid|accesscode)$'
+  + '|pass(?:code)?$|session?id$|sig$');
+function strengthOf(name: string): 'strong' | 'weak' | null {
+  const n = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  return n === 'pass' || n === 'pw' ? 'strong' : keyParamStrength(name) ?? (MORE_NAMES.test(n) ? 'weak' : null);
+}
+function countsAsKey(name: string, value: string): boolean {
+  const strength = strengthOf(name);
+  if (strength !== 'weak') return strength === 'strong';
+  const own = value.replace(REFS, '').trim();
+  return (own.length >= MIN_WEAK && /\d/.test(own)) || /^[A-Za-z]{16,}$/.test(own);
+}
+
+const wholeFrom = (text: string, start: number, isRef: IsRef): Span[] => {
+  if (isNoKey(text.slice(start), isRef)) return [];
+  return [[text.length - text.slice(start).trimStart().length, text.trimEnd().length]];
+};
+
+// The keys in a text that isn't in a key's place itself. May overlap.
+export function textSpots(text: string, isRef: IsRef): Span[] {
+  const out: Span[] = [...text.matchAll(TOKEN_RE)].map(m => [m.index, m.index + m[0].length]);
+  const add = (m: RegExpMatchArray, value: string) => {
+    const end = m.index! + m[0].length;
+    if (!isNoKey(value, isRef)) out.push([end - value.length, end]);
+  };
+  for (const m of text.matchAll(SIGN_IN)) if (!m[1].split(':').every(p => isNoKey(p, isRef))) add(m, m[1]);
+  for (const m of text.matchAll(SCHEMED)) add(m, m[1]);
+  for (const re of [ELEMENT, PART]) for (const m of text.matchAll(re)) if (countsAsKey(m[1], m[2])) add(m, m[2]);
+  for (const m of text.matchAll(IN_PATH)) if (strengthOf(m[1]) && looksLikeKey(m[2])) add(m, m[2]);
+  // Name by name, each value read apart: it can hold an address with a key in it (url=https://x.co/?api_key=…).
+  let done = 0;
+  for (const m of text.matchAll(NAMED)) {
+    const at = m.index + m[0].length;
+    if (at < done || !strengthOf(m[1])) continue;
+    VALUE_START.lastIndex = VALUE.lastIndex = at;
+    const start = VALUE_START.exec(text);
+    if (!start || !countsAsKey(m[1], start[0]) || isNoKey(start[0], isRef)) continue;
+    done = at + VALUE.exec(text)![0].length;
+    out.push([at, done]);
+  }
+  return out;
+}
+
+export function headerSpots(name: string, value: string, isRef: IsRef): Span[] {
+  const lower = name.trim().toLowerCase();
+  const scheme = (/^(?:proxy-)?authorization$/.test(lower) ? SCHEME.exec(value) : null) ?? BEARER.exec(value);
+  return scheme || isKeyHeader(lower) ? wholeFrom(value, scheme?.[0].length ?? 0, isRef)
+    : fieldSpots(name, value, isRef);
+}
+
+// A header's name, or a whole "Name: value" typed into its box.
+export function headerNameSpots(name: string, isRef: IsRef): Span[] {
+  const at = name.indexOf(':') + 1;
+  return at === 0 ? textSpots(name, isRef)
+    : headerSpots(name.slice(0, at - 1), name.slice(at), isRef).map(([a, b]) => [a + at, b + at]);
+}
+
+// A query parameter, a form field or a JSON field.
+export function fieldSpots(name: string, value: string, isRef: IsRef): Span[] {
+  if (countsAsKey(name, value)) return wholeFrom(value, 0, isRef);
+  const spots = textSpots(value, isRef);
+  if (spots.length > 0 || !value.includes('%')) return spots;
+  // An address with a user and password in it, encoded to be a parameter.
+  let plain = value;
+  try { plain = decodeURIComponent(value); } catch { /* not encoded */ }
+  return textSpots(plain, isRef).length > 0 ? wholeFrom(value, 0, isRef) : [];
+}
+
+// "a=1&b=2": an address's query (or what follows its #), or a form body.
+export function pairSpots(text: string, isRef: IsRef): Span[] {
+  const out: Span[] = [];
+  let at = 0;
+  for (const pair of text.split('&')) {
+    const eq = pair.indexOf('=');
+    const name = eq < 0 ? pair : pair.slice(0, eq);
+    for (const [a, b] of textSpots(name, isRef)) out.push([at + a, at + b]);
+    const from = at + eq + 1;
+    if (eq >= 0) for (const [a, b] of fieldSpots(name, pair.slice(eq + 1), isRef)) out.push([from + a, from + b]);
+    at += pair.length + 1;
+  }
+  return out;
+}
+
+// A JSON body, read as text: with a {{name}} in it, it often isn't JSON yet. A list's items go by the list's name, a
+// "value" by the name beside it or the one its object has ({"auth": {"value": "x"}}).
+export function jsonSpots(text: string, isRef: IsRef): Span[] {
+  const out: Span[] = textSpots(text, isRef);
+  let name = '', label = '', value: { at: number; text: string } | null = null;
+  const add = (at: number, spots: Span[]) => { for (const [a, b] of spots) out.push([at + a, at + b]); };
+  for (const m of text.matchAll(/\{\{[^{}]*\}\}|[{}]|"((?:[^"\\]|\\[\s\S])*)(?:"(\s*:)?|\\?$)|\d[\d.]*/g)) {
+    if (m[0].startsWith('{{')) continue;
+    if (m[0] === '{' || m[0] === '}') { label = m[0] === '{' ? name : ''; value = null; continue; }
+    const at = m.index + (m[1] === undefined ? 0 : 1), found = m[1] ?? m[0];
+    if (m[2] !== undefined) { name = found; add(at, textSpots(found, isRef)); continue; }
+    if (m[1] === undefined && found.length < MIN_WEAK) continue; // a count, a port, a page
+    add(at, fieldSpots(name, found, isRef));
+    if (LABEL.test(name)) label = found;
+    if (name.toLowerCase() === 'value') value = { at, text: found };
+    if (label && value) { add(value.at, fieldSpots(label, value.text, isRef)); value = null; }
+  }
+  return out;
+}
+
+// A user and password typed with a "/", "?" or "#" in it ("https://me:12/x@api.acme.com"): the host ends there as
+// the address is read, so the call fails, but the person meant a password. end: the @'s place. Not "host:8080/a@b".
+const MEANT = /^(\s*(?:https?:\/\/|(?![a-z][a-z0-9+.-]*:\/\/)))([^\s@/?#:]+):([^\s@/?#]*)[/?#][^\s@]*(?=@)/i;
+export function meantSignIn(address: string): { start: number; end: number } | null {
+  const m = MEANT.exec(address);
+  if (!m || (/^(?:\d*|\{\{[^{}]*\}\})$/.test(m[3]) && /\.|\{\{|^localhost$|^\[/i.test(m[2]))) return null;
+  return { start: m[1].length, end: m[0].length };
+}

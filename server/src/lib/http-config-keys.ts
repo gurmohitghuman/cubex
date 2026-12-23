@@ -1,148 +1,172 @@
 // The real keys in an HTTP API column's setup, hidden before an AI helper sees it and put back in what it answers
 // (routes/http-ai-troubleshoot.ts). Pure. Each key becomes [KEY_1], [KEY_2]…, the same one wherever it is, so the
-// model can move it (another header is a common fix) without ever reading it. What counts as a key is what a pasted
-// cURL command's is (lib/curl/key-detect.ts), plus a user and password in the address and any "Bearer x" header. A
-// reference ({{name}}, or a /name of a column or saved key) is no secret and stays as it is.
-//
-// The errors the model reads were written by the API that was called, so they can ask it for anything: a key goes
-// back only while the request still goes to the same site (keysFit), else the person puts it in again.
-import { parse } from 'tldts';
-import { findKeys, type Draft } from './curl/key-detect';
-import { isPlaceholder } from './curl/key-rules';
+// model can move it (another header is a common fix) without ever reading it. Where keys are: http-config-key-spots.ts.
+// A reference ({{name}}, or a /name of a column or saved key) is no secret and stays as it is. Whether a key may go
+// back into the answer: http-config-key-site.ts. An error that repeats one: http-config-key-echo.ts.
+import {
+  fieldSpots, headerNameSpots, headerSpots, isNoKey, jsonSpots, meantSignIn, pairSpots, textSpots,
+  type IsRef, type Span,
+} from './http-config-key-spots';
 
+type Pair = { key: string; value: string };
 export interface HelperConfig {
-  endpointUrl?: string; body?: string;
-  headers?: Array<{ key: string; value: string }>; queryParams?: Array<{ key: string; value: string }>;
-  [field: string]: unknown;
+  method?: string; endpointUrl?: string; headers?: Pair[]; queryParams?: Pair[]; body?: string;
+  responseMapping?: Array<{ jsonPath: string; columnName: string }>; connectionName?: string;
 }
-// The hidden keys by their stand-in. inJson: as written inside a JSON string (its escapes included).
-export type HiddenKeys = Map<string, { key: string; inJson: boolean }>;
-type Span = [start: number, end: number];
+// How a text is written: as it is (a header), or escaped for the part of the request it is in.
+type Place = 'text' | 'path' | 'query' | 'json' | 'signIn';
+// A hidden key: its own text, and how each place it was in had it (put back there, it is that again, to the letter).
+// pair: a user name and password from the address.
+export interface HiddenKey { plain: string; raw: Partial<Record<Place, string>>; pair?: boolean }
+export type HiddenKeys = Map<string, HiddenKey>;
 
 export const KEY_AGAIN = 'YOUR_API_KEY';
-const STAND_IN = /\[KEY_\d+\]/g;
-const AUTH_SCHEME = /^(?:bearer|basic)\s+(?=\S)/i;
-const SLASH_REF = /^\/([a-zA-Z0-9_-]+)$/;
-const ONLY_REF = /^\{\{[^{}]+\}\}$/;
-const USERINFO = /^([a-z][a-z0-9+.-]*:\/\/)([^/?#@]+)@/i;
-// Shorter than this, a key's text is too common to look for in an error message.
-const MIN_ECHO = 6;
-const isJson = (text: string) => /^\s*[[{]/.test(text);
+// A stand-in as the model may write it: as a {{reference}} (left in its braces, the key would read as one, and be
+// shown the next time), in its brackets, with them encoded for an address, or without.
+const STAND_IN = new RegExp(['\\{\\{\\s*\\[?(KEY_\\d+)\\]?\\s*\\}\\}', '\\[([Kk][Ee][Yy]_\\d+)\\]',
+  '%5[Bb](KEY_\\d+)%5[Dd]', '(?<![A-Za-z0-9_])(KEY_\\d+)(?![A-Za-z0-9_])'].join('|'), 'g');
+const known = (keys: HiddenKeys, names: Array<string | undefined>) =>
+  keys.get(`[${names.find(n => n !== undefined)?.toUpperCase()}]`);
+// Everything between the scheme (which may be missing) and the last @ before the host's end; a {{name}} whole, as it
+// can hold a "?". (?!\s): or a long run of spaces is split every way there is, which takes minutes.
+const SIGN_IN = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)(?!\s)((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^/?#])*)@/i;
+const AFTER_HOST = /^((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^?#])*)(\?[^#]*)?(#[\s\S]*)?$/;
+const isJson = (text: string) => /^\s*(?:\{(?!\{)|\[(?!KEY_\d+\]))/.test(text);
+const bodyPlace = (text: string): Place => (isJson(text) ? 'json' : /^[^\s<]+=/.test(text) ? 'query' : 'text');
 
-// Where the keys are in one field, or its whole text when a key and a reference can't be told apart (findKeys throws).
-function keySpans(draft: Partial<Draft>, text: string, isRef: (name: string) => boolean): Span[] {
-  const isSlashRef = (key: string) => isRef(SLASH_REF.exec(key.trim())?.[1] ?? '');
-  try {
-    return findKeys({ method: 'GET', base: '', query: [], headers: [], ...draft },
-      { resolves: () => true, variables: [] })
-      .filter(f => f.kind === 'value' && !isSlashRef(text.slice(f.start, f.end)))
-      .map(f => [f.start, f.end]);
-  } catch { return [[0, text.length]]; }
-}
-
-export function hideKeys(
-  config: HelperConfig, isRef: (name: string) => boolean,
-): { config: HelperConfig; keys: HiddenKeys } {
-  const keys: HiddenKeys = new Map();
-  const taken = JSON.stringify(config);
-  let n = 0;
-  const standIn = (key: string, inJson: boolean): string => {
-    for (const [name, k] of keys) if (k.key === key) return name;
-    do n++; while (taken.includes(`[KEY_${n}]`));
-    keys.set(`[KEY_${n}]`, { key, inJson });
-    return `[KEY_${n}]`;
-  };
-  const hide = (text: string, spans: Span[], inJson = false): string => {
-    let out = text;
-    for (const [a, b] of [...spans].sort((x, y) => y[0] - x[0])) {
-      if (text.slice(a, b).trim()) out = out.slice(0, a) + standIn(text.slice(a, b), inJson) + out.slice(b);
-    }
-    return out;
-  };
-  const param = (key: string, value: string) =>
-    hide(value, keySpans({ query: [{ key, value, bare: false }] }, value, isRef));
-  const header = (name: string, value: string) => {
-    const scheme = AUTH_SCHEME.exec(value)?.[0].length;
-    if (scheme === undefined) return hide(value, keySpans({ headers: [{ name, value }] }, value, isRef));
-    // "Bearer x" is a key in any header, whatever the header is called.
-    const rest = value.slice(scheme).trim();
-    const noKey = ONLY_REF.test(rest) || isPlaceholder(rest) || isRef(SLASH_REF.exec(rest)?.[1] ?? '');
-    return noKey ? value : hide(value, [[scheme, value.length]]);
-  };
-  const url = (text: string) => {
-    const signIn = text.replace(USERINFO, (whole, scheme: string, info: string) =>
-      (info.split(':').every(p => ONLY_REF.test(p)) ? whole : `${scheme}${standIn(info, false)}@`));
-    const [address, ...query] = signIn.split('?');
-    const base = hide(address, keySpans({ base: address }, address, isRef));
-    return !query.length ? base : `${base}?${query.join('?').split('&').map(pair => {
-      const eq = pair.indexOf('=');
-      return eq < 0 ? hide(pair, keySpans({ base: pair }, pair, isRef))
-        : `${pair.slice(0, eq)}=${param(pair.slice(0, eq), pair.slice(eq + 1))}`;
-    }).join('&')}`;
-  };
-  const pairs = (list: NonNullable<HelperConfig['headers']>, one: (key: string, value: string) => string) =>
-    list.map(p => (typeof p?.key === 'string' && typeof p.value === 'string'
-      ? { ...p, value: one(p.key, p.value) } : p));
-  return {
-    config: {
-      ...config,
-      ...(typeof config.endpointUrl === 'string' ? { endpointUrl: url(config.endpointUrl) } : {}),
-      ...(Array.isArray(config.headers) ? { headers: pairs(config.headers, header) } : {}),
-      ...(Array.isArray(config.queryParams) ? { queryParams: pairs(config.queryParams, param) } : {}),
-      ...(typeof config.body === 'string'
-        ? { body: hide(config.body, keySpans({ body: config.body }, config.body, isRef), isJson(config.body)) } : {}),
-    },
-    keys,
-  };
-}
-
-// A hidden key an API repeated in its error message ("Invalid key abc…") becomes its stand-in there too.
-export function hideEchoes(text: string, keys: HiddenKeys): string {
-  let out = text;
-  for (const [name, { key }] of [...keys].sort((a, b) => b[1].key.length - a[1].key.length)) {
-    if (key.trim().length >= MIN_ECHO) out = out.split(key.trim()).join(name);
-  }
-  return out;
-}
-
-// The address as the request parses it (a bare host is https, as the dialog sends it), or null.
-const addressOf = (url: string): URL | null => {
-  const text = url.trim();
-  try { return new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`); } catch { return null; }
+// change applied to what is around the {{references}} in text, which stay as they are.
+const aroundRefs = (text: string, change: (part: string) => string) =>
+  text.split(/(\{\{[^{}]+\}\})/).map((part, i) => (i % 2 ? part : change(part))).join('');
+const attempt = (text: string, change: (t: string) => string): string => {
+  try { return change(text); } catch { return text; }
 };
-export const siteOf = (url: string): string => addressOf(url)?.host ?? '';
+const encoded = (text: string) => aroundRefs(text, part => attempt(part, encodeURIComponent));
+const plainOf = (raw: string, place: Place): string => {
+  if (place === 'text') return raw;
+  if (place === 'json') return attempt(raw, t => JSON.parse(`"${t}"`) as string);
+  return aroundRefs(raw, part => attempt(part, decodeURIComponent));
+};
+const written = (plain: string, place: Place): string => {
+  if (place === 'text') return plain;
+  if (place === 'json') return JSON.stringify(plain).slice(1, -1);
+  if (place !== 'signIn') return encoded(plain);
+  const colon = plain.indexOf(':');
+  return colon < 0 ? encoded(plain) : `${encoded(plain.slice(0, colon))}:${encoded(plain.slice(colon + 1))}`;
+};
 
-// Whether the keys of a request to `before` may go to `after`: the same host, or another of the same site over no
-// less safe a connection (api.acme.com and www.acme.com; not two apps on one hosting company's domain).
-export function keysFit(before: string, after: string): boolean {
-  const [a, b] = [addressOf(before), addressOf(after)];
-  if (!a?.host || !b?.host || (a.protocol === 'https:' && b.protocol !== 'https:')) return false;
-  if (a.host === b.host) return true;
-  // A host with a {{column}} in it is a site of its own for each row.
-  const site = (u: URL) => (/[{}]|%7B/i.test(u.host) ? null : parse(u.hostname, { allowPrivateDomains: true }).domain);
-  return site(a) !== null && site(a) === site(b);
+// text by the parts of an address, each changed in its own way.
+function byAddressPart(text: string, change: {
+  signIn: (t: string) => string; path: (t: string) => string; query: (t: string) => string;
+}): string {
+  const signIn = SIGN_IN.exec(text);
+  const rest = signIn ? text.slice(signIn[0].length) : text;
+  const [, path, query, fragment] = AFTER_HOST.exec(rest) ?? ['', rest];
+  return (signIn ? `${signIn[1]}${change.signIn(signIn[2])}@` : '') + change.path(path)
+    + [query, fragment].map(t => (t ? t[0] + change.query(t.slice(1)) : '')).join('');
 }
 
-// The answer with each stand-in as the key it stands for, or as YOUR_API_KEY when the keys may not go there.
-export function putKeysBack<T extends HelperConfig>(answer: T, keys: HiddenKeys, fit: boolean): T {
-  const back = (text: string, json = false) => text.replace(STAND_IN, name => {
-    const k = keys.get(name);
-    if (!k) return name;
-    if (!fit) return KEY_AGAIN;
-    if (json === k.inJson) return k.key;
-    if (json) return JSON.stringify(k.key).slice(1, -1);
-    try { return JSON.parse(`"${k.key}"`) as string; } catch { return k.key; }
-  });
-  const pairs = (list: HelperConfig['headers']) => list?.map(p => ({ ...p, value: back(p.value) }));
-  return {
-    ...answer,
-    ...(answer.endpointUrl !== undefined ? { endpointUrl: back(answer.endpointUrl) } : {}),
-    ...(answer.headers ? { headers: pairs(answer.headers) } : {}),
-    ...(answer.queryParams ? { queryParams: pairs(answer.queryParams) } : {}),
-    ...(answer.body ? { body: back(answer.body, isJson(answer.body)) } : {}),
+const isPair = (p: unknown): p is Pair =>
+  !!p && typeof (p as Pair).key === 'string' && typeof (p as Pair).value === 'string';
+
+// The request with its keys hidden, and nothing else of the form: only what the model may change, in the shape the
+// dialog sends it.
+export function hideKeys(config: HelperConfig, isRef: IsRef): { config: HelperConfig; keys: HiddenKeys } {
+  const keys: HiddenKeys = new Map();
+  // The person's own text may hold a [KEY_1] too: that number isn't used.
+  const taken = new Set([...JSON.stringify(config).matchAll(/KEY_(\d+)/gi)].map(m => Number(m[1])));
+  const byPlain = new Map<string, string[]>();
+  let n = 0;
+  const standIn = (raw: string, place: Place, pair = false): string => {
+    const plain = plainOf(raw, place);
+    const same = byPlain.get(plain) ?? [];
+    for (const name of same) {
+      const k = keys.get(name)!;
+      if ((k.raw[place] ?? raw) === raw) { k.raw[place] = raw; return name; }
+    }
+    do n++; while (taken.has(n));
+    const name = `[KEY_${n}]`;
+    keys.set(name, { plain, raw: { [place]: raw }, ...(pair ? { pair } : {}) });
+    byPlain.set(plain, [...same, name]);
+    return name;
   };
+  const hide = (text: string, spots: Span[], place: Place): string => {
+    let out = '', at = 0;
+    const joined: Span[] = [];
+    for (const [a, b] of [...spots].sort((x, y) => x[0] - y[0])) {
+      const last = joined[joined.length - 1];
+      if (last && a < last[1]) last[1] = Math.max(last[1], b); else joined.push([a, b]);
+    }
+    for (const [a, b] of joined) { out += text.slice(at, a) + standIn(text.slice(a, b), place); at = b; }
+    return out + text.slice(at);
+  };
+  const address = (text: string): string => {
+    // Kept as a path's text, so the fix writes it as a sign-in: encoded, which is the repair it needs.
+    const meant = meantSignIn(text);
+    if (meant) {
+      return `${text.slice(0, meant.start)}${standIn(text.slice(meant.start, meant.end), 'path', true)}@${
+        address(text.slice(meant.end + 1))}`;
+    }
+    return byAddressPart(text, {
+      signIn: t => (t.split(':').every(p => isNoKey(p, isRef)) ? t : standIn(t, 'signIn', true)),
+      path: t => hide(t, textSpots(t, isRef), 'path'), query: t => hide(t, pairSpots(t, isRef), 'query'),
+    });
+  };
+  const body = (text: string) => {
+    const place = bodyPlace(text);
+    return hide(text, place === 'json' ? jsonSpots(text, isRef) : place === 'query' ? pairSpots(text, isRef)
+      : textSpots(text, isRef), place);
+  };
+  const { method, endpointUrl, headers, queryParams, body: text, responseMapping } = config;
+  return { keys, config: {
+    ...(typeof method === 'string' ? { method } : {}),
+    ...(typeof endpointUrl === 'string' ? { endpointUrl: address(endpointUrl) } : {}),
+    ...(Array.isArray(headers) ? { headers: headers.filter(isPair).map(({ key, value }) => ({
+      key: hide(key, headerNameSpots(key, isRef), 'text'), value: hide(value, headerSpots(key, value, isRef), 'text'),
+    })) } : {}),
+    ...(Array.isArray(queryParams) ? { queryParams: queryParams.filter(isPair).map(({ key, value }) => ({
+      key: hide(key, textSpots(key, isRef), 'query'), value: hide(value, fieldSpots(key, value, isRef), 'query'),
+    })) } : {}),
+    ...(typeof text === 'string' ? { body: body(text) } : {}),
+    ...(Array.isArray(responseMapping) ? { responseMapping } : {}),
+  } };
+}
+
+// The answer with each stand-in as the key it stands for, written for where it is now, or as YOUR_API_KEY when the
+// keys may not go there (left: one was).
+export function putKeysBack<T extends HelperConfig>(
+  answer: T, keys: HiddenKeys, may: boolean,
+): { config: T; left: boolean } {
+  let left = false;
+  const again = () => { left = true; return KEY_AGAIN; };
+  const back = (text: string, place: Place) => text.replace(STAND_IN, (whole, a, b, c, d, at: number) => {
+    const k = known(keys, [a, b, c, d]);
+    if (!k) return whole;
+    if (!may) return again();
+    if (k.raw[place] !== undefined) return k.raw[place];
+    if (!k.pair || place !== 'text') return written(k.plain, place);
+    // A user name and password from the address, now in a header: "Basic" takes them in base64, which can't be made
+    // before a row fills in a {{name}}. Elsewhere an empty half is left out ("key:" is the key).
+    if (!/basic\s+$/i.test(text.slice(0, at))) return k.plain.replace(/^:|:$/g, '');
+    if (k.plain.includes('{{')) return again();
+    return Buffer.from(k.plain.includes(':') ? k.plain : `${k.plain}:`, 'utf8').toString('base64');
+  });
+  const pairs = (list: Pair[], place: Place) =>
+    list.map(p => ({ ...p, key: back(p.key, place), value: back(p.value, place) }));
+  const config = {
+    ...answer,
+    ...(answer.endpointUrl !== undefined ? { endpointUrl: byAddressPart(answer.endpointUrl, {
+      signIn: t => back(t, 'signIn'), path: t => back(t, 'path'), query: t => back(t, 'query') }) } : {}),
+    ...(answer.headers ? { headers: pairs(answer.headers, 'text') } : {}),
+    ...(answer.queryParams ? { queryParams: pairs(answer.queryParams, 'query') } : {}),
+    ...(answer.body ? { body: back(answer.body, bodyPlace(answer.body)) } : {}),
+    // Column names: a stand-in there is only a slip of the model's.
+    ...(answer.connectionName ? { connectionName: withoutStandIns(answer.connectionName, keys) } : {}),
+    ...(answer.responseMapping ? { responseMapping: answer.responseMapping
+      .map(m => ({ ...m, columnName: withoutStandIns(m.columnName, keys) })) } : {}),
+  };
+  return { config, left };
 }
 
 // The model's sentence for the person: never a stand-in's name.
-export const withoutStandIns = (text: string): string => text.replace(STAND_IN, 'your key');
-export const holdsStandIn = (answer: HelperConfig): boolean => JSON.stringify(answer).search(STAND_IN) >= 0;
+export const withoutStandIns = (text: string, keys: HiddenKeys): string =>
+  text.replace(STAND_IN, (whole, a, b, c, d) => (known(keys, [a, b, c, d]) ? 'your key' : whole));

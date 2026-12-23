@@ -3,11 +3,12 @@ import { db } from '../lib/db';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { getSheetColumns } from '../lib/sql-helpers';
 import { templateTokenIs } from '../lib/template-token-match';
-import { extractTemplateTokenNames } from '../lib/http-request-template';
 import { lookupApiKey } from '../lib/http-api-key-lookup';
 import {
-  hideEchoes, hideKeys, holdsStandIn, keysFit, putKeysBack, siteOf, withoutStandIns, type HelperConfig, type HiddenKeys,
+  hideKeys, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKeys,
 } from '../lib/http-config-keys';
+import { hideEchoes } from '../lib/http-config-key-echo';
+import { keyNote, namesIn, whereKeysGo } from '../lib/http-config-key-site';
 import { resolveAiModel } from '../lib/ai-model-resolve';
 import { getOpenRouterClient } from '../services/openrouter';
 import { redactSecrets } from '../lib/http-request';
@@ -26,8 +27,9 @@ const router = express.Router();
 // param, etc.
 //
 // The model never sees a real key: each one in the request (a header, the address, the query, the body) is shown as
-// [KEY_1], [KEY_2]… and put back in the answer, wherever the model moved it (lib/http-config-keys.ts). References
-// ({{key_name}}, /key_name) stay as they are: they aren't secrets themselves.
+// [KEY_1], [KEY_2]… and put back in the answer, wherever the model moved it (lib/http-config-keys.ts), unless that
+// calls another website (lib/http-config-key-site.ts). References ({{key_name}}, /key_name) stay as they are: they
+// aren't secrets themselves.
 router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, res) => {
   try {
     const { goal, sheetId, currentConfig, errorSamples } = req.body as {
@@ -60,12 +62,13 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     const columns = getSheetColumns(sheetId, req.userId!);
     const saved = new Set(db.prepare('SELECT name FROM api_keys WHERE user_id = ?')
       .pluck().all(req.userId!) as string[]);
-    const hidden = hideKeys(before, name => saved.has(name) || columns.some(c => templateTokenIs(name, c)));
+    const isColumn = (name: string) => columns.some(c => templateTokenIs(name, c));
+    const hidden = hideKeys(before, name => saved.has(name) || isColumn(name));
     // A saved key the request names can come back in the API's error too: there it reads as its {{name}}.
     const echoes: HiddenKeys = new Map(hidden.keys);
-    for (const name of extractTemplateTokenNames(JSON.stringify(before))) {
+    for (const name of namesIn(before)) {
       const key = saved.has(name) ? lookupApiKey(req.userId!, name) : null;
-      if (key) echoes.set(`{{${name}}}`, { key, inJson: false });
+      if (key) echoes.set(`{{${name}}}`, { plain: key, raw: {} });
     }
     // Upstream error bodies can echo the user's own API key. Hide the keys the request holds or names, then anything
     // else shaped like one (redactSecrets), BEFORE truncating, so one straddling the 800-char boundary is caught.
@@ -110,10 +113,13 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     if (!config) {
       return res.status(502).json({ error: 'AI returned an unexpected config shape.' });
     }
-    const fit = keysFit(before.endpointUrl ?? '', config.endpointUrl);
+    // Read from the request as it would be sent, its own user name and password included.
+    const go = whereKeysGo(before, putKeysBack(config as HelperConfig, hidden.keys, true).config);
+    const back = putKeysBack(config, hidden.keys, go === 'same');
     res.json({
-      config: putKeysBack(config, hidden.keys, fit),
-      explanation: withoutStandIns((parsed as any).explanation) + (fit ? '' : siteNote(config, saved)),
+      config: back.config,
+      explanation: withoutStandIns((parsed as any).explanation, hidden.keys)
+        + keyNote(before, config, go, back.left, name => saved.has(name) && !isColumn(name)),
     });
   } catch (error: any) {
     const msg = error?.message || 'Failed to troubleshoot';
@@ -151,21 +157,12 @@ Output ONLY a strict JSON object with this exact shape (no markdown):
 
 Preserve user-supplied values unless changing them is the fix:
 - Keep references as they are: {{name}} and /name stand for a column or a saved API key, and Cubex fills them in for each row. They are not broken values. Write any reference you add as {{name}}: a /name inside the URL path is sent as written.
-- [KEY_1], [KEY_2] and so on stand for the user's real keys, hidden from you. Write them back exactly as they are. You may move one, to another header for example.
+- [KEY_1], [KEY_2] and so on stand for the user's real keys, hidden from you. Write them back exactly as they are. You may move one, to another header for example. One before the @ in the address is a user name and password: for basic authentication write "Basic [KEY_1]", and it is encoded for you.
 - Keep responseMapping entries the user already added.
 - Only edit fields you're changing as part of the fix.`;
 
 function truncate(s: string, n: number): string {
   return s.length <= n ? s : s.slice(0, n) + '… (truncated)';
-}
-
-// What the person is told when the fix calls another site than their request did, before they apply it: a key they
-// pasted is left out then (putKeysBack), and one named as a reference would go there.
-function siteNote(answer: HelperConfig, saved: Set<string>): string {
-  const other = ` This calls a different website (${siteOf(answer.endpointUrl ?? '') || 'unknown'}).`;
-  if (holdsStandIn(answer)) return `${other} Your key was left out: put it in again if you trust it.`;
-  const names = extractTemplateTokenNames(JSON.stringify(answer));
-  return names.some(n => saved.has(n)) ? `${other} Apply it only if you trust it with your saved key.` : '';
 }
 
 export default router;
