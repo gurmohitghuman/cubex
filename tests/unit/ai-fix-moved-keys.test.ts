@@ -6,8 +6,10 @@ import assert from 'node:assert/strict'
 import keysModule, { type HelperConfig } from '../../server/src/lib/http-config-keys'
 import memoryModule from '../../server/src/lib/http-config-key-memory'
 import writingsModule from '../../server/src/lib/http-config-key-writings'
+import echoModule from '../../server/src/lib/http-config-key-echo'
 
-const { hideKeys, putKeysBack } = keysModule, { hideKnownKeys } = memoryModule, { keyText, readText } = writingsModule
+const { hideKeys, putKeysBack } = keysModule, { hideKnownKeys } = memoryModule
+const { joinSpans, keyFinder } = writingsModule
 let failures = 0
 function check(label: string, fn: () => void): void {
   try { fn(); console.log('ok  ', label) }
@@ -22,6 +24,13 @@ const header = (key: string, value: string) => ({ headers: [{ key, value }] })
 const param = (key: string, value: string) => ({ queryParams: [{ key, value }] })
 const encoded = encodeURIComponent
 
+const { hideEchoes } = echoModule
+const found = (key: string, text: string) => {
+  const finder = keyFinder()
+  finder.add(key)
+  return joinSpans(finder.find(text).map(({ a, b }) => [a, b]))
+}
+
 // Where the person had the key, and the texts that give it away, however written.
 const odd = made('aB3+', 'x&y=', '"q/9 ü'), long = made(KEY, NEW).repeat(20)
 const from: Array<[string, Partial<HelperConfig>, string[]]> = [
@@ -31,6 +40,10 @@ const from: Array<[string, Partial<HelperConfig>, string[]]> = [
   ['a JSON body', { body: JSON.stringify({ password: odd }) }, ['aB3', 'x&y', 'x%26y']],
   ['a password of letters only', header('X-Api-Key', 'MyPassWord'), ['MyPassWord']],
   ['one that ends like something encoded', header('X-Api-Key', `${KEY}%2`), [KEY]],
+  ['one with what ends or splits an address', param('api_key', 'ab12#cd34&ef56?gh78'), ['cd34', 'ef56', 'gh78']],
+  ['such a one in a form body', { body: 'api_key=ab12#cd34?gh78&n=1' }, ['cd34', 'gh78']],
+  ['a password with a / in the address', { endpointUrl: `https://me:12/${KEY}#x9@api.acme.com/v1` }, [KEY]],
+  ['the shortest that is looked for', header('X-Api-Key', 'ab12cd'), ['ab12cd']],
   ['one that is a word', header('X-Api-Key', 'marzipan'), ['marzipan']],
   ['a very long one', header('X-Api-Key', long), [KEY, NEW]],
   ['one of several lines', { body: JSON.stringify({ private_key: `BEGIN\n${KEY}\r\n\t${NEW}\nEND` }) }, [KEY, NEW]],
@@ -114,11 +127,18 @@ check('a new key typed where the last fix put one, or left a place for one, is h
     ['encoded brackets', (k: string) => ({ endpointUrl: `https://api.acme.com/v1?f%5Ba%5D=${k}` })],
     ['element', (k: string) => ({ body: `<a><trace>${k}</trace></a>` })],
     ['pair', (k: string) => ({ body: `{"headers": [{"name": "X-Trace", "value": "${k}"}]}` })],
+    ['parameter named value', (k: string) => param('value', k)],
+    ['header named Name', (k: string) => header('Name', k)],
+    ['value alone', (k: string) => ({ body: `{"value": "${k}"}` })], ['no letters', (k: string) => param('_', k)],
+    ['other letters', (k: string) => ({ body: `{"ключ": "${k}"}` })],
+    ['one letter', (k: string) => ({ body: `<k>${k}</k>` })],
+    ['on its own line', (k: string) => ({ body: `<trace>\n  ${k}\n</trace>` })],
     ['list', (k: string) => ({ body: `{"q": ["${k}"]}` })],
     ['multipart', (k: string) => ({ body: `--x\r\nContent-Disposition: form-data; name="q1"\r\n\r\n${k}\r\n--x--` })],
     ['whole header in the name box', (k: string) => header(`X-Trace: ${k}`, '')]] as const) {
-    const more = place === 'header' ? [`Token ${KEY}`, `Api Token ${KEY}`, `Bearer ${KEY}`, 'Token YOUR_API_KEY'] : []
-    if (!/element|multipart|no quotes/.test(place)) more.push('<your key>')
+    const more = place === 'header' ? [`Token ${KEY}`, `Api Token ${KEY}`, `Bearer ${KEY}`, 'Token YOUR_API_KEY',
+      `OAuth2 ${KEY}`, `v1 ${KEY}`, `key=${KEY}`, 'OAuth2 YOUR_API_KEY'] : []
+    if (!/element|multipart|no quotes|one letter|own line/.test(place)) more.push('<your key>')
     for (const old of [KEY, 'YOUR_API_KEY', ...more]) {
       const now = { ...base, ...at(NEW) }
       const { config: shown, keys } = shownOf(now, [asked, { ...base, ...at(old) }])
@@ -139,6 +159,14 @@ check('a new key that has the old one in it is hidden whole, where it was and an
     const { config: shown } = shownOf({ ...base, ...header('X-Trace', cut + more) }, earlier)
     assert.deepEqual(shown.headers, [{ key: 'X-Trace', value: '[KEY_1]' }], more)
   }
+  for (const value of [`${cut}:${NEW}`, `${NEW}:${cut}`, `${cut} ${NEW}`]) {
+    const { config: shown } = shownOf({ ...base, ...header('X-Trace', value) }, earlier)
+    assert.equal(leaks(shown, [NEW, cut]), undefined, `an id and a secret: ${JSON.stringify(shown)}`)
+  }
+  assert.deepEqual(shownOf({ ...base, ...header('X-Trace', `Bearer ${cut}`) }, earlier).config.headers,
+    [{ key: 'X-Trace', value: 'Bearer [KEY_1]' }], 'a word before it can be taken out')
+  assert.deepEqual(shownOf({ ...base, ...header('X-Trace', `Token ${NEW}`) }, earlier).config.headers,
+    [{ key: 'X-Trace', value: 'Token [KEY_1]' }], 'before a new one too')
   assert.deepEqual(shownOf({ ...base, ...header('X-Trace', `v1;${cut};end`) }, earlier).config.headers,
     [{ key: 'X-Trace', value: 'v1;[KEY_1];end' }], 'what is apart from it stays readable')
 })
@@ -152,6 +180,8 @@ check('a short key, too common a text to look for, is known where it is the whol
     const earlier = [asked, { ...base, ...header('X-Api-Key', NEW) }, fixed]
     assert.equal(leaks(shownOf(now, earlier).config, ['zz9pq']), undefined, JSON.stringify(now))
   }
+  const digits = { ...base, body: '{"q": 48213, "n": 10}' }
+  assert.equal(shownOf(digits, [{ ...base, ...header('X-Api-Key', '48213') }]).config.body, '{"q": [KEY_1], "n": 10}')
   const plain = { ...base, endpointUrl: 'https://api.acme.com/a7k2/v1', body: '{"id": "a7k2b", "n": "1"}' }
   assert.deepEqual(shownOf(plain, [asked]).config, plain)
 })
@@ -195,10 +225,12 @@ check('a key is found in every writing: as it is, encoded once or twice, in JSON
     'a\\\nb12345', `${KEY}\\`, `=${KEY}`]) {
     for (const [name, way] of Object.entries({ asIs: (t: string) => t, encoded, lower, json, html, ascii,
       twice: (t: string) => encoded(encoded(t)), jsonTwice: (t: string) => json(json(t)),
+      thrice: (t: string) => json(encoded(json(encoded(t)))),
+      deep: (t: string) => encoded(html(t)).replace(/%/g, '\\\\u0025'),
       both: (t: string) => json(encoded(t)) })) {
       const text = `x=${way(key)}; y`
       const label = `${name}: ${JSON.stringify(key).slice(0, 60)}`
-      assert.deepEqual(readText(text)(keyText(key)), [[2, 2 + way(key).length]], label)
+      assert.deepEqual(found(key, text), [[2, 2 + way(key).length]], label)
     }
   }
 })
@@ -212,6 +244,49 @@ check('a reference, the host and plain values stay as they are', () => {
   const pairs = { ...base, body: '{"headers": [{"name": "Accept", "value": "text/plain"}]}' }
   const pair = { ...base, body: `{"headers": [{"name": "X-Trace", "value": "${KEY}"}]}` }
   assert.deepEqual(shownOf(pairs, [{ ...base, ...header('X-Api-Key', KEY) }, pair]).config, pairs)
+})
+check('many keys are known as well as a few', () => {
+  const many = Array.from({ length: 60 }, (_, i) => `k${i}Z${(i * 7919 + 40_000).toString(36)}q`)
+  const asked = { ...base, headers: many.map((k, i) => ({ key: `X-Api-Key-${i}`, value: k })) }
+  const now = { ...base, body: many.map(k => encoded(`<${k}>`)).join(' ') }
+  assert.equal(leaks(shownOf(now, [asked]).config, many), undefined)
+})
+check('a sign-in is known in base64 too, and its password alone', () => {
+  const asked = { ...base, endpointUrl: `https://me:${KEY}@api.acme.com/v1` }
+  for (const [value, had] of [[Buffer.from(`me:${KEY}`).toString('base64'), asked], [KEY, asked],
+    [KEY, { ...base, ...header('X-Auth', `me:${KEY}`) }]] as const) {
+    assert.deepEqual(shownOf({ ...base, body: `x ${value} y` }, [had]).config.body, 'x [KEY_1] y')
+  }
+})
+check('a column whose name holds a key, or reads like one, is still that column', () => {
+  const isColumn = (name: string) => ['Token: Prod x', 'a&token=abc12345', `my ${KEY}`].includes(name)
+  for (const part of [header('X-Env', '{{Token: Prod x}}'), param('q', '{{Token: Prod x}}'),
+    { endpointUrl: 'https://api.acme.com/v1?q={{a&token=abc12345}}' }, { body: '{"q": "{{Token: Prod x}}"}' },
+    header('X-Env', `{{my ${KEY}}}`)]) {
+    const now = { ...base, ...part }, { config: shown, keys } = hideKnownKeys(now,
+      [{ ...base, ...header('X-Api-Key', KEY) }], isColumn)
+    assert.deepEqual(shown, now)
+    assert.deepEqual(putKeysBack(shown, keys, true).config, now)
+  }
+  // In braces that are no reference, all of it is hidden, and it comes back with them.
+  const typed = { ...base, ...header('X-Env', `{{v ${KEY}}}`) }
+  const { config: shown, keys } = shownOf(typed, [{ ...base, ...header('X-Api-Key', KEY) }])
+  assert.deepEqual([shown.headers![0].value, putKeysBack(shown, keys, true).config], ['[KEY_1]', typed])
+})
+check('a key moved again is the same key, however it was escaped where it was', () => {
+  const key = `${KEY}\\`, json = (t: string) => JSON.stringify(t).slice(1, -1)
+  const first = { ...base, ...header('X-Api-Key', key) }
+  const second = { ...base, body: `{"query": "${json(`{ me(id: "${json(key)}") }`)}"}` }
+  const { config: shown, keys } = shownOf(second, [first])
+  assert.equal(leaks(shown, [KEY]), undefined)
+  const moved = putKeysBack({ ...base, ...header('X-Other', '[KEY_1]') }, keys, true).config
+  assert.deepEqual(moved.headers, [{ key: 'X-Other', value: key }])
+})
+check('an error: the longest key it repeats is hidden whole, and one next to a % too', () => {
+  const pair = (plain: string) => ({ plain, raw: {} })
+  assert.equal(hideEchoes(`bad ${KEY} and ${KEY.slice(0, 9)}`,
+    [['[KEY_1]', pair(KEY.slice(0, 9))], ['YOUR_API_KEY', pair(KEY)]]), 'bad YOUR_API_KEY and [KEY_1]')
+  assert.equal(hideEchoes('100%aC4%2b7d5AE', [['[KEY_1]', pair('aC4+7d5AE')]]), '100%[KEY_1]')
 })
 check('a stand-in the model put in braces with more text is put back without them', () => {
   const { keys } = hideKeys({ ...base, ...header('X-Api-Key', 'a&b#c12345') }, isRef)
@@ -246,6 +321,19 @@ check('long requests are read quickly, whatever they hold', () => {
       if (ms > 3_000) slow.push(`${JSON.stringify(key).slice(0, 20)} in ${JSON.stringify(c)}: ${Math.round(ms)} ms`)
     }
   }
+  // Many of something: spaces, keys, finds, references. Each was slow when one loop was in another.
+  const time = (name: string, now: Partial<HelperConfig>, earlier: unknown[] = [asked]) => {
+    const at = performance.now()
+    shownOf({ ...base, ...now }, earlier)
+    const ms = performance.now() - at
+    if (ms > 3_000) slow.push(`${name}: ${Math.round(ms)} ms`)
+  }
+  const asked = { ...base, ...header('X-Api-Key', KEY) }
+  time('spaces', header('X-Trace', `${' '.repeat(100_000)}9${KEY}`))
+  time('keys', { body: JSON.stringify(Array.from({ length: 5_000 }, (_, i) => ({ password: `k${i}Zq9` }))) }, [])
+  time('glued', { body: KEY.repeat(10_000) })
+  time('references', { body: `${KEY}{{a}}`.repeat(10_000) })
+  time('apart', { body: `{"q": "${`${KEY} `.repeat(10_000)}"}` })
   assert.deepEqual(slow, [])
   console.log(`     ${Math.round(performance.now() - start)} ms`)
 })

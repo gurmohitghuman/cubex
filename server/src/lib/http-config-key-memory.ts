@@ -8,12 +8,17 @@
 // says something new, whatever their order.
 // What it can't know: a key in such a place in a form that was closed since, as with any key pasted there.
 import { hideKeys, type HelperConfig, type HiddenKey, type HiddenKeys } from './http-config-keys';
-import { joinSpans, keyText, readText, type KeyText } from './http-config-key-writings';
+import { isWritingOf, joinSpans, keyFinder } from './http-config-key-writings';
 import type { IsRef, Span } from './http-config-key-spots';
 
 // spots: the known keys in a text. holds: whether a name held a key before and value is one now, for all that is known;
 // an empty value asks if it is worth reading. Every name the reader comes by is asked about, so it is learned here too.
-export interface KnownKeys { spots: (text: string) => Span[]; holds: (name: string, value: string) => boolean }
+// same: the known key that a text is, in the writing of another place.
+export interface KnownKeys {
+  spots: (text: string) => Span[];
+  holds: (name: string, value: string) => boolean;
+  same: (text: string) => string | undefined;
+}
 
 // Shorter than this, a key is too common a text to look for: it is one only as the whole value of a header or field.
 const MIN_TEXT = 6;
@@ -21,61 +26,99 @@ const MIN_TEXT = 6;
 const MIN_WHOLE = 4;
 // Times one request is read: a key found in one place can be in another of it, whose name then holds one.
 const MAX_READS = 6;
-// The half of a pair ({"name": "X-Trace", "value": "…"}) says nothing about the other pairs in a body.
-const HALF = /^(?:name|value|field|header|param|parameter)$/;
-const plainName = (name: string) => name.toLowerCase().replace(/%[0-9a-f]{2}/g, '').replace(/[^a-z0-9]/g, '');
-// What may be around a key that is the whole value: up to three words before it ("Api Token abc…").
-const BEFORE = /^[\s"'\\]*(?:[A-Za-z][A-Za-z_-]{0,30}\s+){0,3}/;
+// The longest text around a key, or sample of one, that is looked at for what it is.
+const MAX_AROUND = 200;
+// What may be around a key that is the whole value: up to three words before it ("Api Token abc…", "key=abc…").
+const BEFORE = /^[\s"'\\]*(?:[A-Za-z][\w.-]{0,30}(?:\s*[=:]\s*|\s+)){0,3}/;
 const ALONE = new RegExp(`${BEFORE.source}[\\s"'\\\\]*$`);
 const WORD = '(?:key|token|secret|password)';
 const SAMPLE = new RegExp(`${BEFORE.source}(?:<[^<>\\d]{0,40}${WORD}[^<>\\d]{0,40}>`
   + `|your[_ -][a-z_ -]{0,40}${WORD}(?:[_ -]here)?)[\\s"'\\\\]*$`, 'i');
-// What separates a key from other text in a value. Next to anything else it is a part of a longer one.
-const APART = /[\s;,=:"'&/()<>[\]{}|\\]/;
+// What separates a key from other text in a value ("v1;abc…;end"). Next to anything else it is a part of a longer one.
+const APART = /[\s;,=:"'&/()<>[\]{}|\\]+/;
 
-// What a key may have become in a new place: a sign-in from the address (user:password) whole, in base64, or its
-// password alone.
-const textsOf = ({ plain, pair }: HiddenKey): string[] => [...new Set([plain, ...(pair ? [
-  plain.replace(/^:|:$/g, ''), plain.slice(plain.indexOf(':') + 1),
-  Buffer.from(plain.includes(':') ? plain : `${plain}:`, 'utf8').toString('base64'),
-] : [])].map(t => t.trim()))].filter(t => t.length >= MIN_WHOLE);
+// A name by its letters and digits, of any alphabet; or as it is, when it has none.
+function plainName(name: string): string {
+  let plain = name;
+  try { plain = decodeURIComponent(name); } catch { /* not encoded */ }
+  return plain.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || plain.trim();
+}
+
+// What a key may have become in a new place: a user:password whole or its password alone, and in base64 when it was a
+// sign-in in the address.
+const textsOf = ({ plain, pair }: HiddenKey): string[] => [...new Set([plain,
+  ...(/^[^\s:]*:[^\s:]*$/.test(plain) ? [plain.replace(/^:|:$/g, ''), plain.slice(plain.indexOf(':') + 1)] : []),
+  ...(pair ? [plain.slice(plain.indexOf(':') + 1),
+    Buffer.from(plain.includes(':') ? plain : `${plain}:`, 'utf8').toString('base64')] : []),
+].map(t => t.trim()))].filter(t => t.length >= MIN_WHOLE);
 
 function memory() {
-  const keys = new Map<string, HiddenKey>(), names = new Set<string>();
-  const texts = new Map<string, KeyText>(), short = new Set<string>();
+  const keys = new Map<string, HiddenKey>(), names = new Set<string>(), texts = new Set<string>();
+  const finder = keyFinder(), short = keyFinder();
   // Each to the end of its letters and digits: a new key can begin with an old one that was cut off.
   const spots = (text: string): Span[] => {
-    if (texts.size === 0 || text.length < MIN_TEXT) return [];
-    const find = readText(text);
-    return joinSpans(joinSpans([...texts.values()].flatMap(find))
-      .map(([a, b]) => [a, b + /^[A-Za-z0-9]*/.exec(text.slice(b))![0].length]));
+    if (text.length < MIN_TEXT) return [];
+    const out: Span[] = [];
+    for (const [a, b] of joinSpans(finder.find(text).map((f): Span => [f.a, f.b]))) {
+      const last = out[out.length - 1];
+      if (last && b <= last[1]) continue;
+      let end = b;
+      while (/[A-Za-z0-9]/.test(text.charAt(end))) end++;
+      if (last && a < last[1]) last[1] = end; else out.push([a, end]);
+    }
+    return out;
+  };
+  const isShort = (value: string) => {
+    const text = value.replace(BEFORE, '').trim();
+    return short.find(text).some(({ a, b }) => a === 0 && b === text.length);
   };
   const holds = (name: string, value: string): boolean => {
     if (value === '') return true;
-    const n = plainName(name);
-    if (!n || HALF.test(n)) return false;
-    const found = spots(value);
-    const rest = found.reduceRight((t, [a, b]) => t.slice(0, a) + t.slice(b), value);
-    if (found.length > 0 ? ALONE.test(rest) : value.length < 200 && (SAMPLE.test(value)
-      || (short.size > 0 && short.has(keyText(value.replace(BEFORE, '').trim()).plain)))) names.add(n);
-    const isApart = (c: string | undefined) => c === undefined || APART.test(c);
-    return names.has(n) && !(found.length > 0 && found.every(([a, b]) => isApart(value[a - 1]) && isApart(value[b])));
+    const n = plainName(name), found = spots(value);
+    if (!n) return false;
+    if (found.length === 0) {
+      if (value.length <= MAX_AROUND && (SAMPLE.test(value) || isShort(value))) names.add(n);
+      return names.has(n);
+    }
+    // What is before the known keys in it, and after and between them.
+    const before = value.slice(0, found[0][0]);
+    const rest = value.length - before.length - found.reduce((sum, [a, b]) => sum + b - a, 0);
+    if (before.length + rest > MAX_AROUND) return names.has(n);
+    const after = found.map(([, b], i) => value.slice(b, found[i + 1]?.[0])).join('\n');
+    if (ALONE.test(before) && /^[\s"'\\]*$/.test(after)) names.add(n);
+    // A known key in it is hidden by itself, and what is around it stays readable, unless that can be a key too: glued
+    // to it, or as long as one ("id:secret"), but for a word before it ("Bearer").
+    const isApart = before.split(APART).every(t => t.length < MIN_TEXT || /^[A-Za-z_-]+\d{0,2}$/.test(t))
+      && after.split(APART).every(t => t.length < MIN_TEXT)
+      && found.every(([a, b]) => (a === 0 || APART.test(value[a - 1])) && (b === value.length || APART.test(value[b])));
+    return names.has(n) && !isApart;
   };
+  const same = (text: string) => finder.find(text).find(({ a, b, key }) =>
+    a === 0 && b === text.length && isWritingOf(text, key))?.key;
   const add = (hidden: HiddenKeys) => {
     for (const key of hidden.values()) {
       if (keys.has(key.plain)) continue;
       keys.set(key.plain, key);
       for (const text of textsOf(key)) {
-        if (text.length < MIN_TEXT) short.add(keyText(text).plain);
-        else if (!texts.has(text)) texts.set(text, keyText(text));
+        if (texts.has(text)) continue;
+        texts.add(text);
+        if (text.length < MIN_TEXT) short.add(text); else finder.add(text, Object.values(key.raw));
       }
     }
   };
-  // How much is known, and whether a text (in small letters) can say something new since it was read with less.
-  const size = () => [names.size + short.size, texts.size];
-  const isNews = (text: string, [some, looked]: number[]) => names.size + short.size > some
-    || [...texts.values()].slice(looked).some(({ run }) => text.includes(run));
-  return { keys, spots, holds, add, size, isNews };
+  const size = () => names.size + texts.size;
+  // Whether a text can say something new since it was read, when size was then. A long one is looked through first: a
+  // key is in it only with its longest run of letters and digits, in every writing.
+  const isNews = (text: string, then: { size: number; texts: number }) => {
+    if (size() === then.size) return false;
+    const added = texts.size - then.texts;
+    if (text.length < 2_000 || size() - then.size > added || added > 100) return true;
+    const more = [...texts].slice(then.texts);
+    const small = text.toLowerCase();
+    return more.some(key => small.includes((key.match(/[A-Za-z0-9]+/g) ?? [''])
+      .reduce((a, b) => (b.length > a.length ? b : a)).toLowerCase()));
+  };
+  return { keys, spots, holds, same, add, size, isNews, now: () => ({ size: size(), texts: texts.size }) };
 }
 
 // A request as its address, headers, parameters and body, each alone: most stay the same from one to the next. The body
@@ -91,21 +134,21 @@ export function hideKnownKeys(config: HelperConfig, earlier: unknown, isRef: IsR
   { config: HelperConfig; keys: HiddenKeys; old: HiddenKey[] } {
   const known = memory();
   // How much was known when a part was read last.
-  const read = new Map<string, number[]>();
+  const read = new Map<string, { size: number; texts: number }>();
   // Reads all of them until none says anything new.
   const learn = <T,>(all: T[], from: (one: T) => void) => {
     for (let i = 0; i < MAX_READS; i++) {
-      const before = known.size().join();
+      const before = known.size();
       all.forEach(from);
-      if (known.size().join() === before) return;
+      if (known.size() === before) return;
     }
   };
   const requests = [...(Array.isArray(earlier) ? earlier : []), config].filter(one => one && typeof one === 'object')
     .map(one => partsOf(one).map(part => ({ part, text: JSON.stringify(part) })));
   learn(requests, parts => learn(parts, ({ part, text }) => {
-    const last = read.get(text);
-    if (last && !known.isNews(text.toLowerCase(), last)) return;
-    read.set(text, known.size());
+    const then = read.get(text);
+    if (then && !known.isNews(text, then)) return;
+    read.set(text, known.now());
     known.add(hideKeys(part, isRef, known).keys);
   }));
   const hidden = hideKeys(config, isRef, known);

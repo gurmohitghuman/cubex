@@ -15,8 +15,10 @@ export interface HelperConfig {
   method?: string; endpointUrl?: string; headers?: Pair[]; queryParams?: Pair[]; body?: string;
   responseMapping?: Array<{ jsonPath: string; columnName: string }>; connectionName?: string;
 }
-// How a text is written: as it is (a header), or escaped for the part of the request it is in.
-type Place = 'text' | 'path' | 'query' | 'json' | 'signIn';
+// How a text is written: as it is (a header), or escaped for the part of the request it is in. A parameter's row, the
+// address's query, what follows its # and a form body are each their own: what one can hold as it is, another can't.
+// typed: a sign-in with a "/" in it, which is never put back as it was.
+type Place = 'text' | 'path' | 'query' | 'row' | 'hash' | 'form' | 'json' | 'signIn' | 'typed';
 // A hidden key: its own text, and how each place it was in had it (put back there, it is that again, to the letter).
 // pair: a user name and password from the address.
 export interface HiddenKey { plain: string; raw: Partial<Record<Place, string>>; pair?: boolean }
@@ -37,7 +39,7 @@ const SIGN_IN = /^(\s*(?:[a-z][a-z0-9+.-]*:\/\/)?)(?!\s)((?:\{\{[^{}]*\}\}|(?!\{
 const HOST_END = /^\s*(?:[a-z][a-z0-9+.-]*:\/\/)?[^/\\]*/i;
 const AFTER_HOST = /^((?:\{\{[^{}]*\}\}|(?!\{\{[^{}]*\}\})[^?#])*)(\?[^#]*)?(#[\s\S]*)?$/;
 const isJson = (text: string) => /^\s*(?:\{(?!\{)|\[(?!KEY_\d+\]))/.test(text);
-const bodyPlace = (text: string): Place => (isJson(text) ? 'json' : /^[^\s<]+=/.test(text) ? 'query' : 'text');
+const bodyPlace = (text: string): Place => (isJson(text) ? 'json' : /^[^\s<]+=/.test(text) ? 'form' : 'text');
 
 // change applied to what is around the {{references}} in text, which stay as they are.
 const aroundRefs = (text: string, change: (part: string) => string) =>
@@ -61,13 +63,13 @@ const written = (plain: string, place: Place): string => {
 
 // text by the parts of an address, each changed in its own way.
 function byAddressPart(text: string, change: {
-  signIn: (t: string) => string; path: (t: string) => string; query: (t: string) => string;
+  signIn: (t: string) => string; path: (t: string) => string; query: (t: string) => string; hash: (t: string) => string;
 }): string {
   const signIn = SIGN_IN.exec(text);
   const rest = signIn ? text.slice(signIn[0].length) : text;
   const [, path, query, fragment] = AFTER_HOST.exec(rest) ?? ['', rest];
   return (signIn ? `${signIn[1]}${change.signIn(signIn[2])}@` : '') + change.path(path)
-    + [query, fragment].map(t => (t ? t[0] + change.query(t.slice(1)) : '')).join('');
+    + (query ? `?${change.query(query.slice(1))}` : '') + (fragment ? `#${change.hash(fragment.slice(1))}` : '');
 }
 
 const isPair = (p: unknown): p is Pair =>
@@ -86,7 +88,7 @@ export function hideKeys(
   let n = 0;
   const standIn = (raw: string, place: Place, pair = false): string => {
     // A key left in braces is what is in them, anywhere but where it was.
-    const plain = plainOf(raw, place).replace(/^\{\{([^{}]*)\}\}$/, '$1');
+    const plain = known?.same(raw) ?? plainOf(raw, place).replace(/^\{\{([^{}]*)\}\}$/, '$1');
     const same = byPlain.get(plain) ?? [];
     for (const name of same) {
       const k = keys.get(name)!;
@@ -101,8 +103,8 @@ export function hideKeys(
   // from: where an earlier key is looked for (not in an address's host, which a fix can't change and keep the key).
   const hide = (text: string, spots: Span[], place: Place, from = 0): string => {
     let out = '', at = 0;
-    const again = outsideRefs(text, known?.spots(text) ?? [], isRef).filter(([a]) => a >= from);
-    for (const [a, b] of joinSpans([...spots, ...again])) {
+    const again = (known?.spots(text) ?? []).filter(([a]) => a >= from);
+    for (const [a, b] of joinSpans(outsideRefs(text, joinSpans([...spots, ...again]), isRef))) {
       out += text.slice(at, a) + standIn(text.slice(a, b), place);
       at = b;
     }
@@ -112,18 +114,18 @@ export function hideKeys(
     // Kept as a path's text, so the fix writes it as a sign-in: encoded, which is the repair it needs.
     const meant = meantSignIn(text);
     if (meant) {
-      return `${text.slice(0, meant.start)}${standIn(text.slice(meant.start, meant.end), 'path', true)}@${
+      return `${text.slice(0, meant.start)}${standIn(text.slice(meant.start, meant.end), 'typed', true)}@${
         address(text.slice(meant.end + 1))}`;
     }
     return byAddressPart(text, {
       signIn: t => (t.split(':').every(p => isNoKey(p, isRef)) ? t : standIn(t, 'signIn', true)),
       path: t => hide(t, textSpots(t, reads), 'path', HOST_END.exec(t)![0].length),
-      query: t => hide(t, pairSpots(t, reads), 'query'),
+      query: t => hide(t, pairSpots(t, reads), 'query'), hash: t => hide(t, pairSpots(t, reads), 'hash'),
     });
   };
   const body = (text: string) => {
     const place = bodyPlace(text);
-    return hide(text, place === 'json' ? jsonSpots(text, reads) : place === 'query' ? pairSpots(text, reads)
+    return hide(text, place === 'json' ? jsonSpots(text, reads) : place === 'form' ? pairSpots(text, reads)
       : textSpots(text, reads), place);
   };
   const { method, endpointUrl, headers, queryParams, body: text, responseMapping } = config;
@@ -134,7 +136,7 @@ export function hideKeys(
       key: hide(key, headerNameSpots(key, reads), 'text'), value: hide(value, headerSpots(key, value, reads), 'text'),
     })) } : {}),
     ...(Array.isArray(queryParams) ? { queryParams: queryParams.filter(isPair).map(({ key, value }) => ({
-      key: hide(key, textSpots(key, reads), 'query'), value: hide(value, fieldSpots(key, value, reads), 'query'),
+      key: hide(key, textSpots(key, reads), 'row'), value: hide(value, fieldSpots(key, value, reads), 'row'),
     })) } : {}),
     ...(typeof text === 'string' ? { body: body(text) } : {}),
     ...(Array.isArray(responseMapping) ? { responseMapping } : {}),
@@ -178,9 +180,10 @@ export function putKeysBack<T extends HelperConfig>(
   const config = {
     ...answer,
     ...(answer.endpointUrl !== undefined ? { endpointUrl: byAddressPart(answer.endpointUrl, {
-      signIn: t => back(t, 'signIn'), path: t => back(t, 'path'), query: t => back(t, 'query') }) } : {}),
+      signIn: t => back(t, 'signIn'), path: t => back(t, 'path'), query: t => back(t, 'query'),
+      hash: t => back(t, 'hash') }) } : {}),
     ...(answer.headers ? { headers: pairs(answer.headers, 'text') } : {}),
-    ...(answer.queryParams ? { queryParams: pairs(answer.queryParams, 'query') } : {}),
+    ...(answer.queryParams ? { queryParams: pairs(answer.queryParams, 'row') } : {}),
     ...(answer.body ? { body: back(answer.body, bodyPlace(answer.body)) } : {}),
     // Column names: a stand-in there is only a slip of the model's.
     ...(answer.connectionName ? { connectionName: withoutStandIns(answer.connectionName, keys) } : {}),

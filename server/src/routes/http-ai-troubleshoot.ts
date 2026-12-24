@@ -5,7 +5,7 @@ import { getSheetColumns } from '../lib/sql-helpers';
 import { templateTokenIs } from '../lib/template-token-match';
 import { lookupApiKey } from '../lib/http-api-key-lookup';
 import {
-  KEY_AGAIN, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKeys,
+  KEY_AGAIN, putKeysBack, withoutStandIns, type HelperConfig, type HiddenKey, type HiddenKeys,
 } from '../lib/http-config-keys';
 import { hideEchoes } from '../lib/http-config-key-echo';
 import { hideKnownKeys } from '../lib/http-config-key-memory';
@@ -75,8 +75,8 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     // Upstream error bodies can echo the user's own API key. Hide the keys the request holds or names, then anything
     // else shaped like one (redactSecrets), BEFORE truncating, so one straddling the 800-char boundary is caught.
     // One the request no longer holds reads as a sample: the model has nothing to put it back with.
-    const clean = (text: string) => redactSecrets(hidden.old.reduce((t, key) => hideEchoes(t, new Map([[KEY_AGAIN, key]])),
-      hideEchoes(text, echoes)));
+    const all = [...echoes, ...hidden.old.map((key): [string, HiddenKey] => [KEY_AGAIN, key])];
+    const clean = (text: string) => redactSecrets(hideEchoes(text, all));
     const samplesText = (errorSamples as any[])
       .slice(0, 3)
       .map((s, i) => `Sample ${i + 1}: ${truncate(clean(typeof s === 'string' ? s : JSON.stringify(s)), 800)}`)

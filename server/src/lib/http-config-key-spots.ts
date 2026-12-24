@@ -1,3 +1,4 @@
+// Over 200 lines: every kind of place a key can be in, read by the same few rules.
 // Where the keys are in an HTTP API column's setup, for the AI helper that may not read them (http-config-keys.ts).
 // Names and formats are the pasted cURL command's (curl/key-rules.ts), but this errs the other way: there a finding
 // is something the person must act on, here a hidden text comes back as it was, so whatever sits where a key goes is
@@ -33,12 +34,13 @@ const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
 const NAMED = /([\w.-]{1,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
 // What follows: its start says whether it is a key, then all of it is.
 const VALUE_START = /[^\s"'\\,;&<>]{4,200}/y, VALUE = /[^\s"'\\,;&<>]+/y;
-const ELEMENT = /<([\w:.-]{2,60})(?:\s[^<>]{0,200})?>([^\s<>]{4,})(?=<)/g;
+const ELEMENT = /<([\w:.-]{1,60})(?:\s[^<>]{0,200})?>\s{0,200}([^\s<>]{4,})(?=\s{0,200}<)/g;
 // A form's part sent as multipart, and a key as the part of a path after its name (/token/x).
 const PART = /name="([\w.-]{2,60})"[^\r\n]{0,200}\r?\n(?:[^\r\n]{1,200}\r?\n){0,3}\r?\n(\S{4,})/g;
 const IN_PATH = /\/([\w.-]{2,60})\/([^\s/?#"'\\&<>]{16,})/g;
 // {"name": "api_key", "value": "x"}: the two halves of a pair.
 const LABEL = /^(?:name|key|field|header|param|parameter)$/i;
+const HALF = /^(?:name|value|field|header|param|parameter)$/i;
 
 // A {{name}} is a reference, unless what is in the braces is a key itself.
 const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
@@ -46,17 +48,22 @@ const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
   return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
 };
 
-// spans, but none in a reference's own name: hiding a part of {{name}} or /name would break it. In other braces, all of
-// them: what comes back in a stand-in's braces loses them.
+// spans (in order), but none in a reference's own name: hiding a part of {{name}} or /name would break it. In other
+// braces, all of them: what comes back in a stand-in's braces loses them.
 export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
   if (spans.length === 0) return spans;
   const braces = [...text.matchAll(REFS)].map(m => ({ from: m.index, to: m.index + m[0].length,
     ref: isRef(m[0].slice(2, -2).trim()) }));
+  let first = 0; // both are in order
   return spans.flatMap(([a, b]): Span[] => {
     const before = /\/([a-zA-Z0-9_-]*)$/.exec(text.slice(Math.max(0, a - 200), a));
     const after = /^[a-zA-Z0-9_-]*/.exec(text.slice(b, b + 200))![0];
     if (before && isRef(before[1] + text.slice(a, b) + after)) return [];
-    const cut = braces.filter(({ from, to }) => a < to && b > from && (a > from || b < to));
+    while (first < braces.length && braces[first].to <= a) first++;
+    const cut: typeof braces = [];
+    for (let i = first; i < braces.length && braces[i].from < b; i++) {
+      if (a > braces[i].from || b < braces[i].to) cut.push(braces[i]);
+    }
     if (cut.some(({ ref }) => ref)) return [];
     return [[Math.min(a, ...cut.map(c => c.from)), Math.max(b, ...cut.map(c => c.to))]];
   });
@@ -161,17 +168,26 @@ export function pairSpots(text: string, reads: Reads): Span[] {
 }
 
 // A JSON body, read as text: with a {{name}} in it, it often isn't JSON yet. A list's items go by the list's name, a
-// "value" by the name beside it or the one its object has ({"auth": {"value": "x"}}).
-export function jsonSpots(text: string, reads: Reads): Span[] {
+// "value" by the name beside it or the one its object has ({"auth": {"value": "x"}}). The half of a pair is no name
+// that held a key: it says nothing about the other pairs. A "value" with no other name is one.
+export function jsonSpots(text: string, all: Reads): Span[] {
+  const reads: Reads = { ...all, ...(all.heldKey ? {
+    heldKey: (n, v) => !HALF.test(n) && all.heldKey!(n, v) } : {}) };
   const out: Span[] = textSpots(text, reads);
   let name = '', label = '', value: { at: number; text: string } | null = null;
   const add = (at: number, spots: Span[]) => { for (const [a, b] of spots) out.push([at + a, at + b]); };
   for (const m of text.matchAll(/\{\{[^{}]*\}\}|[{}]|"((?:[^"\\]|\\[\s\S])*)(?:"(\s*:)?|\\?$)|\d[\d.]*/g)) {
     if (m[0].startsWith('{{')) continue;
-    if (m[0] === '{' || m[0] === '}') { label = m[0] === '{' ? name : ''; value = null; continue; }
+    if (m[0] === '{' || m[0] === '}') {
+      if (value && !label) add(value.at, fieldSpots('value', value.text, all));
+      label = m[0] === '{' ? name : '';
+      value = null;
+      continue;
+    }
     const at = m.index + (m[1] === undefined ? 0 : 1), found = m[1] ?? m[0];
     if (m[2] !== undefined) { name = found; add(at, textSpots(found, reads)); continue; }
-    if (m[1] === undefined && found.length < MIN_WEAK) continue; // a count, a port, a page
+    // A count, a port, a page.
+    if (m[1] === undefined && found.length < MIN_WEAK && !reads.heldKey?.(name, found)) continue;
     add(at, fieldSpots(name, found, reads));
     if (LABEL.test(name)) label = found;
     if (name.toLowerCase() === 'value') value = { at, text: found };

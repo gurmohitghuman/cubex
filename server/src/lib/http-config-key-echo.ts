@@ -3,7 +3,7 @@
 // its user), or written another way (encoded once or twice, as \u002B or &#43;, or decoded from Basic), and Cubex
 // keeps the first 400 characters of an error, so one can be cut at the end.
 import type { HiddenKey } from './http-config-keys';
-import { keyText, readText } from './http-config-key-writings';
+import { keyFinder } from './http-config-key-writings';
 
 // Shorter than this, a text is too common to look for in an error message.
 const MIN_ECHO = 6;
@@ -31,19 +31,19 @@ function textsOf({ plain, raw, pair }: HiddenKey): string[] {
   return [...new Set([...whole, ...parts, ...runs, ...inBase64])].filter(t => t.length >= MIN_ECHO);
 }
 
-// keys by what each reads as in the text: its stand-in, or a saved key's {{name}}.
-export function hideEchoes(text: string, keys: Map<string, HiddenKey>): string {
+// keys by what each reads as in the text: its stand-in, a saved key's {{name}}, or a sample.
+export function hideEchoes(text: string, keys: Iterable<[string, HiddenKey]>): string {
   const all = [...keys].flatMap(([name, key]) => textsOf(key).map(look => ({ name, look })))
     .sort((a, b) => b.look.length - a.look.length);
+  const finder = keyFinder(), names = new Map<string, string>();
+  for (const { name, look } of all) if (!names.has(look)) { names.set(look, name); finder.add(look); }
   // The longest first: a part of a key that is hidden whole isn't hidden again.
-  const find = readText(text), found: Array<{ a: number; b: number; name: string }> = [];
-  for (const { name, look } of all) {
-    for (const [a, b] of find(keyText(look))) {
-      if (!found.some(f => a < f.b && b > f.a)) found.push({ a, b, name });
-    }
-  }
-  let out = text;
-  for (const { a, b, name } of found.sort((x, y) => y.a - x.a)) out = out.slice(0, a) + name + out.slice(b);
+  const taken = new Uint8Array(text.length);
+  const found = finder.find(text).sort((x, y) => y.key.length - x.key.length || y.b - y.a - (x.b - x.a))
+    .filter(({ a, b }) => !taken.subarray(a, b).includes(1) && taken.fill(1, a, b));
+  let out = '', at = 0;
+  for (const { a, b, key } of found.sort((x, y) => x.a - y.a)) { out += text.slice(at, a) + names.get(key)!; at = b; }
+  out += text.slice(at);
   // Cut off at the end: the longest start of a key that the text ends with, before any closing marks and a note of
   // Cubex's own in brackets.
   const [after] = /["'\])}\s.*\u2026]*(?: \([^()]*\))?["'\])}\s.*\u2026]*$/.exec(out.slice(-300)) ?? [''];

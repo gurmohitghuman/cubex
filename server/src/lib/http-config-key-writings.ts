@@ -66,9 +66,6 @@ function readPlain(text: string): Plain {
   return { bytes: bytes.replace(/[\n\r\t\b\f+]/g, c => SAME[c]).toLowerCase(), slashes, at: { from, bare, to } };
 }
 
-function* placesOf(part: string, text: string): Generator<number> {
-  if (part) for (let at = text.indexOf(part); at >= 0; at = text.indexOf(part, at + part.length)) yield at;
-}
 // In order, and one where they overlap.
 export function joinSpans(spans: Span[]): Span[] {
   const out: Span[] = [];
@@ -79,33 +76,91 @@ export function joinSpans(spans: Span[]): Span[] {
   return out;
 }
 
-// Reads a text once, for any number of keys.
-export function readText(text: string): (key: KeyText) => Span[] {
-  const small = text.toLowerCase();
-  let read: Plain | undefined;
-  return ({ plain, forms, run, startsBare, slashes }) => {
-    if (!small.includes(run)) return [];
-    const { bytes, at } = read ??= readPlain(text);
-    const out: Span[] = [];
-    for (const s of placesOf(plain, bytes)) {
-      const e = s + plain.length - 1;
-      if (!at) { out.push([s, e + 1]); continue; }
-      // Its own backslashes at the end aren't in what is read plain: they are all there is before the next character.
-      out.push([(startsBare ? at.bare : at.from)[s], slashes ? at.bare[e + 1] ?? text.length : at.to[e]]);
-    }
-    // As Cubex writes it, too: next to other text the two can read as one (a key's "%" before "41").
-    for (const form of at ? forms : []) for (const s of placesOf(form, text)) out.push([s, s + form.length]);
-    return joinSpans(out);
+// Texts looked for all at once, by how they start: reading a text takes as long for one as for thousands of them.
+const START = 6;
+const FEW = 12;
+interface Sought<T> { text: string; what: T }
+function lookup<T>() {
+  const long: Sought<T>[] = [], short: Sought<T>[] = [], byStart = new Map<string, Sought<T>[]>();
+  return {
+    add(text: string, what: T): void {
+      if (!text) return;
+      const one = { text, what }, start = text.slice(0, START);
+      if (text.length < START) { short.push(one); return; }
+      long.push(one);
+      const same = byStart.get(start);
+      if (same) same.push(one); else byStart.set(start, [one]);
+    },
+    // Each place of each, none of one text over another of the same.
+    each(inText: string, found: (at: number, text: string, what: T) => void): void {
+      const few = long.length <= FEW;
+      for (const { text, what } of few ? [...short, ...long] : short) {
+        for (let at = inText.indexOf(text); at >= 0; at = inText.indexOf(text, at + text.length)) found(at, text, what);
+      }
+      if (few) return;
+      const next = new Map<Sought<T>, number>();
+      for (let at = 0; at + START <= inText.length; at++) {
+        for (const one of byStart.get(inText.slice(at, at + START)) ?? []) {
+          if (at < (next.get(one) ?? 0) || !inText.startsWith(one.text, at)) continue;
+          next.set(one, at + one.text.length);
+          found(at, one.text, one.what);
+        }
+      }
+    },
   };
 }
 
-// run: its longest run of letters and digits, which is in every writing of it as it is.
-export interface KeyText { plain: string; forms: string[]; run: string; startsBare: boolean; slashes: boolean }
-export function keyText(key: string): KeyText {
-  let encoded = key;
-  try { encoded = encodeURIComponent(key); } catch { /* half a character */ }
-  const { bytes: plain, slashes } = readPlain(key);
-  return { plain, slashes, forms: [...new Set([key, encoded, JSON.stringify(key).slice(1, -1)])],
-    run: (key.match(/[A-Za-z0-9]+/g) ?? ['']).reduce((a, b) => (b.length > a.length ? b : a)).toLowerCase(),
-    startsBare: /^[A-Za-z0-9]/.test(key) };
+// How much of the backslashes after a key are its own: as many as it ends in, or twice that for each time it was
+// escaped. One more is the next character's.
+function ownSlashes(after: string, key: string): number {
+  if (!/^\\+$/.test(after)) return after.length;
+  let own = /\\*$/.exec(key)![0].length || 1;
+  while (own * 2 <= after.length) own *= 2;
+  return Math.min(own, after.length);
+}
+
+export interface Found { a: number; b: number; key: string }
+// Finds any number of keys in a text.
+export function keyFinder() {
+  const plains = lookup<{ key: string; startsBare: boolean; slashes: boolean }>(), forms = lookup<string>();
+  let isEmpty = true;
+  return {
+    // written: how it was somewhere, next to the ways Cubex writes it. Looked for as they are too, since next to other
+    // text the two can read as one (a key's "ac" after a "%").
+    add(key: string, written: string[] = []): void {
+      isEmpty = false;
+      const { bytes, slashes } = readPlain(key);
+      plains.add(bytes, { key, slashes, startsBare: /^[A-Za-z0-9]/.test(key) });
+      let encoded = key;
+      try { encoded = encodeURIComponent(key); } catch { /* half a character */ }
+      const small = encoded.replace(/%../g, code => code.toLowerCase());
+      const all = [key, encoded, small, JSON.stringify(key).slice(1, -1), ...written];
+      for (const form of new Set(all)) forms.add(form, key);
+    },
+    find(text: string): Found[] {
+      const out: Found[] = [];
+      if (isEmpty) return out;
+      const { bytes, at } = readPlain(text);
+      plains.each(bytes, (s, plain, { key, startsBare, slashes }) => {
+        const e = s + plain.length - 1;
+        if (!at) { out.push({ a: s, b: e + 1, key }); return; }
+        // Backslashes at its end aren't in what is read plain: they are all there is before the next character.
+        const own = slashes ? ownSlashes(text.slice(at.to[e], at.bare[e + 1] ?? text.length), key) : 0;
+        out.push({ a: (startsBare ? at.bare : at.from)[s], b: at.to[e] + own, key });
+      });
+      if (at) forms.each(text, (a, form, key) => out.push({ a, b: a + form.length, key }));
+      return out;
+    },
+  };
+}
+
+// Whether text is key, written another way: escaped or encoded up to three times.
+export function isWritingOf(text: string, key: string): boolean {
+  const ways = [(t: string) => JSON.parse(`"${t}"`) as string, decodeURIComponent];
+  let now = [text];
+  for (let i = 0; i < 4; i++) {
+    if (now.includes(key)) return true;
+    now = now.flatMap(t => ways.flatMap(way => { try { return [way(t)]; } catch { return []; } }));
+  }
+  return false;
 }
