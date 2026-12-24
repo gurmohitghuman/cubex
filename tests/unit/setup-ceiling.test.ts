@@ -155,7 +155,7 @@ assert.match(noPrice.message, /No price is known for "Guess \(Output\)".*allow_u
 const allowed = await apply(unpricedId, { estimate_only: true, max_cost_usd: 100, allow_unpriced: true })
 assert.ok('ok' in allowed && 'estimate' in allowed.ok && allowed.ok.estimate.over_ceiling === false)
 assert.match(allowed.ok.estimate.ceiling_note ?? '',
-  /last rows: it stops once what was billed reaches the \$100\.00 ceiling \(max_cost_usd\)\. Rows already out then can/)
+  /last rows: it stops once what was billed reaches the \$100\.00 ceiling \(max_cost_usd\), and can pass that/)
 assert.equal(count('SELECT COUNT(*) FROM setup_runs'), 0)
 const nitroId = setupOf('Nitro', { v: 1, inputs: ['Name'], keys: [], steps: [ai('Fast', 'test/priced:nitro')] })
 const nitro = await apply(nitroId, { estimate_only: true, max_cost_usd: 100 })
