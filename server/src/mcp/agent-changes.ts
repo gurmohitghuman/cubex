@@ -39,6 +39,18 @@ export const CHANGES_RECORDED_AFTER = 'v0.8.12';
 // Newest first.
 export const AGENT_CHANGES: ReleaseChanges[] = [
   {
+    version: 'v0.8.61',
+    changes: [
+      {
+        change: 'server',
+        summary: 'A call with more than 100 wrong values is refused with the first five named, not a line for every '
+          + 'one.',
+        details: 'Every value of a list is checked: fix them all (often one wrong type for the whole list), not only '
+          + 'the ones named.',
+      },
+    ],
+  },
+  {
     version: 'v0.8.60',
     changes: [
       {

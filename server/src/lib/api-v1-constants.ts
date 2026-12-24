@@ -143,3 +143,11 @@ export const MCP_LIST_CACHE_TTL_MS = 5 * 60 * 1000;
 // define come from outside the JSON-RPC reserved range (-32768 to -32000);
 // 403 for the HTTP status it goes with.
 export const MCP_FORBIDDEN_ORIGIN_CODE = -31403;
+
+// A tool call whose arguments have more wrong values than this is refused with the first few, before the schema
+// library makes an error for each (mcp/argument-problems.ts); up to this many, every one is listed.
+export const MAX_ARGUMENT_PROBLEMS = 100;
+export const SHOWN_ARGUMENT_PROBLEMS = 5;
+// List items and fields an /mcp request holds besides a tool's arguments (mcp/request-fields.ts): the method, the
+// client's name, icons and capabilities. Real requests hold a few dozen.
+export const MCP_MAX_REQUEST_FIELDS = 1000;
