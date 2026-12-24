@@ -101,7 +101,7 @@ class Walk {
   }
 
   // `..`: the rest of the path from the value itself, then from everything in it. A value with no list or object in
-  // it isn't kept in nothing: it is reached through its parent, which is kept, and once from each `..` step before.
+  // it isn't kept in nothing: it is reached through its parent, which is kept, and a few times from the steps before.
   private under(step: Step, val: any, name: Name, found: Found): boolean {
     if (step.nothing?.has(val)) return false;
     if (this.visit(step.next, val, name, false, found)) return true;
