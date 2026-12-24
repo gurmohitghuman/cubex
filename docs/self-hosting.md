@@ -273,14 +273,14 @@ server {
 
 ### Docker instead of the installer
 
-Two changes make a Docker install as safe as the steps above. Make both in the folder you cloned (see [Docker](other-ways-to-run.md#docker)). First, in `docker-compose.override.yaml`, change the port line to `"127.0.0.1:3002:3002"`. Ports that Docker publishes skip the `ufw` firewall, so the default `"3002:3002"` would put Cubex on the internet over plain HTTP. Second, set the password before the first start. The compose file reads it from `SERVICE_PASSWORD_CUBEX`:
+Docker publishes Cubex on `127.0.0.1` only, so nothing outside the server can open it until Caddy does. Set the password before the first start, in the folder you cloned (see [Docker](other-ways-to-run.md#docker)), or whoever opens your address first chooses it. The compose file reads it from `SERVICE_PASSWORD_CUBEX`:
 
 ```bash
 echo "SERVICE_PASSWORD_CUBEX=$(openssl rand -base64 18)" >> .env
 docker compose up -d
 ```
 
-`cat .env` shows the password. Then add Caddy as in step 4. Your data lives in the `cubex-data` volume. To back it up, copy the backup script into the container (again after each rebuild) and run it there. The snapshot lands in the volume, next to `cubex.db`:
+`cat .env` shows the password. Leave `CUBEX_HOST` unset: ports that Docker publishes skip the `ufw` firewall, so `0.0.0.0` would put Cubex on the internet over plain HTTP. Then add Caddy as in step 4. Your data lives in the `cubex-data` volume. To back it up, copy the backup script into the container (again after each rebuild) and run it there. The snapshot lands in the volume, next to `cubex.db`:
 
 ```bash
 docker compose cp scripts cubex:/app/scripts

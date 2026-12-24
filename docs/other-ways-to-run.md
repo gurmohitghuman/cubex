@@ -23,7 +23,17 @@ git clone https://github.com/gurmohitghuman/cubex.git && cd cubex
 docker compose up -d
 ```
 
-Open http://localhost:3002 and choose a password. Settings go under `environment:` in `docker-compose.yaml`, your data lives in the `cubex-data` volume, and `docker compose exec cubex npm run reset-password` resets the password. On a server, make the two changes in [Docker instead of the installer](self-hosting.md#docker-instead-of-the-installer) first.
+Open http://localhost:3002 and choose a password. Settings go under `environment:` in `docker-compose.yaml`, your data lives in the `cubex-data` volume, and `docker compose exec cubex npm run reset-password` resets the password. On a server, see [Docker instead of the installer](self-hosting.md#docker-instead-of-the-installer).
+
+Only the computer that runs it can open Cubex. To open it from other devices on your network, set a password and the address first, in a `.env` file in the same folder:
+
+```bash
+echo "SERVICE_PASSWORD_CUBEX=$(openssl rand -base64 18)" >> .env
+echo "CUBEX_HOST=0.0.0.0" >> .env
+docker compose up -d
+```
+
+`cat .env` shows the password, which counts only on a new install: one that already has a password keeps it. `0.0.0.0` means every address this computer has, over plain HTTP, and ports Docker publishes skip the `ufw` firewall. On a server that the internet can reach, keep the default and put HTTPS in front.
 
 ## From source
 

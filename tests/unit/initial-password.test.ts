@@ -4,7 +4,8 @@
 // instead of leaving setup open); a valid value creates the account and its
 // settings row with a hash that verifies; once the account exists, any value
 // (even an unusable one) is ignored and the stored password is untouched; and
-// setup's createAccount can't add a second account.
+// setup's createAccount can't add a second account. Until a password exists, a start that listens on every address
+// says so in the log.
 import assert from 'node:assert/strict'
 import dbMod from '../../server/src/lib/db'
 import migMod from '../../server/src/db/migrate'
@@ -12,7 +13,7 @@ import accountMod from '../../server/src/services/account'
 import passwordMod from '../../server/src/lib/password'
 const { db } = dbMod as typeof import('../../server/src/lib/db')
 const { runMigrations } = migMod as typeof import('../../server/src/db/migrate')
-const { accountExists, createAccount, createAccountFromEnv } =
+const { accountExists, createAccount, createAccountFromEnv, openSetupWarning } =
   accountMod as typeof import('../../server/src/services/account')
 const { verifyPassword } = passwordMod as typeof import('../../server/src/lib/password')
 
@@ -27,6 +28,10 @@ async function main(): Promise<void> {
   assert.equal(accountExists(), false)
   console.log('ok   unset or empty: no account')
 
+  assert.match(openSetupWarning(undefined) ?? '', /No password yet: whoever opens Cubex first chooses it/)
+  assert.equal(openSetupWarning('127.0.0.1'), null)
+  console.log('ok   no account, every address: the log warns; this computer only: it doesn\'t')
+
   await assert.rejects(createAccountFromEnv('short'), /INITIAL_PASSWORD can't be used/)
   assert.equal(accountExists(), false)
   console.log('ok   unusable value: throws, creates nothing')
@@ -39,6 +44,7 @@ async function main(): Promise<void> {
   assert.equal(settings.c, 1)
   console.log('ok   valid value: account + settings row, password verifies')
 
+  assert.equal(openSetupWarning(undefined), null)
   assert.equal(await createAccountFromEnv('a-different-pass'), 'exists')
   assert.equal(await createAccountFromEnv('short'), 'exists')
   assert.deepEqual(users(), [user])

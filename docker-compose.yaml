@@ -3,10 +3,11 @@
 #   Coolify: create a resource from this repository with the "Docker Compose"
 #     build pack. Coolify gives the app a domain, routes it to port 3002 and
 #     generates the password (README: "Deploy on Coolify").
-#   Docker:  `docker compose up -d`, then open http://localhost:3002. The port
-#     is published by docker-compose.override.yaml, which plain Docker merges in
-#     automatically and Coolify never reads, so a Coolify install is reachable
-#     only through its domain.
+#   Docker:  `docker compose up -d`, then open http://localhost:3002 on the same
+#     computer (CUBEX_HOST in .env opens it to others). The port is published by
+#     docker-compose.override.yaml, which plain Docker merges in automatically
+#     and Coolify never reads, so a Coolify install is reachable only through its
+#     domain.
 services:
   cubex:
     build:
@@ -19,7 +20,8 @@ services:
       - SERVICE_URL_CUBEX_3002
       # Coolify generates SERVICE_PASSWORD_CUBEX (shown under Environment
       # Variables), so the account exists before anyone can open the app.
-      # Empty under plain Docker, where the first visitor chooses the password.
+      # Empty under plain Docker unless .env sets it: the first visitor then
+      # chooses the password.
       - INITIAL_PASSWORD=${SERVICE_PASSWORD_CUBEX:-}
       # Settings. On Coolify these appear under Environment Variables, where
       # you can change them; Coolify passes a setting to the container only if
