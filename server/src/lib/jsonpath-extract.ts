@@ -1,5 +1,5 @@
-import { JSONPath } from 'jsonpath-plus';
 import { WEBHOOK_MAX_JSONPATH_LEN } from './constants';
+import { firstMatch } from './jsonpath-first';
 import { literalSteps, readLiteral } from './jsonpath-literal';
 
 // Allowlist matching EXACTLY the grammar the client path-builder
@@ -86,7 +86,7 @@ export function validateHttpJsonPath(path: string): PathValidation {
 // Resolve a JSONPath against a payload, surfacing the distinction the caller needs:
 //   - matched   : the first matched value (may itself be null/object/array)
 //   - matched=false, no error : path simply didn't match (-> blank cell, normal)
-//   - error set : the path was malformed / JSONPath threw (-> caller may flag partial)
+//   - error set : the path was malformed or looked through too much (-> caller may flag partial)
 export interface ExtractOutcome {
   matched: boolean;
   value: any;
@@ -95,24 +95,20 @@ export interface ExtractOutcome {
 
 export function extractOutcome(payload: any, jsonPath: string): ExtractOutcome {
   // `.name`, `["key"]` and `[n]` steps (what the click-to-map builder makes) are read
-  // literally first (jsonpath-literal.ts). Only when that finds nothing does jsonpath-plus
-  // read the path, as it always did: where the key is there it reads the same value, so a
-  // saved path keeps its meaning (a wildcard, list or range in quotes where no such key
-  // exists, a key saved with a raw backslash), and only what it misread changes.
+  // literally first (jsonpath-literal.ts). Only when that finds nothing is the path read
+  // as jsonpath-plus reads it, up to its first match (jsonpath-first.ts), as it always was:
+  // where the key is there both read the same value, so a saved path keeps its meaning (a
+  // wildcard, list or range in quotes where no such key exists, a key saved with a raw
+  // backslash), and only what jsonpath-plus misread changes.
   const steps = typeof jsonPath === 'string' ? literalSteps(jsonPath) : null;
   if (steps) {
     const got = readLiteral(payload, steps);
     if (got.matched) return got;
   }
   try {
-    // eval:false disables filter `[?(...)]` and script `[(...)]` expression
-    // evaluation (which jsonpath-plus runs via the JS engine). Neither the HTTP
-    // nor the webhook click-to-map builder produces those, so disabling them is a
-    // no-op for legitimate paths and closes a server-side code-execution surface
-    // — important because webhook mapping paths run on every UNAUTHENTICATED POST.
-    const result = JSONPath({ path: jsonPath, json: payload, eval: false });
-    if (Array.isArray(result) && result.length > 0) return { matched: true, value: result[0] };
-    return { matched: false, value: null };
+    // Filter `[?(...)]` and script `[(...)]` steps are refused there, never evaluated:
+    // webhook mapping paths run on every UNAUTHENTICATED POST.
+    return firstMatch(payload, jsonPath);
   } catch (error) {
     // A literal path jsonpath-plus can't parse (a top-level `@type`) simply isn't there in this reply.
     if (steps) return { matched: false, value: null };
@@ -126,7 +122,7 @@ export function extractOutcome(payload: any, jsonPath: string): ExtractOutcome {
 // malformed mapping path can mark the delivery 'partial'.
 //
 // Path dialect: the builder's steps read literally (jsonpath-literal.ts), anything
-// else by jsonpath-plus. Callers MUST build paths that bracket-quote keys
+// else as jsonpath-plus reads it. Callers MUST build paths that bracket-quote keys
 // containing dots/spaces/hyphens/quotes (e.g. $["event.type"], $.data["first name"]);
 // a naive `${path}.${key}` for a key like "event.type" would wrongly read a nested
 // `event.type` object. The client builder (json-mapping/jsonPath.ts) and the server
