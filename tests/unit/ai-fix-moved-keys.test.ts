@@ -124,6 +124,9 @@ check('a new key typed where the last fix put one, or left a place for one, is h
     ['address', (k: string) => ({ endpointUrl: `https://api.acme.com/v1?n=1&q=${k}` })],
     ['JSON', (k: string) => ({ body: `{"n": "1", "q": "${k}"}` })], ['form', (k: string) => ({ body: `n=1&q=${k}` })],
     ['no quotes', (k: string) => ({ body: `{n: 1, 'q': '${k}'}` })], ['brackets', (k: string) => param('f[a]', k)],
+    // Around a {{column}}, as the form does.
+    ['encoded value', (k: string) =>
+      param('q', k.split(/(\{\{.*?\}\})/).map((t, i) => (i % 2 ? t : encoded(t))).join(''))],
     ['encoded brackets', (k: string) => ({ endpointUrl: `https://api.acme.com/v1?f%5Ba%5D=${k}` })],
     ['element', (k: string) => ({ body: `<a><trace>${k}</trace></a>` })],
     ['pair', (k: string) => ({ body: `{"headers": [{"name": "X-Trace", "value": "${k}"}]}` })],
@@ -136,8 +139,10 @@ check('a new key typed where the last fix put one, or left a place for one, is h
     ['list', (k: string) => ({ body: `{"q": ["${k}"]}` })],
     ['multipart', (k: string) => ({ body: `--x\r\nContent-Disposition: form-data; name="q1"\r\n\r\n${k}\r\n--x--` })],
     ['whole header in the name box', (k: string) => header(`X-Trace: ${k}`, '')]] as const) {
-    const more = place === 'header' ? [`Token ${KEY}`, `Api Token ${KEY}`, `Bearer ${KEY}`, 'Token YOUR_API_KEY',
-      `OAuth2 ${KEY}`, `v1 ${KEY}`, `key=${KEY}`, 'OAuth2 YOUR_API_KEY'] : []
+    const more = /^(?:header|encoded value)$/.test(place) ? [
+      `Token ${KEY}`, `Api Token ${KEY}`, `Bearer ${KEY}`, 'Token YOUR_API_KEY',
+      `OAuth2 ${KEY}`, `v1 ${KEY}`, `key=${KEY}`, 'OAuth2 YOUR_API_KEY',
+      `{{Domain}}${KEY}`, `{{ Domain }}${KEY}-{{Domain}}`] : []
     if (!/element|multipart|no quotes|one letter|own line/.test(place)) more.push('<your key>')
     for (const old of [KEY, 'YOUR_API_KEY', ...more]) {
       const now = { ...base, ...at(NEW) }
@@ -250,11 +255,16 @@ check('many keys are known as well as a few', () => {
   const asked = { ...base, headers: many.map((k, i) => ({ key: `X-Api-Key-${i}`, value: k })) }
   const now = { ...base, body: many.map(k => encoded(`<${k}>`)).join(' ') }
   assert.equal(leaks(shownOf(now, [asked]).config, many), undefined)
+  // Alike at the start, each as long as another or not.
+  const alike = Array.from({ length: 40 }, (_, i) => `alike-${'x'.repeat(i % 7)}${i}z`)
+  const both = { ...base, headers: alike.map((k, i) => ({ key: `X-Api-Key-${i}`, value: k })) }
+  assert.equal(leaks(shownOf({ ...base, body: alike.join(' ') }, [both]).config, alike), undefined)
 })
 check('a sign-in is known in base64 too, and its password alone', () => {
   const asked = { ...base, endpointUrl: `https://me:${KEY}@api.acme.com/v1` }
   for (const [value, had] of [[Buffer.from(`me:${KEY}`).toString('base64'), asked], [KEY, asked],
-    [KEY, { ...base, ...header('X-Auth', `me:${KEY}`) }]] as const) {
+    [KEY, { ...base, ...header('X-Auth', `me:${KEY}`) }],
+    [`me:${KEY}`, { ...base, endpointUrl: `https://me:${KEY}%3A@api.acme.com/v1` }]] as const) {
     assert.deepEqual(shownOf({ ...base, body: `x ${value} y` }, [had]).config.body, 'x [KEY_1] y')
   }
 })
@@ -273,19 +283,56 @@ check('a column whose name holds a key, or reads like one, is still that column'
   const { config: shown, keys } = shownOf(typed, [{ ...base, ...header('X-Api-Key', KEY) }])
   assert.deepEqual([shown.headers![0].value, putKeysBack(shown, keys, true).config], ['[KEY_1]', typed])
 })
+check('a key next to a column is hidden up to it, the first time and once moved; the column stays', () => {
+  const isColumn = (name: string) => ['Full Name', 'Domain'].includes(name)
+  const known = [{ ...base, ...header('X-Api-Key', KEY) }]
+  for (const text of [`token=${KEY}-{{Full Name}}`, `token={{Full Name}}${KEY}`,
+    `token={{ Domain }}${KEY}{{Full Name}}`,
+    `https://cb.co/?token=${KEY}{{Full Name}}`, `Bearer ${KEY}{{Full Name}}`, `api_key: ${KEY}/{{ Domain }}`]) {
+    for (const part of [header('X-Callback', text), { body: `{"q": "${text}"}` }, { body: `note ${text}` },
+      param('q', text), { endpointUrl: `https://api.acme.com/${text.replace(/^.*\?/, '').replace(': ', '=')}` }]) {
+      for (const earlier of [[], known]) {
+        const now = { ...base, ...part }, { config: shown, keys } = hideKnownKeys(now, earlier, isColumn)
+        assert.equal(leaks(shown, [KEY]), undefined, JSON.stringify(shown))
+        // Hidden with the key or left as it is, never in part.
+        assert.ok(!/[{}]{2}/.test([shown.endpointUrl, shown.body!.replace(/^\{|\}$/g, ''), ...[...shown.headers!,
+          ...shown.queryParams!].map(p => p.value)].join(' ').replace(/\{\{ ?(?:Full Name|Domain) ?\}\}/g, '')),
+        JSON.stringify(shown))
+        assert.deepEqual(putKeysBack(shown, keys, true).config, now)
+      }
+    }
+  }
+})
+check('a key next to a column whose name has a & in it, and two of them glued together', () => {
+  const isColumn = (name: string) => ['R&D Team', 'Full Name'].includes(name)
+  for (const part of [{ body: `n=1&token=${KEY}{{R&D Team}}` },
+    { endpointUrl: `https://a.co/v1?token=${KEY}{{R&D Team}}` },
+    param('q', `/token/${NEW}%2B7/token/${KEY}={{Full Name}}`),
+    { body: `Bearer ${NEW}{{Full Name}}:Bearer ${KEY}` }, { endpointUrl: `https://a.co/token/${KEY}{{Full Name}}` }]) {
+    const now = { ...base, ...part }, { config: shown, keys } = hideKnownKeys(now, [], isColumn)
+    assert.equal(leaks(shown, [KEY, NEW]), undefined, JSON.stringify(shown))
+    assert.deepEqual(putKeysBack(shown, keys, true).config, now)
+  }
+})
 check('a key moved again is the same key, however it was escaped where it was', () => {
-  const key = `${KEY}\\`, json = (t: string) => JSON.stringify(t).slice(1, -1)
-  const first = { ...base, ...header('X-Api-Key', key) }
-  const second = { ...base, body: `{"query": "${json(`{ me(id: "${json(key)}") }`)}"}` }
-  const { config: shown, keys } = shownOf(second, [first])
-  assert.equal(leaks(shown, [KEY]), undefined)
-  const moved = putKeysBack({ ...base, ...header('X-Other', '[KEY_1]') }, keys, true).config
-  assert.deepEqual(moved.headers, [{ key: 'X-Other', value: key }])
+  const json = (t: string) => JSON.stringify(t).slice(1, -1)
+  for (const key of [`${KEY}\\`, `${KEY}\\\\\\`, `${KEY}%5C`, `${KEY}%255C%5C`, KEY]) {
+    const first = { ...base, ...header('X-Api-Key', key) }
+    const second = { ...base, body: `{"query": "${json(`{ me(id: "${json(key)}") }`)}"}` }
+    const { config: shown, keys } = shownOf(second, [first])
+    assert.equal(leaks(shown, [KEY]), undefined)
+    const moved = putKeysBack({ ...base, ...header('X-Other', '[KEY_1]') }, keys, true).config
+    assert.deepEqual(moved.headers, [{ key: 'X-Other', value: key }])
+  }
 })
 check('an error: the longest key it repeats is hidden whole, and one next to a % too', () => {
   const pair = (plain: string) => ({ plain, raw: {} })
   assert.equal(hideEchoes(`bad ${KEY} and ${KEY.slice(0, 9)}`,
     [['[KEY_1]', pair(KEY.slice(0, 9))], ['YOUR_API_KEY', pair(KEY)]]), 'bad YOUR_API_KEY and [KEY_1]')
+  const typed = { plain: `${KEY}\\`, raw: { row: `${KEY}%5C`, json: `${KEY}\\\\` } }
+  for (const end of ['\\', '\\\\', '%5C', '%255C']) {
+    assert.equal(hideEchoes(`bad ${KEY}${end} here`, [['[KEY_1]', typed]]), 'bad [KEY_1] here', end)
+  }
   assert.equal(hideEchoes('100%aC4%2b7d5AE', [['[KEY_1]', pair('aC4+7d5AE')]]), '100%[KEY_1]')
 })
 check('a stand-in the model put in braces with more text is put back without them', () => {
@@ -331,6 +378,10 @@ check('long requests are read quickly, whatever they hold', () => {
   const asked = { ...base, ...header('X-Api-Key', KEY) }
   time('spaces', header('X-Trace', `${' '.repeat(100_000)}9${KEY}`))
   time('keys', { body: JSON.stringify(Array.from({ length: 5_000 }, (_, i) => ({ password: `k${i}Zq9` }))) }, [])
+  const alike = Array.from({ length: 5_000 }, (_, i) => ({ key: `item_${10_000 + i}` }))
+  time('keys alike', { body: JSON.stringify(alike) }, [])
+  time('short keys', { body: JSON.stringify(Array.from({ length: 8_000 }, (_, i) =>
+    ({ password: (i + 50_000).toString(36).padStart(4, 'z') }))) }, [])
   time('glued', { body: KEY.repeat(10_000) })
   time('references', { body: `${KEY}{{a}}`.repeat(10_000) })
   time('apart', { body: `{"q": "${`${KEY} `.repeat(10_000)}"}` })

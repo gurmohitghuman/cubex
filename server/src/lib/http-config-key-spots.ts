@@ -31,13 +31,16 @@ const MIN_WEAK = 6;
 // "api_key": "x", escaped quotes included) and <apiKey>x</apiKey>. Lengths are bounded, so a long text stays quick.
 const SIGN_IN = /:\/\/([^\s/?#"'<>\\@:]{0,200}:[^\s/?#"'<>\\@]{1,300})(?=@)/g;
 const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
+// A {{column}} next to a key is read whole, with the spaces in its name; here next to the other, which can end sooner.
+const SCHEMED_COLUMN = /\b(?:bearer|basic)\s{1,5}((?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){8,})/gi;
 const NAMED = /([\w.-]{1,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
 // What follows: its start says whether it is a key, then all of it is.
-const VALUE_START = /[^\s"'\\,;&<>]{4,200}/y, VALUE = /[^\s"'\\,;&<>]+/y;
+const VALUE_START = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){4,200}/y;
+const VALUE = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>])+/y;
 const ELEMENT = /<([\w:.-]{1,60})(?:\s[^<>]{0,200})?>\s{0,200}([^\s<>]{4,})(?=\s{0,200}<)/g;
 // A form's part sent as multipart, and a key as the part of a path after its name (/token/x).
 const PART = /name="([\w.-]{2,60})"[^\r\n]{0,200}\r?\n(?:[^\r\n]{1,200}\r?\n){0,3}\r?\n(\S{4,})/g;
-const IN_PATH = /\/([\w.-]{2,60})\/([^\s/?#"'\\&<>]{16,})/g;
+const IN_PATH = /\/([\w.-]{2,60})\/([^\s/?#"'\\&<>{}]{16,})/g;
 // {"name": "api_key", "value": "x"}: the two halves of a pair.
 const LABEL = /^(?:name|key|field|header|param|parameter)$/i;
 const HALF = /^(?:name|value|field|header|param|parameter)$/i;
@@ -48,8 +51,8 @@ const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
   return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
 };
 
-// spans (in order), but none in a reference's own name: hiding a part of {{name}} or /name would break it. In other
-// braces, all of them: what comes back in a stand-in's braces loses them.
+// spans (in order) without what they take of a reference: hiding a part of {{name}} or /name would break it, and the
+// key next to it stays hidden. Of other braces, all of them: what comes back in a stand-in's braces loses them.
 export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
   if (spans.length === 0) return spans;
   const braces = [...text.matchAll(REFS)].map(m => ({ from: m.index, to: m.index + m[0].length,
@@ -64,8 +67,10 @@ export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
     for (let i = first; i < braces.length && braces[i].from < b; i++) {
       if (a > braces[i].from || b < braces[i].to) cut.push(braces[i]);
     }
-    if (cut.some(({ ref }) => ref)) return [];
-    return [[Math.min(a, ...cut.map(c => c.from)), Math.max(b, ...cut.map(c => c.to))]];
+    for (const { from, to, ref } of cut) {
+      if (!ref) { a = Math.min(a, from); b = Math.max(b, to); } else if (from <= a) a = to; else b = from;
+    }
+    return a < b ? [[a, b]] : [];
   });
 }
 
@@ -108,7 +113,7 @@ export function textSpots(text: string, reads: Reads): Span[] {
     if (!isNoKey(value, reads.isRef)) out.push([end - value.length, end]);
   };
   for (const m of text.matchAll(SIGN_IN)) if (!m[1].split(':').every(p => isNoKey(p, reads.isRef))) add(m, m[1]);
-  for (const m of text.matchAll(SCHEMED)) add(m, m[1]);
+  for (const re of [SCHEMED, SCHEMED_COLUMN]) for (const m of text.matchAll(re)) add(m, m[1]);
   for (const re of [ELEMENT, PART]) for (const m of text.matchAll(re)) if (countsAsKey(m[1], m[2], reads)) add(m, m[2]);
   for (const m of text.matchAll(IN_PATH)) if (strengthOf(m[1]) && looksLikeKey(m[2])) add(m, m[2]);
   // Name by name, each value read apart: it can hold an address with a key in it (url=https://x.co/?api_key=…).
@@ -145,11 +150,11 @@ export function headerNameSpots(name: string, reads: Reads): Span[] {
 export function fieldSpots(name: string, value: string, reads: Reads): Span[] {
   if (countsAsKey(name, value, reads)) return wholeFrom(value, 0, reads);
   const spots = textSpots(value, reads);
-  if (spots.length > 0 || !value.includes('%')) return spots;
-  // An address with a user and password in it, encoded to be a parameter.
+  if (!value.includes('%')) return spots;
+  // An address with a user and password in it, encoded to be a parameter, or another key that is only seen decoded.
   let plain = value;
   try { plain = decodeURIComponent(value); } catch { /* not encoded */ }
-  return textSpots(plain, reads).length > 0 ? wholeFrom(value, 0, reads) : [];
+  return textSpots(plain, reads).length > spots.length ? wholeFrom(value, 0, reads) : spots;
 }
 
 // "a=1&b=2": an address's query (or what follows its #), or a form body.

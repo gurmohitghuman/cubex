@@ -76,47 +76,66 @@ export function joinSpans(spans: Span[]): Span[] {
   return out;
 }
 
-// Texts looked for all at once, by how they start: reading a text takes as long for one as for thousands of them.
+// Texts looked for all at once, by how they start and then by their length: reading a text takes as long for one as for
+// thousands of them, alike or not.
 const START = 6;
 const FEW = 12;
-interface Sought<T> { text: string; what: T }
+interface Sought<T> { text: string; whats: T[]; next: number }
 function lookup<T>() {
-  const long: Sought<T>[] = [], short: Sought<T>[] = [], byStart = new Map<string, Sought<T>[]>();
+  const all = new Map<string, Sought<T>>(), starts = new Map<string, Map<number, Map<string, Sought<T>>>>();
+  const sizes = new Set<number>(); // of the starts: a text shorter than START is its own
   return {
     add(text: string, what: T): void {
-      if (!text) return;
-      const one = { text, what }, start = text.slice(0, START);
-      if (text.length < START) { short.push(one); return; }
-      long.push(one);
-      const same = byStart.get(start);
-      if (same) same.push(one); else byStart.set(start, [one]);
+      const had = all.get(text);
+      if (!text || had) { had?.whats.push(what); return; }
+      const one = { text, whats: [what], next: 0 }, start = text.slice(0, START);
+      all.set(text, one);
+      sizes.add(start.length);
+      const lengths = starts.get(start) ?? new Map<number, Map<string, Sought<T>>>();
+      starts.set(start, lengths.set(text.length, (lengths.get(text.length) ?? new Map()).set(text, one)));
     },
     // Each place of each, none of one text over another of the same.
     each(inText: string, found: (at: number, text: string, what: T) => void): void {
-      const few = long.length <= FEW;
-      for (const { text, what } of few ? [...short, ...long] : short) {
-        for (let at = inText.indexOf(text); at >= 0; at = inText.indexOf(text, at + text.length)) found(at, text, what);
+      const tell = (at: number, { text, whats }: Sought<T>) => { for (const what of whats) found(at, text, what); };
+      if (all.size <= FEW) {
+        for (const one of all.values()) {
+          const { text } = one;
+          for (let at = inText.indexOf(text); at >= 0; at = inText.indexOf(text, at + text.length)) tell(at, one);
+        }
+        return;
       }
-      if (few) return;
-      const next = new Map<Sought<T>, number>();
-      for (let at = 0; at + START <= inText.length; at++) {
-        for (const one of byStart.get(inText.slice(at, at + START)) ?? []) {
-          if (at < (next.get(one) ?? 0) || !inText.startsWith(one.text, at)) continue;
-          next.set(one, at + one.text.length);
-          found(at, one.text, one.what);
+      const touched: Sought<T>[] = [];
+      for (const size of sizes) for (let at = 0; at + size <= inText.length; at++) {
+        for (const [length, texts] of starts.get(inText.slice(at, at + size)) ?? []) {
+          const one = texts.get(inText.slice(at, at + length));
+          if (!one || at < one.next) continue;
+          if (one.next === 0) touched.push(one);
+          one.next = at + length;
+          tell(at, one);
         }
       }
+      for (const one of touched) one.next = 0;
     },
   };
 }
 
-// How much of the backslashes after a key are its own: as many as it ends in, or twice that for each time it was
-// escaped. One more is the next character's.
+// Whether text is key, written another way: escaped or encoded up to three times.
+export function isWritingOf(text: string, key: string): boolean {
+  const ways = [(t: string) => JSON.parse(`"${t}"`) as string, decodeURIComponent];
+  let now = [text];
+  for (let i = 0; i < 4; i++) {
+    if (now.includes(key)) return true;
+    now = now.flatMap(t => ways.flatMap(way => { try { return [way(t)]; } catch { return []; } }));
+  }
+  return false;
+}
+
+// How much of the backslashes after a key, however they are written, are its own: the most that reads as the ones it
+// ends in. One more is the next character's.
 function ownSlashes(after: string, key: string): number {
-  if (!/^\\+$/.test(after)) return after.length;
-  let own = /\\*$/.exec(key)![0].length || 1;
-  while (own * 2 <= after.length) own *= 2;
-  return Math.min(own, after.length);
+  const own = /(?:\\|%(?:25)*5c)+$/i.exec(key)?.[0] ?? '\\';
+  for (let n = Math.min(after.length, 100); n > 0; n--) if (isWritingOf(after.slice(0, n), own)) return n;
+  return after.length;
 }
 
 export interface Found { a: number; b: number; key: string }
@@ -152,15 +171,4 @@ export function keyFinder() {
       return out;
     },
   };
-}
-
-// Whether text is key, written another way: escaped or encoded up to three times.
-export function isWritingOf(text: string, key: string): boolean {
-  const ways = [(t: string) => JSON.parse(`"${t}"`) as string, decodeURIComponent];
-  let now = [text];
-  for (let i = 0; i < 4; i++) {
-    if (now.includes(key)) return true;
-    now = now.flatMap(t => ways.flatMap(way => { try { return [way(t)]; } catch { return []; } }));
-  }
-  return false;
 }

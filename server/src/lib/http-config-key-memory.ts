@@ -30,25 +30,25 @@ const MAX_READS = 6;
 const MAX_AROUND = 200;
 // What may be around a key that is the whole value: up to three words before it ("Api Token abc…", "key=abc…").
 const BEFORE = /^[\s"'\\]*(?:[A-Za-z][\w.-]{0,30}(?:\s*[=:]\s*|\s+)){0,3}/;
-const ALONE = new RegExp(`${BEFORE.source}[\\s"'\\\\]*$`);
+const ALONE = new RegExp(`${BEFORE.source}[^\\p{L}\\p{N}]*$`, 'u');
+const NOTHING = /^[^\p{L}\p{N}]*$/u;
 const WORD = '(?:key|token|secret|password)';
 const SAMPLE = new RegExp(`${BEFORE.source}(?:<[^<>\\d]{0,40}${WORD}[^<>\\d]{0,40}>`
   + `|your[_ -][a-z_ -]{0,40}${WORD}(?:[_ -]here)?)[\\s"'\\\\]*$`, 'i');
+const COLUMNS = /\{\{[^{}]*\}\}/g;
 // What separates a key from other text in a value ("v1;abc…;end"). Next to anything else it is a part of a longer one.
 const APART = /[\s;,=:"'&/()<>[\]{}|\\]+/;
 
+const decoded = (text: string): string => { try { return decodeURIComponent(text); } catch { return text; } };
 // A name by its letters and digits, of any alphabet; or as it is, when it has none.
-function plainName(name: string): string {
-  let plain = name;
-  try { plain = decodeURIComponent(name); } catch { /* not encoded */ }
-  return plain.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || plain.trim();
-}
+const plainName = (name: string): string =>
+  decoded(name).toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || decoded(name).trim();
 
 // What a key may have become in a new place: a user:password whole or its password alone, and in base64 when it was a
 // sign-in in the address.
 const textsOf = ({ plain, pair }: HiddenKey): string[] => [...new Set([plain,
   ...(/^[^\s:]*:[^\s:]*$/.test(plain) ? [plain.replace(/^:|:$/g, ''), plain.slice(plain.indexOf(':') + 1)] : []),
-  ...(pair ? [plain.slice(plain.indexOf(':') + 1),
+  ...(pair ? [plain.replace(/^:|:$/g, ''), plain.slice(plain.indexOf(':') + 1),
     Buffer.from(plain.includes(':') ? plain : `${plain}:`, 'utf8').toString('base64')] : []),
 ].map(t => t.trim()))].filter(t => t.length >= MIN_WHOLE);
 
@@ -77,15 +77,15 @@ function memory() {
     const n = plainName(name), found = spots(value);
     if (!n) return false;
     if (found.length === 0) {
-      if (value.length <= MAX_AROUND && (SAMPLE.test(value) || isShort(value))) names.add(n);
+      if (value.length <= MAX_AROUND && (SAMPLE.test(decoded(value)) || isShort(decoded(value)))) names.add(n);
       return names.has(n);
     }
-    // What is before the known keys in it, and after and between them.
-    const before = value.slice(0, found[0][0]);
-    const rest = value.length - before.length - found.reduce((sum, [a, b]) => sum + b - a, 0);
-    if (before.length + rest > MAX_AROUND) return names.has(n);
-    const after = found.map(([, b], i) => value.slice(b, found[i + 1]?.[0])).join('\n');
-    if (ALONE.test(before) && /^[\s"'\\]*$/.test(after)) names.add(n);
+    // What is before the known keys in it, and after and between them, its columns aside.
+    const around = value.length - found.reduce((sum, [a, b]) => sum + b - a, 0);
+    if (around > MAX_AROUND) return names.has(n);
+    const before = decoded(value.slice(0, found[0][0]).replace(COLUMNS, ' '));
+    const after = decoded(found.map(([, b], i) => value.slice(b, found[i + 1]?.[0])).join('\n').replace(COLUMNS, ' '));
+    if (ALONE.test(before) && NOTHING.test(after)) names.add(n);
     // A known key in it is hidden by itself, and what is around it stays readable, unless that can be a key too: glued
     // to it, or as long as one ("id:secret"), but for a word before it ("Bearer").
     const isApart = before.split(APART).every(t => t.length < MIN_TEXT || /^[A-Za-z_-]+\d{0,2}$/.test(t))
