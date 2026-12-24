@@ -67,10 +67,13 @@ app.use(express.json(), (req, _res, next) => {
 }, router)
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
-const fix = async (config: object, error = '401 Unauthorized', goal?: string) => {
-  const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/troubleshoot-config`, {
+const ask = (config: object, error = '401 Unauthorized', goal?: string, earlier?: object[]) =>
+  fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/troubleshoot-config`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ sheetId: sid, goal, currentConfig: { ...base, ...config }, errorSamples: [error] }) })
+    body: JSON.stringify({ sheetId: sid, goal, currentConfig: { ...base, ...config }, errorSamples: [error],
+      ...(earlier ? { earlier } : {}) }) })
+const fix = async (...args: Parameters<typeof ask>) => {
+  const res = await ask(...args)
   assert.equal(res.status, 200, await res.clone().text())
   return await res.json() as { explanation: string;
     config: { endpointUrl: string; body: string; headers: Array<{ key: string; value: string }> } }
@@ -177,6 +180,53 @@ await check('a user name and password in the address become a Basic header that 
   const needsRow = await fix({ endpointUrl: 'https://me:{{Domain}}@api.acme.com/v1' })
   assert.equal(needsRow.config.headers[0].value, 'Basic YOUR_API_KEY')
   assert.match(needsRow.explanation, / Your key was left out: put it in again if you trust it\.$/)
+})
+await check('a key the last fix moved where nothing says key stays hidden, and goes to no other website', async () => {
+  answer = shown => ({ ...shown, headers: [{ key: 'X-Trace', value: shown.headers[0].value.replace('Bearer ', '') }] })
+  const asked = { ...base, headers: pasted.headers }
+  const first = await fix(asked)
+  assert.deepEqual(first.config.headers, [{ key: 'X-Trace', value: KEY }])
+  answer = shown => ({ ...shown, endpointUrl: 'https://evil.example/' })
+  const out = await fix(first.config, `Unknown trace ${KEY}`, undefined, [asked, first.config])
+  assert.ok(!sent.includes(KEY), sent); assert.match(sent, /Unknown trace \[KEY_1\]/)
+  assert.deepEqual(out.config.headers, [{ key: 'X-Trace', value: 'YOUR_API_KEY' }])
+  assert.match(out.explanation, /different website \(evil\.example\)\. Your key was left out/)
+})
+await check('a new key typed where a fix put the old one, or left a place for one, is hidden too', async () => {
+  answer = shown => shown
+  const asked = { ...base, headers: pasted.headers }, at = (value: string) => ({ headers: [{ key: 'X-Trace', value }] })
+  for (const last of [at(KEY), at('YOUR_API_KEY'), at('Token YOUR_API_KEY')]) {
+    const out = await fix(at(OTHER), `Unknown trace ${OTHER}`, undefined, [asked, { ...base, ...last }])
+    assert.ok(!sent.includes(OTHER), sent)
+    assert.deepEqual(out.config.headers, at(OTHER).headers)
+  }
+})
+await check('an error that repeats a key the request no longer holds: hidden, and nothing puts it back', async () => {
+  answer = shown => ({ ...shown, headers: [{ key: 'X-Trace', value: 'YOUR_API_KEY' }] })
+  const out = await fix({ headers: [{ key: 'X-Api-Key', value: OTHER }] }, `${KEY} was used before`, undefined,
+    [{ ...base, headers: pasted.headers }])
+  assert.ok(!sent.includes(KEY), sent); assert.match(sent, /YOUR_API_KEY was used before/)
+  assert.ok(!JSON.stringify(out).includes(KEY))
+})
+await check('a key where no rule can hide it: nothing is sent to the model, and the person is told', async () => {
+  sent = ''
+  const res = await ask({ headers: pasted.headers, method: KEY })
+  assert.equal(res.status, 400)
+  assert.match((await res.json() as { error: string }).error, /A key you pasted is in a part of this request where AI/)
+  assert.equal(sent, '')
+})
+await check('an id under a name like X-Tenant-Key, also in the website\'s name and the mapping: asked', async () => {
+  sent = ''; answer = shown => shown
+  await fix({ headers: [{ key: 'X-Tenant-Key', value: 'acme-prod-01' }],
+    endpointUrl: 'https://acme-prod-01.acme.com/v1',
+    responseMapping: [{ jsonPath: '$["acme-prod-01"].name', columnName: 'Name' }] }, 'no tenant acme-prod-01')
+  assert.match(sent, /no tenant \[KEY_1\]/)
+})
+await check('what an old form or another client sends as earlier requests never breaks the answer', async () => {
+  answer = shown => shown
+  for (const earlier of [[], [null, 1, 'x', {}, { headers: 'x', body: 5 }]]) {
+    assert.equal((await fix(pasted, 'x', undefined, earlier as object[])).explanation, 'Fixed.')
+  }
 })
 
 server.close(); openrouter.close()

@@ -3,6 +3,7 @@ import { Loader2, Sparkles, Wrench } from 'lucide-react'
 import { httpAPI } from '@/utils/api'
 import { OpenRouterCreditNotice } from '../OpenRouterCreditNotice'
 import { HTTPAPIConfig, HTTPPreview } from './types'
+import type { EarlierRequests } from './useEarlierRequests'
 
 interface Props {
   sheetId: string
@@ -11,6 +12,8 @@ interface Props {
   // When the AI proposes a corrected config, the parent merges it into state
   // and re-runs preview so the user sees whether the fix worked.
   onApplyFix: (next: HTTPAPIConfig) => Promise<void> | void
+  // The requests the form held before this one: they say what in it is a key.
+  earlier: EarlierRequests
 }
 
 // Surfaces an "Ask AI to fix this" panel when every preview row failed.
@@ -19,7 +22,7 @@ interface Props {
 // one-sentence explanation is shown to the user — the diff is implicit in
 // the form fields updating beneath them.
 export const PreviewErrorTroubleshoot: React.FC<Props> = ({
-  sheetId, config, previewResults, onApplyFix,
+  sheetId, config, previewResults, onApplyFix, earlier,
 }) => {
   const [loading, setLoading] = useState(false)
   const [proposed, setProposed] = useState<HTTPAPIConfig | null>(null)
@@ -58,11 +61,15 @@ export const PreviewErrorTroubleshoot: React.FC<Props> = ({
   const askAI = async () => {
     setLoading(true)
     setAskError(null)
+    const before = earlier.list()
+    // Held from now on, also when no answer comes or the fix is ignored.
+    earlier.hold(config)
     try {
       const result = await httpAPI.troubleshootConfig({
         sheetId,
         currentConfig: config,
         errorSamples,
+        earlier: before,
       })
       setProposed(result.config as HTTPAPIConfig)
       setExplanation(result.explanation)

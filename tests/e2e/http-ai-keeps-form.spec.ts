@@ -75,8 +75,12 @@ test('Ask AI to fix this changes the request; the rule and the other settings st
     await route.fulfill({ json: { previewResults: [
       { rowIndex: 0, status: 'error', error: 'HTTP 404: no such route', extractedFields: {} }] } })
   })
-  await page.route('**/api/http/troubleshoot-config', route => route.fulfill({
-    json: { config: answer('https://api.example.test/fixed'), explanation: 'Fixed the address.' } }))
+  const asked: any[] = []
+  await page.route('**/api/http/troubleshoot-config', route => {
+    asked.push(route.request().postDataJSON())
+    return route.fulfill({
+      json: { config: answer('https://api.example.test/fixed'), explanation: 'Fixed the address.' } })
+  })
   await page.getByRole('button', { name: /^Try on/ }).click()
   await page.getByRole('button', { name: 'Ask AI to fix this' }).click()
   await page.getByRole('button', { name: 'Apply fix and try again' }).click()
@@ -86,9 +90,61 @@ test('Ask AI to fix this changes the request; the rule and the other settings st
   const kept = { ...SETTINGS, requestConfig: { ...REQUEST, method: 'POST', url: 'https://api.example.test/fixed',
     headers: { 'X-New': 'b' }, body: '{"v": "{{val}}"}' } }
   expect(previews[1]).toMatchObject(kept)
+  // Asked again, it sends the requests the form held before too: they say what in it is a key (lib unit-tested).
+  await page.getByRole('button', { name: 'Ask AI to fix this' }).click()
+  await expect.poll(() => asked.length).toBe(2)
+  const urls = asked.map(a => a.earlier.map((r: any) => r.endpointUrl))
+  const [one, fixed] = ['https://api.example.test/one?q={{val}}', 'https://api.example.test/fixed']
+  expect(urls).toEqual([[one], [one, fixed]])
+  expect(asked[1].earlier[0].headers).toEqual([{ key: 'X-Kind', value: 'a' }])
+  await page.getByRole('button', { name: 'Ignore', exact: true }).click()
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await save(page)
   expect(newest(sheetId)).toMatchObject({ ...kept, responseMapping: [{ jsonPath: '$.y', columnName: 'X' }] })
+})
+
+test('every request the form held is sent along to AI fix this, until it is closed', async ({ page, context }) => {
+  test.setTimeout(60_000)
+  const api = await authedApi()
+  const template = { data: { name: 'Held', config: answer('https://api.example.test/from-template') } }
+  expect((await api.post('/api/http/templates', template)).ok()).toBeTruthy()
+  await openEdit(api, page, context, 'Other')
+  const asked: any[] = []
+  await page.route('**/api/http/preview', route => route.fulfill({ json: { previewResults: [
+    { rowIndex: 0, status: 'error', error: 'HTTP 404: no such route', extractedFields: {} }] } }))
+  await page.route('**/api/http/troubleshoot-config', route => {
+    asked.push(route.request().postDataJSON())
+    return route.fulfill({ status: 502, json: { error: 'No answer.' } })
+  })
+  const ask = async () => {
+    const before = asked.length
+    await page.getByRole('button', { name: /^Try on/ }).click()
+    await page.getByRole('button', { name: 'Ask AI to fix this' }).click()
+    await expect.poll(() => asked.length).toBe(before + 1)
+    await page.getByRole('button', { name: 'Back', exact: true }).click()
+    return asked[before].earlier.map((r: any) => r.endpointUrl.replace('https://api.example.test/', ''))
+  }
+  // Auto-fill, a template and a cURL command, one over the other, then one typed by hand.
+  const release = await autoFill(page, 'https://api.example.test/filled')
+  release()
+  await expect(address(page)).toHaveValue('https://api.example.test/filled')
+  await page.getByRole('button', { name: /Templates/ }).first().click()
+  await page.getByText('Held', { exact: true }).click()
+  await expect(address(page)).toHaveValue('https://api.example.test/from-template')
+  await page.getByTestId('curl-paste-open').click()
+  await page.getByTestId('curl-paste-input').fill("curl 'https://api.example.test/pasted'")
+  await page.getByTestId('curl-paste-submit').click()
+  await expect(address(page)).toHaveValue('https://api.example.test/pasted')
+  await address(page).fill('https://api.example.test/typed')
+  const put = ['one?q={{val}}', 'filled', 'from-template', 'pasted']
+  expect(await ask()).toEqual(put)
+  // No answer came, and still the model was asked about it.
+  await address(page).fill('https://api.example.test/typed-again')
+  expect(await ask()).toEqual([...put, 'typed'])
+  // Another column's form knows nothing of it.
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await edit(page, 'Other', /example\.test\/other/)
+  expect(await ask()).toEqual(['other?q={{val}}'])
 })
 
 test('Auto-fill does too, a setting changed while it was working included', async ({ page, context }) => {
