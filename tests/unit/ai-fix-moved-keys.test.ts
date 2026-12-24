@@ -7,6 +7,7 @@ import keysModule, { type HelperConfig } from '../../server/src/lib/http-config-
 import memoryModule from '../../server/src/lib/http-config-key-memory'
 import writingsModule from '../../server/src/lib/http-config-key-writings'
 import echoModule from '../../server/src/lib/http-config-key-echo'
+import spotsModule from '../../server/src/lib/http-config-key-spots'
 
 const { hideKeys, putKeysBack } = keysModule, { hideKnownKeys } = memoryModule
 const { joinSpans, keyFinder } = writingsModule
@@ -327,20 +328,64 @@ check('a key in the path is hidden when a header holds an address made of it', (
     assert.equal(shownOf(both, earlier).config.endpointUrl, 'https://api.acme.com/v1/[KEY_1]/users')
   }
 })
-check('the last check, on the very text that is sent: a key in it is seen, a word or a column is not', () => {
+check('a key in braces that are no column is hidden, however it looks; a column that is gone stays readable', () => {
+  for (const key of [KEY, 'ab12-x9q', 'marzipan']) {
+    for (const text of [`{{token: ${key}}}`, `{{ api_key=${key} }}`, `={{ 'Bearer ${key}' }}`, `{{Bearer ${key}}}`]) {
+      for (const part of [{ body: `{"auth": "${text}"}` }, { body: `a=${text}&b=1` }, { body: `<a>${text}</a>` },
+        header('X-Trace', text), param('q', text), { endpointUrl: `https://api.acme.com/v1/${text}/x?q=${text}` }]) {
+        const now = { ...base, ...part }, { config: shown, keys } = hideKnownKeys(now, [], isRef)
+        assert.ok(!JSON.stringify(shown).includes(key), JSON.stringify(shown))
+        assert.deepEqual(putKeysBack(shown, keys, true).config, now)
+      }
+    }
+  }
+  const places = (text: string) => [header('X-Api-Key', text), header('Authorization', `Bearer ${text}`),
+    header('X-Trace', `Bearer ${text}`), param('token', text), { body: `{"token": "${text}"}` },
+    { endpointUrl: `https://api.acme.com/v1?api_key=${text}` }]
+  for (const part of places(`{{my ${KEY}}}`)) {
+    assert.ok(!JSON.stringify(shownOf({ ...base, ...part }, []).config).includes(KEY), JSON.stringify(part))
+  }
+  const fields = { ...base, body: `x={{p=50%&q=token%3D${KEY}}}&n=2` } // "50%" can't be decoded, the next field can
+  assert.ok(!shownOf(fields, []).config.body!.includes(KEY))
+  for (const part of places('{{Old Name}}')) {
+    assert.deepEqual(shownOf({ ...base, ...part }, []).config, { ...base, ...part })
+  }
+})
+check('the last check, on all that is sent: a key anywhere in it is seen, whatever part it is in', () => {
   const { shows } = hideKnownKeys({ ...base, ...header('X-Api-Key', KEY), ...param('password', 'headers') },
     [{ ...base, ...header('X-Api-Key', NEW) }], name => name === `my ${KEY}`)
-  const nested = JSON.stringify({ a: JSON.stringify({ b: `"${KEY}` }) })
-  for (const text of [KEY, `bot${KEY}x`, nested, encoded(`/${NEW}/`)]) {
-    assert.ok(shows(`{"goal": "${text}"}`), text)
+  const sign = { endpointUrl: `https://me:${KEY}@api.acme.com/v1` }, query = { endpointUrl: `https://a.co?q=${KEY}` }
+  for (const text of [KEY, `bot${KEY}x`, JSON.stringify({ a: `"${KEY}` }), encoded(`/${NEW}/`)]) {
+    for (const message of [{ goal: text }, { errorSamples: text }, { currentConfig: { ...base, body: text } },
+      { currentConfig: { ...base, ...header('X-Trace', text) } }, { currentConfig: { ...base, method: text } },
+      { currentConfig: { ...base, endpointUrl: `https://api.acme.com/${text}` } }]) {
+      assert.ok(shows(message), JSON.stringify(message))
+    }
   }
-  for (const text of ['{"headers": [{"key": "[KEY_1]"}]}', KEY.slice(0, 9), `{{my ${KEY}}}`, '']) {
-    assert.ok(!shows(text), text)
+  assert.ok(shows({ currentConfig: sign }) && shows({ currentConfig: query }))
+  for (const goal of ['[KEY_1]', KEY.slice(0, 9), `{{my ${KEY}}}`, '']) assert.ok(!shows({ goal }), goal)
+})
+check('the last check lets go a "key" that is an id: in the website\'s name, the mapping or a reference', () => {
+  const mapped = (jsonPath: string) => ({ responseMapping: [{ jsonPath, columnName: 'x' }] })
+  const requests: Array<[Partial<HelperConfig>, unknown[]?]> = [
+    [{ body: '{"filters": [{"key": "revenue_2024"}]}', ...mapped('$.data.revenue_2024') }],
+    [{ body: '{"issue_key": "PROJ-1234"}', ...mapped('$.issues["PROJ-1234"].status') }],
+    [{ ...param('key', KEY), ...mapped(`$.${KEY}.name`) }],
+    [{ ...header('X-Tenant-Key', 'acme-prod-01'), endpointUrl: 'https://acme-prod-01.vendor.com/v1' }],
+    [{ ...param('app_id', 'ABCD1234EF'), endpointUrl: 'https://ABCD1234EF-dsn.vendor.net/1/indexes' }],
+    [header('X-Api-Key', '/apollo-key-2'), [{ ...base, ...header('X-Api-Key', 'apollo-key-2') }]],
+    [header('X-Api-Key', '{{apollo-key-2}}'), [{ ...base, ...header('X-Api-Key', 'apollo-key-2') }]],
+  ]
+  for (const [now, earlier] of requests) {
+    const { config: currentConfig, shows } = hideKnownKeys({ ...base, ...now }, earlier, n => n === 'apollo-key-2')
+    assert.ok(!shows({ currentConfig }), JSON.stringify(currentConfig))
   }
 })
 check('a key next to a column whose name has a & in it, and two of them glued together', () => {
   const isColumn = (name: string) => ['R&D Team', 'Full Name'].includes(name)
-  for (const part of [{ body: `n=1&token=${KEY}{{R&D Team}}` },
+  const parts = Array.from({ length: 40 }, (_, i) => `${KEY}${i}`).join('') // as long as a JWT, no part twice
+  for (const part of [{ body: `n=1&token=${KEY}{{R&D Team}}` }, { body: `n=1&token={{R&D Team}}${KEY}` },
+    { body: `Bearer {{Full Name}}${parts}` }, { body: `n token={{Full Name}}${parts}` },
     { endpointUrl: `https://a.co/v1?token=${KEY}{{R&D Team}}` },
     param('q', `/token/${NEW}%2B7/token/${KEY}={{Full Name}}`),
     { body: `Bearer ${NEW}{{Full Name}}:Bearer ${KEY}` }, { endpointUrl: `https://a.co/token/${KEY}{{Full Name}}` }]) {
@@ -385,6 +430,11 @@ check('with no earlier request, or what is none, a request is read as it always 
       assert.deepEqual([{ config: shown, keys }, old], [hideKeys(asked, isRef), []])
     }
   }
+})
+check('a value of 9 MB in one piece is read, and doesn\'t run out of stack', () => {
+  const { pairSpots, textSpots } = spotsModule, piece = 'x'.repeat(9_000_000)
+  assert.deepEqual(pairSpots(`token=${piece}`, { isRef }), [[6, 9_000_006]])
+  assert.deepEqual(textSpots(`token: ${piece}`, { isRef }), [[7, 9_000_007]])
 })
 check('long requests are read quickly, whatever they hold', () => {
   const start = performance.now()

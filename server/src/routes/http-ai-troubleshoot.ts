@@ -82,13 +82,12 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
       .map((s, i) => `Sample ${i + 1}: ${truncate(clean(typeof s === 'string' ? s : JSON.stringify(s)), 800)}`)
       .join('\n\n');
 
-    const userMessage = JSON.stringify({
+    const message = {
       goal: typeof goal === 'string' ? clean(goal) : '(not provided)',
       currentConfig: hidden.config,
       errorSamples: samplesText,
-    }, null, 2);
-
-    if (hidden.shows(userMessage)) {
+    };
+    if (hidden.shows(message)) {
       return res.status(400).json({ error: 'A key you pasted is in a part of this request where AI would read it, so '
         + 'nothing was sent. Save the key in Settings, put its {{name}} there instead, and try again.' });
     }
@@ -98,7 +97,8 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
     let reply: HelperReply;
     try {
       reply = await askWriterModel(openai, { userId: req.userId!, sheetId, model, system: TROUBLESHOOT_SYSTEM_PROMPT,
-        user: userMessage, temperature: 0.2, answerTokens: AI_HELPER_ANSWER_TOKENS.httpFix }, clock);
+        user: JSON.stringify(message, null, 2), temperature: 0.2,
+        answerTokens: AI_HELPER_ANSWER_TOKENS.httpFix }, clock);
     } catch (error) {
       return res.status(502).json({
         error: `${noAnswer(model, error, clock)} Try again, or fill in the request yourself.`,

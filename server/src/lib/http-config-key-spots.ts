@@ -32,11 +32,17 @@ const MIN_WEAK = 6;
 const SIGN_IN = /:\/\/([^\s/?#"'<>\\@:]{0,200}:[^\s/?#"'<>\\@]{1,300})(?=@)/g;
 const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
 // A {{column}} next to a key is read whole, with the spaces in its name; here next to the other, which can end sooner.
-const SCHEMED_COLUMN = /\b(?:bearer|basic)\s{1,5}((?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){8,})/gi;
+const SCHEMED_COLUMN = /\b(?:bearer|basic)\s{1,5}((?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){8,200})/gi;
 const NAMED = /([\w.-]{1,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
-// What follows: its start says whether it is a key, then all of it is.
+// What follows: its start says whether it is a key, then all of it is, to what ends it outside a {{column}}. (One
+// pattern for all of it runs out of stack on a value of some MB.)
 const VALUE_START = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){1,200}/y;
-const VALUE = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>])+/y;
+function valueEnd(text: string, start: number): number {
+  const ends = /\{\{[^{}]*\}\}|[\s"'\\,;&<>]/g;
+  ends.lastIndex = start;
+  for (let m = ends.exec(text); m; m = ends.exec(text)) if (m[0].length === 1) return m.index;
+  return text.length;
+}
 const ELEMENT = /<([\w:.-]{1,60})(?:\s[^<>]{0,200})?>\s{0,200}([^\s<>]{4,})(?=\s{0,200}<)/g;
 // A form's part sent as multipart, and a key as the part of a path after its name (/token/x).
 const PART = /name="([\w.-]{2,60})"[^\r\n]{0,200}\r?\n(?:[^\r\n]{1,200}\r?\n){0,3}\r?\n(\S{4,})/g;
@@ -45,10 +51,11 @@ const IN_PATH = /\/([\w.-]{2,60})\/([^\s/?#"'\\&<>{}]{16,})/g;
 const LABEL = /^(?:name|key|field|header|param|parameter)$/i;
 const HALF = /^(?:name|value|field|header|param|parameter)$/i;
 
-// A {{name}} is a reference, unless what is in the braces is a key itself.
+// A {{name}} is a reference, unless there is a key in the braces, alone or after a word ({{my abc…}}).
+const nameIn = (ref: string) => ref.slice(2, -2).trim();
 const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
-  const name = ref.slice(2, -2).trim();
-  return !isRef(name) && (looksLikeKey(name) || name.search(TOKEN_RE) >= 0);
+  const name = nameIn(ref);
+  return !isRef(name) && (name.search(TOKEN_RE) >= 0 || name.split(/[\s"':=,;]+/).some(looksLikeKey));
 };
 
 // spans (in order) without what they take of a reference: hiding a part of {{name}} or /name would break it, and the
@@ -56,7 +63,7 @@ const isKeyInBraces = (ref: string, isRef: IsRef): boolean => {
 export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
   if (spans.length === 0) return spans;
   const braces = [...text.matchAll(REFS)].map(m => ({ from: m.index, to: m.index + m[0].length,
-    ref: isRef(m[0].slice(2, -2).trim()) }));
+    ref: isRef(nameIn(m[0])) }));
   let first = 0; // both are in order
   return spans.flatMap(([a, b]): Span[] => {
     const before = /\/([a-zA-Z0-9_-]*)$/.exec(text.slice(Math.max(0, a - 200), a));
@@ -85,6 +92,11 @@ export function isNoKey(text: string, isRef: IsRef): boolean {
     .test(t.replace(REFS, ref => (isKeyInBraces(ref, isRef) ? 'key' : '')));
 }
 
+// The same for what outsideRefs leaves of a key. Braces that are no column are in it only for the key a rule found in
+// them, however it looks ({{token: abc}}), so they are one: a digit, which no sample has.
+export const isOnlyRefs = (text: string, isRef: IsRef): boolean =>
+  isNoKey(text.replace(REFS, ref => (isRef(nameIn(ref)) ? ref : '0')), isRef);
+
 // Whether a value under this name is a key's: always for a strong name (api_key, password), for one that is often no
 // key (?key=status, ?auth=none) when it has a digit in it or is one long run of letters. More names than a cURL
 // command's (session_id, jwt, otp): hiding one too many costs nothing here.
@@ -110,12 +122,12 @@ const wholeFrom = (text: string, start: number, reads: Reads): Span[] => {
 // The keys in a text that isn't in a key's place itself. May overlap.
 export function textSpots(text: string, reads: Reads): Span[] {
   const out: Span[] = [...text.matchAll(TOKEN_RE)].map(m => [m.index, m.index + m[0].length]);
-  const add = (m: RegExpMatchArray, value: string) => {
-    const end = m.index! + m[0].length;
-    if (!isNoKey(value, reads.isRef)) out.push([end - value.length, end]);
+  const add = (m: RegExpMatchArray, value: string, end = m.index! + m[0].length) => {
+    if (!isNoKey(value, reads.isRef)) out.push([m.index! + m[0].length - value.length, end]);
   };
   for (const m of text.matchAll(SIGN_IN)) if (!m[1].split(':').every(p => isNoKey(p, reads.isRef))) add(m, m[1]);
-  for (const re of [SCHEMED, SCHEMED_COLUMN]) for (const m of text.matchAll(re)) add(m, m[1]);
+  for (const m of text.matchAll(SCHEMED)) add(m, m[1]);
+  for (const m of text.matchAll(SCHEMED_COLUMN)) add(m, m[1], valueEnd(text, m.index + m[0].length));
   for (const re of [ELEMENT, PART]) for (const m of text.matchAll(re)) if (countsAsKey(m[1], m[2], reads)) add(m, m[2]);
   for (const m of text.matchAll(IN_PATH)) if (strengthOf(m[1]) && looksLikeKey(m[2])) add(m, m[2]);
   // Name by name, each value read apart: it can hold an address with a key in it (url=https://x.co/?api_key=…).
@@ -123,11 +135,11 @@ export function textSpots(text: string, reads: Reads): Span[] {
   for (const m of text.matchAll(NAMED)) {
     const at = m.index + m[0].length;
     if (at < done || !(strengthOf(m[1]) || reads.heldKey?.(m[1], ''))) continue;
-    VALUE_START.lastIndex = VALUE.lastIndex = at;
+    VALUE_START.lastIndex = at;
     const start = VALUE_START.exec(text);
     if (!start || start[0].length < 4 || !countsAsKey(m[1], start[0], reads)) continue;
     if (isNoKey(start[0], reads.isRef)) continue;
-    done = at + VALUE.exec(text)![0].length;
+    done = valueEnd(text, at);
     out.push([at, done]);
   }
   return out;
@@ -163,14 +175,22 @@ export function fieldSpots(name: string, value: string, reads: Reads): Span[] {
 // "a=1&b=2": an address's query (or what follows its #), or a form body.
 export function pairSpots(text: string, reads: Reads): Span[] {
   const out: Span[] = [];
-  // A {{column}} whole: its name can have a "&" in it.
-  for (const { 0: pair, index: at } of text.matchAll(/(?:\{\{[^{}]*\}\}|[^&])+/g)) {
-    const eq = pair.indexOf('=');
+  let at = 0;
+  const read = (end: number) => {
+    const pair = text.slice(at, end), eq = pair.indexOf('=');
     const name = eq < 0 ? pair : pair.slice(0, eq);
     for (const [a, b] of textSpots(name, reads)) out.push([at + a, at + b]);
     const from = at + eq + 1;
     if (eq >= 0) for (const [a, b] of fieldSpots(name, pair.slice(eq + 1), reads)) out.push([from + a, from + b]);
+    at = end + 1;
+  };
+  // A {{column}} whole: its name can have a "&" in it. Other braces with fields in them ({{a=1&b=2}}) are read apart.
+  const isWhole = (braces: string) => reads.isRef(nameIn(braces)) || !braces.includes('=');
+  const ends = /\{\{[^{}]*\}\}|&/g;
+  for (let m = ends.exec(text); m; m = ends.exec(text)) {
+    if (m[0] === '&') read(m.index); else if (!isWhole(m[0])) ends.lastIndex = m.index + 2;
   }
+  read(text.length);
   return out;
 }
 

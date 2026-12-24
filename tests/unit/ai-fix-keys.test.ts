@@ -210,10 +210,17 @@ await check('an error that repeats a key the request no longer holds: hidden, an
 })
 await check('a key where no rule can hide it: nothing is sent to the model, and the person is told', async () => {
   sent = ''
-  const res = await ask({ headers: pasted.headers, endpointUrl: `https://${KEY}.acme.com/v1` })
+  const res = await ask({ headers: pasted.headers, method: KEY })
   assert.equal(res.status, 400)
   assert.match((await res.json() as { error: string }).error, /A key you pasted is in a part of this request where AI/)
   assert.equal(sent, '')
+})
+await check('an id under a name like X-Tenant-Key, also in the website\'s name and the mapping: asked', async () => {
+  sent = ''; answer = shown => shown
+  await fix({ headers: [{ key: 'X-Tenant-Key', value: 'acme-prod-01' }],
+    endpointUrl: 'https://acme-prod-01.acme.com/v1',
+    responseMapping: [{ jsonPath: '$["acme-prod-01"].name', columnName: 'Name' }] }, 'no tenant acme-prod-01')
+  assert.match(sent, /no tenant \[KEY_1\]/)
 })
 await check('what an old form or another client sends as earlier requests never breaks the answer', async () => {
   answer = shown => shown

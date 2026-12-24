@@ -7,9 +7,10 @@
 // last: so whatever was hidden once is found again in the same way every time after. Then all are read again while one
 // says something new, whatever their order.
 // What it can't know: a key in such a place in a form that was closed since, as with any key pasted there.
-import { hideKeys, type HelperConfig, type HiddenKey, type HiddenKeys } from './http-config-keys';
+import { hideKeys, withoutHost, type HelperConfig, type HiddenKey, type HiddenKeys } from './http-config-keys';
 import { isWritingOf, joinSpans, keyFinder } from './http-config-key-writings';
 import type { IsRef, Span } from './http-config-key-spots';
+import { TEMPLATE_TOKEN_RE } from './template-tokens';
 
 // spots: the known keys in a text. holds: whether a name held a key before and value is one now, for all that is known;
 // an empty value asks if it is worth reading. Every name the reader comes by is asked about, so it is learned here too.
@@ -134,11 +135,15 @@ function partsOf(config: HelperConfig): HelperConfig[] {
     ...(Array.isArray(queryParams) ? queryParams : []).map(p => ({ queryParams: [p] })), { body }];
 }
 
+// Two parts are readable on purpose, and hold a name more often than a key (?app_id=ABC123 of abc123.acme.com).
+const toCheck = (name: string, value: unknown) => (name === 'responseMapping' ? undefined
+  : name === 'endpointUrl' && typeof value === 'string' ? withoutHost(value) : value);
+
 // hideKeys, with what the form's earlier requests say is a key. old: the keys this request no longer holds. shows:
-// whether a text that is about to be sent still has a key in it. It is asked last, about the very text, so that a place
-// none of the rules here thought of ends in no request to the model, not in one with the key.
+// whether the message that is about to be sent still has a key in it. It is asked last, about all of it, so that a
+// place none of the rules here thought of ends in no request to the model, not in one with the key.
 export function hideKnownKeys(config: HelperConfig, earlier: unknown, isRef: IsRef):
-  { config: HelperConfig; keys: HiddenKeys; old: HiddenKey[]; shows: (text: string) => boolean } {
+  { config: HelperConfig; keys: HiddenKeys; old: HiddenKey[]; shows: (message: object) => boolean } {
   const known = memory();
   // How much was known when a part was read last.
   const read = new Map<string, { size: number; texts: number }>();
@@ -162,5 +167,6 @@ export function hideKnownKeys(config: HelperConfig, earlier: unknown, isRef: IsR
   known.add(hidden.keys);
   const now = new Set([...hidden.keys.values()].map(key => key.plain));
   return { ...hidden, old: [...known.keys.values()].filter(key => !now.has(key.plain)),
-    shows: text => known.shows(text.replace(COLUMNS, ref => (isRef(ref.slice(2, -2).trim()) ? '' : ref))) };
+    shows: message => known.shows(JSON.stringify(message, toCheck).replace(TEMPLATE_TOKEN_RE,
+      (ref, inBraces?: string, afterSlash?: string) => (isRef((inBraces ?? afterSlash)!.trim()) ? '\0' : ref))) };
 }

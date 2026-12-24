@@ -1,10 +1,12 @@
+// Over 200 lines: hiding a key and putting it back must agree on every kind of place.
 // The real keys in an HTTP API column's setup, hidden before an AI helper sees it and put back in what it answers
 // (routes/http-ai-troubleshoot.ts). Pure. Each key becomes [KEY_1], [KEY_2]…, the same one wherever it is, so the
 // model can move it (another header is a common fix) without ever reading it. Where keys are: http-config-key-spots.ts.
 // A reference ({{name}}, or a /name of a column or saved key) is no secret and stays as it is. Whether a key may go
 // back into the answer: http-config-key-site.ts. An error that repeats one: http-config-key-echo.ts.
 import {
-  fieldSpots, headerNameSpots, headerSpots, isNoKey, jsonSpots, meantSignIn, outsideRefs, pairSpots, textSpots,
+  fieldSpots, headerNameSpots, headerSpots, isNoKey, isOnlyRefs, jsonSpots, meantSignIn, outsideRefs, pairSpots,
+  textSpots,
   type IsRef, type Reads, type Span,
 } from './http-config-key-spots';
 import type { KnownKeys } from './http-config-key-memory';
@@ -72,6 +74,10 @@ function byAddressPart(text: string, change: {
     + (query ? `?${change.query(query.slice(1))}` : '') + (fragment ? `#${change.hash(fragment.slice(1))}` : '');
 }
 
+// An address without its website's name, which stays readable whatever is in it: a fix can't change it and keep a key.
+export const withoutHost = (text: string): string => byAddressPart(text,
+  { signIn: t => t, path: t => t.replace(HOST_END, ''), query: t => t, hash: t => t });
+
 const isPair = (p: unknown): p is Pair =>
   !!p && typeof (p as Pair).key === 'string' && typeof (p as Pair).value === 'string';
 
@@ -105,7 +111,7 @@ export function hideKeys(
     let out = '', at = 0;
     const again = (known?.spots(text.slice(from)) ?? []).map(([a, b]): Span => [a + from, b + from]);
     // What a name or format says is a key: not when it is only columns, or what is left of it is a sample or "Bearer".
-    const named = outsideRefs(text, joinSpans(spots), isRef).filter(([a, b]) => !isNoKey(text.slice(a, b), isRef));
+    const named = outsideRefs(text, joinSpans(spots), isRef).filter(([a, b]) => !isOnlyRefs(text.slice(a, b), isRef));
     for (const [a, b] of joinSpans([...named, ...outsideRefs(text, joinSpans(again), isRef)])) {
       out += text.slice(at, a) + standIn(text.slice(a, b), place);
       at = b;
