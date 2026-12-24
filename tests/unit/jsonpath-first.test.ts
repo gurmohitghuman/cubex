@@ -93,6 +93,11 @@ for (const [path, value] of [['$["@graph"][*]["@type"]', 'Person'], ['$..["@type
   assert.deepEqual(extractOutcome(people, path), { matched: true, value }, path)
 }
 assert.deepEqual(extractOutcome(people, '$..["@id"]'), { matched: false, value: null })
+// The # of such a key is another character while the path is split: never one the path has.
+const icon = String.fromCharCode(0xe000)
+const icons = [{ [icon]: 'home', '#': 'hash', [`${icon}#1`]: 'first' }]
+assert.equal(extractOutcome(icons, `$[*]["${icon}"]`).value, 'home')
+assert.equal(extractOutcome(icons, `$[*]["${icon}#1"]`).value, 'first')
 console.log('ok   keys such as "@type" and "Phone #1" read after a wildcard')
 
 // A filter or a script (a path saved before they were refused) still fails, and only where the walk comes to it.
@@ -111,7 +116,14 @@ const NOTHING = { matched: false, value: null }
 assert.deepEqual(extractOutcome(nested, '$..*..*..*..*'), { matched: true, value: (nested as any).a.a.a.a })
 for (const path of ['$..*..*..*..*..*..*.nope', '$..a..a..a..a..a..a..nope', `$..*${'["a,a"]'.repeat(60)}.nope`,
   `$${'["a,a"]'.repeat(60)}..nope`]) assert.deepEqual(extractOutcome(nested, path), NOTHING, path)
+// "x"[0] is "x" again, so text can be gone through for ever too. (extractOutcome hides an all-quoted path's error.)
+assert.deepEqual(firstMatch(['x'], `$${'["0,0"]'.repeat(60)}["q"]`), NOTHING)
 console.log('ok   a path that repeats .. on a nested reply answers at once')
+
+// What one step found nothing under, another may: each step keeps its own.
+const own = [{ id: { data: [[{ name: -1 }]], '@type': false } }]
+assert.deepEqual(extractOutcome(own, '$..*["*,id"]["0,0"]'), { matched: true, value: [{ name: -1 }] })
+console.log('ok   each step keeps what it found nothing under')
 
 // Real shapes: a match in a later part of the answer, past a part the path nearly fits.
 const thread = (depth: number): object => (depth ? { id: depth, children: [thread(depth - 1), thread(depth - 1)] }

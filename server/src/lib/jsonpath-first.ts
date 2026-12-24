@@ -94,14 +94,14 @@ class Walk {
     if (loc.includes(',')) {
       if (step.nothing?.has(val)) return false;
       if (loc.split(',').some(part => this.visit({ loc: part, next }, val, name, false, mine))) return true;
-      if (isContainer(val)) step.nothing?.add(val);
+      step.nothing?.add(val);
       return false;
     }
     return !literal && !!val && own.call(val, loc) && this.visit(next, val[loc], loc, true, mine);
   }
 
   // `..`: the rest of the path from the value itself, then from everything in it. A value with no list or object in
-  // it isn't kept in nothing: it is reached twice at most, through its parent and from the step before.
+  // it isn't kept in nothing: it is reached through its parent, which is kept, and once from each `..` step before.
   private under(step: Step, val: any, name: Name, found: Found): boolean {
     if (step.nothing?.has(val)) return false;
     if (this.visit(step.next, val, name, false, found)) return true;
@@ -138,10 +138,14 @@ function stepsOf(locs: string[], hasUp: boolean): Step | null {
 }
 
 // The path split as jsonpath-plus splits it. It takes a number after a # in a key for a mark of its own and loses the
-// key, so each such # is another character meanwhile.
-const HASH = String.fromCharCode(0xe000);
-const locsOf = (path: string): string[] => (JSONPath.toPathArray(path.replace(/#(?=\d)/g, HASH)) as string[])
-  .map(loc => loc.split(HASH).join('#'));
+// key, so each such # is meanwhile a character the path doesn't have.
+function locsOf(path: string): string[] {
+  if (!/#\d/.test(path)) return JSONPath.toPathArray(path) as string[];
+  let code = 0xe000;
+  while (path.includes(String.fromCharCode(code))) code++;
+  const mark = String.fromCharCode(code);
+  return (JSONPath.toPathArray(path.replace(/#(?=\d)/g, mark)) as string[]).map(loc => loc.split(mark).join('#'));
+}
 
 // Throws for a path that isn't text, a filter or script the walk comes to, and a walk past the limit.
 export function firstMatch(payload: unknown, path: string): { matched: boolean; value: unknown } {
