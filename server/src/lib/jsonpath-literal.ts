@@ -4,8 +4,8 @@
 // syntax again (`@`, `,`, `*`, `'`, `^`, `$`, `..`) and never undoes its escapes,
 // so it read keys common in API replies (`@odata.nextLink`, a top-level `@type`,
 // "user's name") as nothing or as an error. extractOutcome (jsonpath-extract.ts) reads
-// these paths literally first and falls back to jsonpath-plus when that finds nothing;
-// paths with `*` or `..` go straight to jsonpath-plus. Each step reads like jsonpath-plus did for
+// these paths literally first and falls back to jsonpath-plus's reading (jsonpath-first.ts) when that finds
+// nothing; paths with `*` or `..` go straight there. Each step reads like jsonpath-plus did for
 // ordinary keys: an own property of a truthy value (`.length` of a list or a
 // non-empty string, a string's `[0]`), the digits of `[n]` as written (`[01]`
 // matches nothing). The client reads them the same way (json-mapping/readPath.ts).

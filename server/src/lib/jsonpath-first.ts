@@ -1,11 +1,13 @@
 // The first value a JSONPath matches, for the paths jsonpath-literal.ts doesn't read (`*`, `..`, and what
 // jsonpath-plus makes of a quoted key that isn't there). jsonpath-plus collects every match before it answers, and a
-// path that repeats `..` matches the same values again and again: `$..*..*..*..*` on a 600-byte reply nested 100
+// path that repeats `..` reaches the same values again and again: `$..*..*..*..*` on a 600-byte reply nested 100
 // deep ran the server out of memory. Every caller wants one value, so this walks the reply in jsonpath-plus's order
-// and stops at the first match, holding nothing; a walk that finds none stops at JSONPATH_MAX_VISITS.
+// and stops at the first match. A step that found nothing under a value isn't tried there again, so the work grows
+// with the reply and the path, not with the ways through it; JSONPATH_MAX_VISITS stops what is still too much.
 //
 // jsonpath-plus still splits the path into its steps (toPathArray), and each step means what its _trace (10.4.0,
 // eval off) makes of it, so a saved path keeps its meaning; tests/unit/jsonpath-first.test.ts compares the two.
+// Where jsonpath-plus throws on a quoted key it can't read as a step ("@type", "(note)", "Phone #1"), it is that key.
 import { JSONPath } from 'jsonpath-plus';
 import { JSONPATH_MAX_VISITS } from './constants';
 
@@ -13,32 +15,38 @@ export const PATH_TOO_WIDE = 'this path looks through too much of the answer. Us
   + 'keys on the way to the value.';
 
 type Name = string | number | null;
-interface Step { loc: string | number; next: Step | null }
+// nothing: the values this step found nothing under, for a step that can reach a value more than once.
+interface Step { loc: string | number; next: Step | null; nothing?: Set<unknown> }
 // What a value found is given to; true stops the walk. up: a `^` step, read again from the value one level up.
 interface Found { match: (value: unknown) => boolean; up: (rest: Step | null) => boolean }
 
 const own = Object.prototype.hasOwnProperty;
 const SLICE = /^(-?\d*):(-?\d*):?(\d*)$/u;
+const isContainer = (v: unknown): boolean => v !== null && typeof v === 'object';
 
-// Whether a value is of the type an `@type()` step names.
-function isOfType(type: string, val: unknown): boolean {
+// Whether a value is of the type an `@string()` kind of step names; undefined: no such step.
+function isOfType(loc: string, val: unknown): boolean | undefined {
+  const type = /^@(\w+)\(\)$/.exec(loc)?.[1];
   switch (type) {
     case 'scalar': return !val || typeof val !== 'object';
     case 'boolean': case 'string': case 'undefined': case 'function': return typeof val === type;
     case 'integer': return Number.isFinite(val) && !((val as number) % 1);
     case 'number': return Number.isFinite(val);
     case 'nonFinite': return typeof val === 'number' && !Number.isFinite(val);
-    case 'object': return !!val && typeof val === 'object';
+    case 'object': return isContainer(val);
     case 'array': return Array.isArray(val);
     case 'null': return val === null;
-    default: throw new TypeError(`Unknown value type ${type}`);
+    default: return undefined;
   }
 }
 
 class Walk {
-  private left = JSONPATH_MAX_VISITS;
-  // Only a path with `^` needs each value's own Found.
-  constructor(private readonly hasUp: boolean) {}
+  private left: number;
+  // hasUp: only a path with `^` needs each value's own Found, and is ten times as slow for it. scripted: the path has
+  // a filter or a script, not only quoted keys that look like one.
+  constructor(private readonly hasUp: boolean, private readonly scripted: boolean) {
+    this.left = hasUp ? JSONPATH_MAX_VISITS / 10 : JSONPATH_MAX_VISITS;
+  }
 
   private spend(n: number): void {
     this.left -= n;
@@ -69,25 +77,42 @@ class Walk {
     if ((typeof loc !== 'string' || literal) && val && own.call(val, loc)) {
       return this.visit(next, val[loc], loc, false, mine);
     }
+    if (typeof loc !== 'string') return false;
     if (loc === '*') return this.children(val, m => this.visit(next, val[m], m, true, mine));
-    if (loc === '..') {
-      return this.visit(next, val, name, false, mine)
-        || this.children(val, m => typeof val[m] === 'object' && this.visit(step, val[m], m, false, mine));
-    }
+    if (loc === '..') return this.under(step, val, name, mine);
     if (loc === '^') return found.up(next);
     if (loc === '~') return found.match(name);
     if (loc === '$') return this.visit(next, val, null, false, mine);
-    const text = loc as string;
-    if (SLICE.test(text)) return this.slice(text, next, val, name, mine);
-    if (text.startsWith('?(') || text[0] === '(') throw new Error('Filters and scripts are not supported in a path.');
-    if (text[0] === '@') return isOfType(text.slice(1, -2), val) && found.match(val);
-    if (text[0] === '`' && val && own.call(val, text.slice(1))) {
-      return this.visit(next, val[text.slice(1)], text.slice(1), true, mine);
+    if (SLICE.test(loc)) return this.slice(loc, next, val, name, mine);
+    // Refused when a path is saved now; one saved before that fails its row, never evaluated.
+    if (this.scripted && /^\??\(/.test(loc)) throw new Error('filters and scripts are not supported in a path.');
+    const ofType = isOfType(loc, val);
+    if (ofType !== undefined) return ofType && found.match(val);
+    if (loc[0] === '`' && val && own.call(val, loc.slice(1))) {
+      return this.visit(next, val[loc.slice(1)], loc.slice(1), true, mine);
     }
-    if (text.includes(',')) {
-      return text.split(',').some(part => this.visit({ loc: part, next }, val, name, false, mine));
+    if (loc.includes(',')) {
+      if (step.nothing?.has(val)) return false;
+      if (loc.split(',').some(part => this.visit({ loc: part, next }, val, name, false, mine))) return true;
+      if (isContainer(val)) step.nothing?.add(val);
+      return false;
     }
-    return !literal && !!val && own.call(val, text) && this.visit(next, val[text], text, true, mine);
+    return !literal && !!val && own.call(val, loc) && this.visit(next, val[loc], loc, true, mine);
+  }
+
+  // `..`: the rest of the path from the value itself, then from everything in it. A value with no list or object in
+  // it isn't kept in nothing: it is reached twice at most, through its parent and from the step before.
+  private under(step: Step, val: any, name: Name, found: Found): boolean {
+    if (step.nothing?.has(val)) return false;
+    if (this.visit(step.next, val, name, false, found)) return true;
+    let deeper = false;
+    const matched = this.children(val, m => {
+      if (typeof val[m] !== 'object') return false;
+      deeper ||= val[m] !== null;
+      return this.visit(step, val[m], m, false, found);
+    });
+    if (!matched && deeper) step.nothing?.add(val);
+    return matched;
   }
 
   // `[start:end:step]`, negative numbers counting from the end.
@@ -103,20 +128,32 @@ class Walk {
   }
 }
 
-// Throws for a path jsonpath-plus can't split, a filter or script step reached, and a walk past the limit.
+// The path's steps. Only a `..` or a list of names after another one can reach a value more than once. With `^`,
+// what a step finds depends on the way there too, so nothing is kept.
+function stepsOf(locs: string[], hasUp: boolean): Step | null {
+  const repeats = locs.map(loc => loc === '..' || loc.includes(','));
+  const first = repeats.indexOf(true);
+  return locs.reduceRight<Step | null>((next, loc, i) =>
+    ({ loc, next, ...(repeats[i] && i > first && !hasUp && { nothing: new Set() }) }), null);
+}
+
+// The path split as jsonpath-plus splits it. It takes a number after a # in a key for a mark of its own and loses the
+// key, so each such # is another character meanwhile.
+const HASH = String.fromCharCode(0xe000);
+const locsOf = (path: string): string[] => (JSONPath.toPathArray(path.replace(/#(?=\d)/g, HASH)) as string[])
+  .map(loc => loc.split(HASH).join('#'));
+
+// Throws for a path that isn't text, a filter or script the walk comes to, and a walk past the limit.
 export function firstMatch(payload: unknown, path: string): { matched: boolean; value: unknown } {
-  if (!payload) return { matched: false, value: null };
-  const locs = JSONPath.toPathArray(path) as string[];
-  if (locs[0] === '$' && locs.length > 1) locs.shift();
-  // A first step that names no part of the reply (its parent, its name, its type) finds nothing: jsonpath-plus
-  // throws on its own answer there. A type it doesn't know still throws.
-  const first = locs[0] ?? '';
-  if (first === '^' || first === '~' || (first[0] === '@' && isOfType(first.slice(1, -2), payload))) {
-    return { matched: false, value: null };
-  }
-  const steps = locs.reduceRight<Step | null>((next, loc) => ({ loc, next }), null);
   const out = { matched: false, value: null as unknown };
-  new Walk(locs.includes('^')).visit(steps, payload, null, false, {
+  if (!payload) return out;
+  const locs = locsOf(path);
+  if (locs[0] === '$' && locs.length > 1) locs.shift();
+  // A first step that names no part of the reply (its parent, its name, its type) finds nothing.
+  if (locs[0] === '^' || locs[0] === '~' || isOfType(locs[0], payload) !== undefined) return out;
+  const hasUp = locs.includes('^');
+  const scripted = /\['?\??\(/.test(path.replace(/"(?:[^"\\]|\\.)*"/g, '""'));
+  new Walk(hasUp, scripted).visit(stepsOf(locs, hasUp), payload, null, false, {
     match: value => { out.matched = true; out.value = value; return true; },
     up: () => false,
   });
