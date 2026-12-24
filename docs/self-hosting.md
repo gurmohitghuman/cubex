@@ -282,7 +282,7 @@ docker compose up -d
 
 `cat .env` shows the password. Leave `CUBEX_HOST` unset: ports that Docker publishes skip the `ufw` firewall, so `0.0.0.0` would put Cubex on the internet over plain HTTP. Then add Caddy as in step 4.
 
-If your proxy runs somewhere else, `127.0.0.1` doesn't reach it. A proxy in its own container needs no published port: connect it to Cubex's network (`docker network connect cubex_default <proxy container>`, when the folder is called `cubex`) and send the traffic to `http://cubex:3002`. For a proxy on another machine, set `CUBEX_HOST` to this server's private address.
+If your proxy runs somewhere else, `127.0.0.1` doesn't reach it. A proxy in its own container needs no published port: connect it to Cubex's network (`docker network connect cubex_default <proxy container>`, when the folder is called `cubex`) and send the traffic to `http://cubex:3002`. If the proxy has a compose file of its own, list `cubex_default` there as an external network instead, so it stays connected when its container is made again. For a proxy on another machine, set `CUBEX_HOST` to this server's private address.
 
 Your data lives in the `cubex-data` volume. To back it up, copy the backup script into the container (again after each rebuild) and run it there. The snapshot lands in the volume, next to `cubex.db`:
 

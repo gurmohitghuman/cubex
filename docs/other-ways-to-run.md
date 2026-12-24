@@ -33,7 +33,7 @@ echo "CUBEX_HOST=0.0.0.0" >> .env
 docker compose up -d
 ```
 
-`cat .env` shows the password, which counts only on a new install: one that already has a password keeps it. On Windows, write the two lines into `.env` with a text editor instead, with a password of your own. `0.0.0.0` means every address this computer has, over plain HTTP, and ports Docker publishes skip the `ufw` firewall. On a server that the internet can reach, keep the default and put HTTPS in front.
+`cat .env` shows the password, which counts only on a new install: one that already has a password keeps it. On Windows, write the two lines into `.env` with a text editor instead, with a password of your own: at least 8 letters and numbers, since `$` and `#` mean something else in that file. `0.0.0.0` means every address this computer has, over plain HTTP, and ports Docker publishes skip the `ufw` firewall. On a server that the internet can reach, keep the default and put HTTPS in front.
 
 ## From source
 
