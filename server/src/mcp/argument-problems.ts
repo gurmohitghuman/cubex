@@ -90,11 +90,13 @@ function walk(schema: Schema, value: unknown, path: Path, count: Count): void {
 }
 
 // A big value that can take several forms fits when one takes it. When none does, the library keeps the errors of
-// every form (of the named one, where a field names it).
+// every form; where a field names the form, those of the named one, or one error for a name no form has. A form is
+// given the whole value only when nothing in it was wrong: its errors are what must not be made.
 function anyForm(schema: Schema, value: unknown, path: Path, count: Count): void {
   const { options = [], discriminator: by } = schema._zod.def;
   const named = by && isObject(value)
     ? options.filter(o => o._zod.def.shape?.[by]?.safeParse(value[by]).success) : [];
+  if (by && isObject(value) && !named.length) return count.add(1, [{ schema, value, path }]);
   let errors = 1;
   let first: Problem[] = [{ schema, value, path }];
   for (const option of named.length ? named : options) {

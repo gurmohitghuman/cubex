@@ -43,8 +43,8 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
     changes: [
       {
         change: 'server',
-        summary: 'A call with too many wrong values to list (several hundred or more) is refused with the first five '
-          + 'named.',
+        summary: 'A call with too many wrong values to list (from about 150, depending on the field) is refused with the '
+          + 'first five named.',
         details: 'Every value of a list is checked: fix them all (often one wrong type for the whole list), not only '
           + 'the ones named.',
       },

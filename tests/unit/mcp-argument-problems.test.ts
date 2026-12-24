@@ -1,3 +1,4 @@
+// Over 200 lines: one file for one rule, most of it finding every list a tool takes and filling it.
 // A request to /mcp with very many wrong values is refused in a few words, whatever its size. The schema library
 // makes an error object for each wrong value, so one 2 MB request grew the server by gigabytes.
 //   - Every list and every object of values any tool takes (found in the schemas tools/list publishes, so a new
@@ -164,11 +165,22 @@ async function main() {
     assert.equal(tooManyProblems(short, { v: texts })?.length, 5, 'texts that fit, in a list too long')
     const longer = z.object({ v: z.array(z.string().min(2)) })
     assert.equal(tooManyProblems(longer, { v: texts })?.length, 5, 'texts too short')
+    // A form with wrong items is never given the whole list: its errors would all be made.
+    const numbers = z.array(z.number())
+    const parse = numbers.safeParse
+    let wholeLists = 0
+    numbers.safeParse = (v, params) => { if (Array.isArray(v)) wholeLists++; return parse(v, params) }
+    assert.equal(tooManyProblems(z.object({ v: z.union([numbers, z.array(z.boolean())]) }), { v: texts })?.length, 5)
+    assert.equal(wholeLists, 0)
     const named = z.object({ v: z.discriminatedUnion('kind', [
       z.object({ kind: z.literal('a'), xs: z.array(z.string()) }),
       z.object({ kind: z.literal('b'), xs: z.array(z.boolean()) }),
     ]) })
     assert.equal(tooManyProblems(named, { v: { kind: 'a', xs: texts.slice(0, 600).map(() => 5) } }), null, '600 errors')
+    const many = Array.from({ length: 990 }, () => ({ kind: 'b', xs: [5] }))
+    const misspelt = { kind: 'c', xs: texts }
+    const both = z.object({ v: named.shape.v, more: z.array(named.shape.v) })
+    assert.equal(tooManyProblems(both, { v: misspelt, more: many }), null, 'a name no form has is one error')
     assert.equal(tooManyProblems(z.object({ v: z.preprocess(v => v, z.array(z.number())) }), { v: texts })?.length, 5)
   })
 
