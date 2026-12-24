@@ -1,49 +1,29 @@
 {
-  "release": "v0.8.58",
+  "release": "v0.8.60",
   "lines": [
     {
       "change": "changed",
       "tools": [
-        "run_ai_column",
-        "apply_setup",
-        "run_columns",
-        "manage_run_schedule",
-        "file_link"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "run_enrichment"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "apply_setup",
-        "run_columns",
-        "control_run",
+        "waterfall_column",
         "get_run",
-        "manage_run_schedule"
+        "control_run"
       ]
     },
     {
       "change": "changed",
       "tools": [
+        "run_ai_column",
+        "waterfall_column",
+        "control_run"
+      ]
+    },
+    {
+      "change": "changed",
+      "tools": [
+        "apply_setup",
+        "run_columns",
         "run_enrichment",
-        "waterfall_column"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "waterfall_column"
-      ]
-    },
-    {
-      "change": "changed",
-      "tools": [
-        "manage_sheet"
+        "manage_run_schedule"
       ]
     }
   ],

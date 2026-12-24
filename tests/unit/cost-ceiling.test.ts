@@ -50,6 +50,14 @@ assert.match(ceilingNote({ highUsd: 1.25, unpriced: [] }, c(1)) ?? '',
   /could cost up to \$1\.25, more than the \$1\.00 ceiling \(max_cost_usd\): it starts, and pauses where/)
 assert.match(ceilingNote({ highUsd: 0.00002, unpriced: [] }, c(0.000001)) ?? '', /\$0\.00002.*\$0\.000001/)
 assert.equal(ceilingNote({ highUsd: 1, unpriced: [] }, c(1)), null)
+// No known price, let in: alone it stops at the ceiling; beside a priced step or another like it, at its part. How far
+// spend can pass that has no size here: up to 100 rows can be out at once.
+const open = (highUsd: number, ...unpriced: string[]) => ceilingNote({ highUsd, unpriced }, c(1, true)) ?? ''
+assert.equal(open(0, 'A'), 'No price is known for "A", so it may pause before its last rows: it stops once what was '
+  + 'billed reaches the $1.00 ceiling (max_cost_usd), and can pass that by what the rows out at that moment cost.')
+assert.match(open(0, 'A', 'B'), /last rows: it stops once what was billed reaches what is left for it of the \$1\.00 /)
+assert.match(open(0.2, 'A'), /rows, or not start if the priced ones use the ceiling up: .* what is left for it of /)
+assert.equal(ceilingNote({ highUsd: 0, unpriced: ['A'] }, c(1)), null)
 ok('over the ceiling, also below a cent: it starts, and the note says both amounts')
 
 // The run's spend limit starts a row only while its most fits: the note counts one row's most on top.
