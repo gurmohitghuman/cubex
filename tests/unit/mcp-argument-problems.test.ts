@@ -1,12 +1,13 @@
 // A request to /mcp with very many wrong values is refused in a few words, whatever its size. The schema library
 // makes an error object for each wrong value, so one 2 MB request grew the server by gigabytes.
 //   - Every list and every object of values any tool takes (found in the schemas tools/list publishes, so a new
-//     tool is covered too), filled with 20,000 wrong ones: the refusal counts them and shows the first
-//     (mcp/argument-problems.ts), in both eras. A long list of right ones in the same place is not refused there.
-//   - Up to 100 wrong values are each listed, as before.
+//     tool is covered too), filled with 1,500 of one item, for several items: a wrong type, a missing or an extra
+//     field, an empty list. The library itself says which are wrong there; those are refused with the first few
+//     (mcp/argument-problems.ts), and the ones it takes are not.
+//   - Up to 1,000 errors, every wrong value is listed, as before.
 //   - What counts as the rest of a request (mcp/request-fields.ts; mcp-route-errors.test.ts sends one).
 import assert from 'node:assert/strict'
-import type { z } from 'zod'
+import { z } from 'zod'
 import { mcpHttpKit } from './mcp-http-kit'
 import buildMod from '../../server/src/mcp/build-server'
 import problemsMod from '../../server/src/mcp/argument-problems'
@@ -17,7 +18,8 @@ const { tooManyFields } = fieldsMod as typeof import('../../server/src/mcp/reque
 
 type Json = Record<string, any>
 const { ctx, check, done, crash, modern, legacy } = mcpHttpKit('mcp-argument-problems')
-const WRONG = 20_000
+const WRONG = 20_000 // sent through /mcp
+const MANY = 1500 // more items than the errors allowed (1,000), for every kind of item
 
 // A value a published schema takes, as small as it allows.
 function right(node: Json): unknown {
@@ -57,6 +59,9 @@ function places(node: Json, at: string, put: (v: unknown) => unknown): Place[] {
 const many = (place: Place, n: number, item: unknown): unknown => place.put(place.list
   ? Array.from({ length: n }, () => item) : Object.fromEntries(Array.from({ length: n }, (_, i) => [`k${i}`, item])))
 
+// The errors in a refusal, each form's included.
+const errorsIn = (issues: any[] = []): number =>
+  issues.reduce((n, i) => n + 1 + (i.errors ?? []).reduce((m: number, form: any[]) => m + errorsIn(form), 0), 0)
 const TYPES = new Set(['object', 'array', 'record', 'union', 'optional', 'nullable', 'pipe', 'string', 'number',
   'boolean', 'null', 'enum', 'literal', 'unknown'])
 const text = (res: { text: string }) => JSON.parse(res.text).result.content[0].text as string
@@ -87,45 +92,92 @@ async function main() {
     assert.deepEqual([...seen].filter(k => !TYPES.has(k)), [], 'argument-problems.ts must know each kind')
   })
 
-  await check(`${WRONG.toLocaleString('en-US')} wrong values in any of them: refused with the first few`, async () => {
-    for (const [i, { tool, place }] of lists.entries()) {
-      // A list where the item is one, an empty list where it isn't; both are wrong for a value of an object.
-      const branches: Json[] = place.items.anyOf ?? place.items.oneOf ?? [place.items]
-      const wrong = branches.some(b => b.type === 'array') ? 7 : []
+  // What one more of an item adds to the library's errors in a place: nothing where it fits.
+  const adds = (schema: z.ZodType, place: Place, item: unknown) => {
+    const [three, one] = [3, 1].map(n => schema.safeParse(many(place, n, item)))
+    return errorsIn(three.error?.issues) - errorsIn(one.error?.issues)
+  }
+  const itemsFor = (place: Place): unknown[] => {
+    const fit = ((place.items.anyOf ?? place.items.oneOf ?? [place.items]) as Json[]).map(right)
+    const extra = fit.filter(v => v && typeof v === 'object' && !Array.isArray(v)).map(v => ({ ...v as object, zz: 1 }))
+    return [...fit, ...extra, 7, 'x', null, [], {}]
+  }
+
+  await check(`${MANY} wrong items of any kind in any of them: refused; items that fit: not`, () => {
+    let refused = 0, taken = 0
+    for (const { schema, place } of lists) {
+      for (const item of itemsFor(place)) {
+        const wrong = adds(schema, place, item) > 0
+        const n = wrong ? MANY : Math.min(place.max, MANY)
+        const problems = tooManyProblems(schema, many(place, n, item))
+        assert.equal(problems !== null, wrong, `${place.at}: ${JSON.stringify(item)} x ${n}`)
+        // One at a time: the first five items, never the whole list handed to the library as one.
+        if (wrong) assert.equal(problems!.length, 5, `${place.at}: ${JSON.stringify(item)}`)
+        if (wrong) refused++; else if (n > 1000) taken++
+      }
+    }
+    console.log(`     ${refused} refused, ${taken} long ones taken`)
+    assert.ok(refused > 500 && taken > 80)
+  })
+
+  // Each call through /mcp builds a server, so every fifth place stands for the rest.
+  await check('the refusal through /mcp, in both eras: the first few in plain words, whatever the size', async () => {
+    for (const [i, { tool, schema, place }] of lists.filter((_, at) => at % 5 === 0).entries()) {
+      const wrong = itemsFor(place).filter(item => adds(schema, place, item) > 0)
+      const item = wrong[i % wrong.length]
       const send = i % 2 ? modern : legacy
-      const answer = text(await send('tools/call', { name: tool, arguments: many(place, WRONG, wrong) }, tool))
-      assert.ok(answer.startsWith(`Input validation error: Invalid arguments for tool ${tool}: more than 100 values `
-        + 'don\'t fit. The first: '), `${place.at}: ${answer.slice(0, 200)}`)
+      const answer = text(await send('tools/call', { name: tool, arguments: many(place, WRONG, item) }, tool))
+      assert.ok(answer.startsWith(`Input validation error: Invalid arguments for tool ${tool}: too many values don't `
+        + 'fit to list them all. The first: '), `${place.at}: ${JSON.stringify(item)}: ${answer.slice(0, 200)}`)
       assert.ok(answer.length < 6000, `${place.at}: ${answer.length} characters`)
     }
   })
 
-  await check('a long list of values that fit, in any of them, is not refused here', () => {
-    let long = 0
-    for (const { schema, place } of lists) {
-      for (const item of ((place.items.anyOf ?? place.items.oneOf ?? [place.items]) as Json[]).map(right)) {
-        const n = Math.min(place.max, 5000)
-        const args = many(place, n, item)
-        assert.equal(tooManyProblems(schema, args), null, `${place.at}: ${JSON.stringify(item)} x ${n}`)
-        if (n > 100) long++
-      }
-    }
-    assert.ok(long > 40, `${long} lists longer than 100`)
-  })
-
-  await check('up to 100 wrong values are each listed, one more is not; the words name the field', async () => {
-    const send = async (n: number) => text(await legacy('tools/call', { name: 'get_sheet',
-      arguments: { sheet_id: 's', columns: Array.from({ length: n }, () => 5) } }))
-    const listed = await send(100)
-    assert.ok(listed.includes('columns.0 must be text, not 5.') && listed.includes('columns.99 must be text, not 5.'))
-    assert.equal(await send(101), 'Input validation error: Invalid arguments for tool get_sheet: more than 100 values '
-      + `don't fit. The first: ${[0, 1, 2, 3, 4].map(i => `columns.${i} must be text, not 5.`).join(' ')}`)
+  await check('wrong values are each listed up to 1,000 errors, and the words name the field', async () => {
+    const send = async (name: string, args: object) => text(await legacy('tools/call', { name, arguments: args }))
+    const numbers = (n: number) => ({ sheet_id: 's', columns: Array.from({ length: n }, () => 5) })
+    const listed = await send('get_sheet', numbers(1000))
+    assert.ok(listed.includes('columns.0 must be text, not 5.') && listed.includes('columns.999 must be text, not 5.'))
+    assert.equal(await send('get_sheet', numbers(1001)), 'Input validation error: Invalid arguments for tool '
+      + 'get_sheet: too many values don\'t fit to list them all. The first: '
+      + [0, 1, 2, 3, 4].map(i => `columns.${i} must be text, not 5.`).join(' '))
+    // A cell can take several forms, and makes an error for each.
+    const rows = Array.from({ length: 100 }, () => ({ Name: 'Ada', Tags: ['a', 'b'] }))
+    assert.ok((await send('append_rows', { sheet_id: 's', rows })).includes('rows.99.Tags must be'))
   })
 
   await check('a value none of a field\'s forms takes is said once, with every form', async () => {
-    const columns = [...Array.from({ length: 200 }, () => 'Name'), ...Array.from({ length: 101 }, () => 5)]
+    const columns = [...Array.from({ length: 200 }, () => 'Name'), ...Array.from({ length: 900 }, () => 5)]
     const answer = text(await legacy('tools/call', { name: 'read_rows', arguments: { sheet_id: 's', columns } }))
-    assert.ok(answer.includes('columns.200 must be text or an object, not 5. columns.201 must be'), answer)
+    // 900 values, but an error for each form of each.
+    assert.ok(answer.includes('too many values') && answer.includes('columns.200 must be text or an object, not 5. '
+      + 'columns.201 must be'), answer)
+  })
+
+  await check('forms: a later one that takes a big value is enough; a named one is the only one read', () => {
+    const texts = Array.from({ length: WRONG }, () => 'a')
+    const either = z.object({ v: z.union([z.array(z.number()), z.array(z.string())]) })
+    assert.equal(tooManyProblems(either, { v: texts }), null)
+    const paths = tooManyProblems(either, { v: [...texts, null] })?.map(p => p.path)
+    assert.deepEqual(paths, [0, 1, 2, 3, 4].map(i => ['v', i]))
+    const short = z.object({ v: z.union([z.array(z.string()).max(10), z.array(z.number())]) })
+    assert.equal(tooManyProblems(short, { v: texts })?.length, 5, 'texts that fit, in a list too long')
+    const longer = z.object({ v: z.array(z.string().min(2)) })
+    assert.equal(tooManyProblems(longer, { v: texts })?.length, 5, 'texts too short')
+    const named = z.object({ v: z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('a'), xs: z.array(z.string()) }),
+      z.object({ kind: z.literal('b'), xs: z.array(z.boolean()) }),
+    ]) })
+    assert.equal(tooManyProblems(named, { v: { kind: 'a', xs: texts.slice(0, 600).map(() => 5) } }), null, '600 errors')
+    assert.equal(tooManyProblems(z.object({ v: z.preprocess(v => v, z.array(z.number())) }), { v: texts })?.length, 5)
+  })
+
+  await check('a cell named __proto__ is left out by the library, so it isn\'t counted', () => {
+    const cells = Array.from({ length: 200 }, (_, i) => `"k${i}":1`).join(',')
+    const rows = Array.from({ length: 1000 }, () => JSON.parse(`{${cells},"__proto__":{"x":[]}}`))
+    const schema = z.object({ rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))) })
+    assert.ok(schema.safeParse({ rows }).success)
+    assert.equal(tooManyProblems(schema, { rows }), null)
   })
 
   await check('many fields a tool doesn\'t take: the first 20 named, the rest counted', async () => {

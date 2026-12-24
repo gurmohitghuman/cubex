@@ -17,7 +17,6 @@ import type { McpAuthCtx, ToolResult } from './tool-helpers';
 import { withNextStep } from './next-steps';
 import { plainArgumentErrors, plainFirstProblems, plainRequestError } from './input-errors';
 import { tooManyProblems } from './argument-problems';
-import { MAX_ARGUMENT_PROBLEMS } from '../lib/api-v1-constants';
 
 type Handler = (request: { params?: unknown }, ctx: unknown) => unknown;
 type WithHook = { _wrapHandler: (method: string, handler: Handler) => Handler };
@@ -44,8 +43,8 @@ function refusedAtOnce(tool: string, args: unknown, schema: z.ZodType): ToolResu
   const problems = tooManyProblems(schema, args);
   if (!problems) return null;
   const first = plainFirstProblems(schema, args, problems).join(' ');
-  return { isError: true, content: [{ type: 'text', text: `${refusedArguments(tool)}more than `
-    + `${MAX_ARGUMENT_PROBLEMS} values don't fit. The first: ${first}` }] };
+  return { isError: true, content: [{ type: 'text',
+    text: `${refusedArguments(tool)}too many values don't fit to list them all. The first: ${first}` }] };
 }
 
 // A tool error as the agent should get it; any other result as it was.
