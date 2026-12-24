@@ -19,9 +19,10 @@ const ports = (text: string) => {
 
 assert.deepEqual(ports(compose('docker-compose.override.yaml')), ['127.0.0.1:3002:3002'])
 assert.deepEqual(ports(compose('docker-compose.override.yaml', { CUBEX_HOST: '0.0.0.0' })), ['0.0.0.0:3002:3002'])
+assert.equal(compose('docker-compose.override.yaml').match(/^\s*"?(ports|network_mode)"?\s*:/gm)?.length, 1)
 console.log('ok   published on this computer only, unless CUBEX_HOST says otherwise')
 
-assert.doesNotMatch(compose('docker-compose.yaml'), /^\s*(ports|network_mode):/m)
+assert.doesNotMatch(compose('docker-compose.yaml'), /^\s*"?(ports|network_mode)"?\s*:/m)
 console.log('ok   docker-compose.yaml publishes no port')
 
 for (const doc of ['docs/other-ways-to-run.md', 'docs/self-hosting.md']) assert.match(read(doc), /CUBEX_HOST/, doc)

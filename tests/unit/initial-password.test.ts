@@ -28,8 +28,10 @@ async function main(): Promise<void> {
   assert.equal(accountExists(), false)
   console.log('ok   unset or empty: no account')
 
-  assert.match(openSetupWarning(undefined) ?? '', /No password yet: whoever opens Cubex first chooses it/)
-  assert.equal(openSetupWarning('127.0.0.1'), null)
+  for (const host of [undefined, '', '0.0.0.0', '::', '192.168.1.20']) {
+    assert.match(openSetupWarning(host) ?? '', /No password yet: whoever opens Cubex first chooses it/, host)
+  }
+  for (const host of ['127.0.0.1', '::1', 'localhost']) assert.equal(openSetupWarning(host), null, host)
   console.log('ok   no account, every address: the log warns; this computer only: it doesn\'t')
 
   await assert.rejects(createAccountFromEnv('short'), /INITIAL_PASSWORD can't be used/)
