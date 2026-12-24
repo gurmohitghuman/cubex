@@ -24,6 +24,8 @@ export interface KnownKeys {
 const MIN_TEXT = 6;
 // And shorter than this, it says nothing anywhere else ("1", "yes").
 const MIN_WHOLE = 4;
+// From this length on, a key with a digit in it is no word of a sentence.
+const MIN_SHOWN = 8;
 // Times one request is read: a key found in one place can be in another of it, whose name then holds one.
 const MAX_READS = 6;
 // The longest text around a key, or sample of one, that is looked at for what it is.
@@ -74,8 +76,9 @@ function memory() {
   };
   const holds = (name: string, value: string): boolean => {
     if (value === '') return true;
-    const n = plainName(name), found = spots(value);
-    if (!n) return false;
+    const n = plainName(name);
+    if (!n || /^https?$/.test(n)) return false; // "https://…" is no name with a value
+    const found = spots(value);
     if (found.length === 0) {
       if (value.length <= MAX_AROUND && (SAMPLE.test(decoded(value)) || isShort(decoded(value)))) names.add(n);
       return names.has(n);
@@ -106,6 +109,8 @@ function memory() {
       }
     }
   };
+  // A key that is a plain word can be in any text, the model's instructions included: only the rules hide it.
+  const shows = (text: string) => finder.find(text).some(({ key }) => key.length >= MIN_SHOWN && /\d/.test(key));
   const size = () => names.size + texts.size;
   // Whether a text can say something new since it was read, when size was then. A long one is looked through first: a
   // key is in it only with its longest run of letters and digits, in every writing.
@@ -118,7 +123,7 @@ function memory() {
     return more.some(key => small.includes((key.match(/[A-Za-z0-9]+/g) ?? [''])
       .reduce((a, b) => (b.length > a.length ? b : a)).toLowerCase()));
   };
-  return { keys, spots, holds, same, add, size, isNews, now: () => ({ size: size(), texts: texts.size }) };
+  return { keys, spots, holds, same, add, shows, size, isNews, now: () => ({ size: size(), texts: texts.size }) };
 }
 
 // A request as its address, headers, parameters and body, each alone: most stay the same from one to the next. The body
@@ -129,9 +134,11 @@ function partsOf(config: HelperConfig): HelperConfig[] {
     ...(Array.isArray(queryParams) ? queryParams : []).map(p => ({ queryParams: [p] })), { body }];
 }
 
-// hideKeys, with what the form's earlier requests say is a key. old: the keys this request no longer holds.
+// hideKeys, with what the form's earlier requests say is a key. old: the keys this request no longer holds. shows:
+// whether a text that is about to be sent still has a key in it. It is asked last, about the very text, so that a place
+// none of the rules here thought of ends in no request to the model, not in one with the key.
 export function hideKnownKeys(config: HelperConfig, earlier: unknown, isRef: IsRef):
-  { config: HelperConfig; keys: HiddenKeys; old: HiddenKey[] } {
+  { config: HelperConfig; keys: HiddenKeys; old: HiddenKey[]; shows: (text: string) => boolean } {
   const known = memory();
   // How much was known when a part was read last.
   const read = new Map<string, { size: number; texts: number }>();
@@ -152,6 +159,8 @@ export function hideKnownKeys(config: HelperConfig, earlier: unknown, isRef: IsR
     known.add(hideKeys(part, isRef, known).keys);
   }));
   const hidden = hideKeys(config, isRef, known);
+  known.add(hidden.keys);
   const now = new Set([...hidden.keys.values()].map(key => key.plain));
-  return { ...hidden, old: [...known.keys.values()].filter(key => !now.has(key.plain)) };
+  return { ...hidden, old: [...known.keys.values()].filter(key => !now.has(key.plain)),
+    shows: text => known.shows(text.replace(COLUMNS, ref => (isRef(ref.slice(2, -2).trim()) ? '' : ref))) };
 }

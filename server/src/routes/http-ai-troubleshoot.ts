@@ -88,6 +88,11 @@ router.post('/troubleshoot-config', authenticateToken, async (req: AuthRequest, 
       errorSamples: samplesText,
     }, null, 2);
 
+    if (hidden.shows(userMessage)) {
+      return res.status(400).json({ error: 'A key you pasted is in a part of this request where AI would read it, so '
+        + 'nothing was sent. Save the key in Settings, put its {{name}} there instead, and try again.' });
+    }
+
     const openai = await getOpenRouterClient(req.userId!);
     const clock = helperClock();
     let reply: HelperReply;

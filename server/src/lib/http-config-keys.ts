@@ -103,8 +103,10 @@ export function hideKeys(
   // from: where an earlier key is looked for (not in an address's host, which a fix can't change and keep the key).
   const hide = (text: string, spots: Span[], place: Place, from = 0): string => {
     let out = '', at = 0;
-    const again = (known?.spots(text) ?? []).filter(([a]) => a >= from);
-    for (const [a, b] of joinSpans(outsideRefs(text, joinSpans([...spots, ...again]), isRef))) {
+    const again = (known?.spots(text.slice(from)) ?? []).map(([a, b]): Span => [a + from, b + from]);
+    // What a name or format says is a key: not when it is only columns, or what is left of it is a sample or "Bearer".
+    const named = outsideRefs(text, joinSpans(spots), isRef).filter(([a, b]) => !isNoKey(text.slice(a, b), isRef));
+    for (const [a, b] of joinSpans([...named, ...outsideRefs(text, joinSpans(again), isRef)])) {
       out += text.slice(at, a) + standIn(text.slice(a, b), place);
       at = b;
     }

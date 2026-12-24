@@ -303,6 +303,41 @@ check('a key next to a column is hidden up to it, the first time and once moved;
     }
   }
 })
+check('a column alone under a key\'s name stays readable, whatever its name is, the first time and after a key', () => {
+  const names = ['Full Name', 'A b', 'Token: Prod x', 'R&D Team', 'It\'s "x", 1']
+  const texts = names.flatMap(n => [`{{${n}}}`, `{{ ${n} }}`, `Bearer {{${n}}}`, `{{${n}}}:{{Domain}}`])
+  for (const text of texts) {
+    for (const part of [header('Authorization', text), header('X-Api-Key', text), header('X-Trace', text),
+      param('token', text), { endpointUrl: `https://api.acme.com/v1?api_key=${text}` },
+      { body: `{"token": "${text}"}` },
+      { body: `token=${text}&n=1` }, { body: `<token>${text}</token>` }, { body: `token: ${text}` },
+      { body: `{"token": ${text}}` }]) {
+      const now = { ...base, ...part }
+      for (const earlier of [[], [{ ...base, ...header('X-Trace', KEY) }, { ...base, ...header('X-Api-Key', KEY) }]]) {
+        const { config: shown, keys } = hideKnownKeys(now, earlier, n => [...names, 'Domain'].includes(n))
+        assert.deepEqual([shown, keys.size], [now, 0])
+      }
+    }
+  }
+})
+check('a key in the path is hidden when a header holds an address made of it', () => {
+  const both = { ...base, ...header('X-Trace', `https://${KEY}`), endpointUrl: `https://api.acme.com/v1/${KEY}/users` }
+  const asked = { ...base, ...header('X-Api-Key', KEY) }
+  for (const earlier of [[asked], [asked, both]]) {
+    assert.equal(shownOf(both, earlier).config.endpointUrl, 'https://api.acme.com/v1/[KEY_1]/users')
+  }
+})
+check('the last check, on the very text that is sent: a key in it is seen, a word or a column is not', () => {
+  const { shows } = hideKnownKeys({ ...base, ...header('X-Api-Key', KEY), ...param('password', 'headers') },
+    [{ ...base, ...header('X-Api-Key', NEW) }], name => name === `my ${KEY}`)
+  const nested = JSON.stringify({ a: JSON.stringify({ b: `"${KEY}` }) })
+  for (const text of [KEY, `bot${KEY}x`, nested, encoded(`/${NEW}/`)]) {
+    assert.ok(shows(`{"goal": "${text}"}`), text)
+  }
+  for (const text of ['{"headers": [{"key": "[KEY_1]"}]}', KEY.slice(0, 9), `{{my ${KEY}}}`, '']) {
+    assert.ok(!shows(text), text)
+  }
+})
 check('a key next to a column whose name has a & in it, and two of them glued together', () => {
   const isColumn = (name: string) => ['R&D Team', 'Full Name'].includes(name)
   for (const part of [{ body: `n=1&token=${KEY}{{R&D Team}}` },

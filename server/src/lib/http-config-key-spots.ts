@@ -35,7 +35,7 @@ const SCHEMED = /\b(?:bearer|basic)\s{1,5}([^\s"'\\,;&<>]{8,})/gi;
 const SCHEMED_COLUMN = /\b(?:bearer|basic)\s{1,5}((?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){8,})/gi;
 const NAMED = /([\w.-]{1,60})\\*["']?\s{0,5}[:=]\s{0,5}\\*["']?/g;
 // What follows: its start says whether it is a key, then all of it is.
-const VALUE_START = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){4,200}/y;
+const VALUE_START = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>]){1,200}/y;
 const VALUE = /(?:\{\{[^{}]*\}\}|[^\s"'\\,;&<>])+/y;
 const ELEMENT = /<([\w:.-]{1,60})(?:\s[^<>]{0,200})?>\s{0,200}([^\s<>]{4,})(?=\s{0,200}<)/g;
 // A form's part sent as multipart, and a key as the part of a path after its name (/token/x).
@@ -74,13 +74,15 @@ export function outsideRefs(text: string, spans: Span[], isRef: IsRef): Span[] {
   });
 }
 
-// Text in a key's place that is no key: nothing, a sample, or only references.
+// Text in a key's place that is no key: nothing, a sample, or only references, after a scheme's
+// word or before the end of the JSON around one.
 export function isNoKey(text: string, isRef: IsRef): boolean {
   const t = text.trim();
   if (!t || (t.length <= 100 && SAMPLE.test(t))) return true;
   const slash = SLASH_REF.exec(t)?.[1];
-  return (slash !== undefined && isRef(slash))
-    || (t.includes('{{') && /^[\s:]*$/.test(t.replace(REFS, ref => (isKeyInBraces(ref, isRef) ? 'key' : ''))));
+  if (slash !== undefined && isRef(slash)) return true;
+  return t.includes('{{') && /^(?:bearer|basic|token)?[\s:}\]]*$/i
+    .test(t.replace(REFS, ref => (isKeyInBraces(ref, isRef) ? 'key' : '')));
 }
 
 // Whether a value under this name is a key's: always for a strong name (api_key, password), for one that is often no
@@ -123,7 +125,8 @@ export function textSpots(text: string, reads: Reads): Span[] {
     if (at < done || !(strengthOf(m[1]) || reads.heldKey?.(m[1], ''))) continue;
     VALUE_START.lastIndex = VALUE.lastIndex = at;
     const start = VALUE_START.exec(text);
-    if (!start || !countsAsKey(m[1], start[0], reads) || isNoKey(start[0], reads.isRef)) continue;
+    if (!start || start[0].length < 4 || !countsAsKey(m[1], start[0], reads)) continue;
+    if (isNoKey(start[0], reads.isRef)) continue;
     done = at + VALUE.exec(text)![0].length;
     out.push([at, done]);
   }
@@ -160,14 +163,13 @@ export function fieldSpots(name: string, value: string, reads: Reads): Span[] {
 // "a=1&b=2": an address's query (or what follows its #), or a form body.
 export function pairSpots(text: string, reads: Reads): Span[] {
   const out: Span[] = [];
-  let at = 0;
-  for (const pair of text.split('&')) {
+  // A {{column}} whole: its name can have a "&" in it.
+  for (const { 0: pair, index: at } of text.matchAll(/(?:\{\{[^{}]*\}\}|[^&])+/g)) {
     const eq = pair.indexOf('=');
     const name = eq < 0 ? pair : pair.slice(0, eq);
     for (const [a, b] of textSpots(name, reads)) out.push([at + a, at + b]);
     const from = at + eq + 1;
     if (eq >= 0) for (const [a, b] of fieldSpots(name, pair.slice(eq + 1), reads)) out.push([from + a, from + b]);
-    at += pair.length + 1;
   }
   return out;
 }

@@ -67,11 +67,13 @@ app.use(express.json(), (req, _res, next) => {
 }, router)
 const server = app.listen(0, '127.0.0.1')
 await once(server, 'listening')
-const fix = async (config: object, error = '401 Unauthorized', goal?: string, earlier?: object[]) => {
-  const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/troubleshoot-config`, {
+const ask = (config: object, error = '401 Unauthorized', goal?: string, earlier?: object[]) =>
+  fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/troubleshoot-config`, {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ sheetId: sid, goal, currentConfig: { ...base, ...config }, errorSamples: [error],
       ...(earlier ? { earlier } : {}) }) })
+const fix = async (...args: Parameters<typeof ask>) => {
+  const res = await ask(...args)
   assert.equal(res.status, 200, await res.clone().text())
   return await res.json() as { explanation: string;
     config: { endpointUrl: string; body: string; headers: Array<{ key: string; value: string }> } }
@@ -205,6 +207,13 @@ await check('an error that repeats a key the request no longer holds: hidden, an
     [{ ...base, headers: pasted.headers }])
   assert.ok(!sent.includes(KEY), sent); assert.match(sent, /YOUR_API_KEY was used before/)
   assert.ok(!JSON.stringify(out).includes(KEY))
+})
+await check('a key where no rule can hide it: nothing is sent to the model, and the person is told', async () => {
+  sent = ''
+  const res = await ask({ headers: pasted.headers, endpointUrl: `https://${KEY}.acme.com/v1` })
+  assert.equal(res.status, 400)
+  assert.match((await res.json() as { error: string }).error, /A key you pasted is in a part of this request where AI/)
+  assert.equal(sent, '')
 })
 await check('what an old form or another client sends as earlier requests never breaks the answer', async () => {
   answer = shown => shown

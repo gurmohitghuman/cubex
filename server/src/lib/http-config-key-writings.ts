@@ -134,7 +134,12 @@ export function isWritingOf(text: string, key: string): boolean {
 // ends in. One more is the next character's.
 function ownSlashes(after: string, key: string): number {
   const own = /(?:\\|%(?:25)*5c)+$/i.exec(key)?.[0] ?? '\\';
-  for (let n = Math.min(after.length, 100); n > 0; n--) if (isWritingOf(after.slice(0, n), own)) return n;
+  if (/^\\+$/.test(own) && /^\\+$/.test(after)) {
+    let n = own.length;
+    while (n * 2 <= after.length && n < own.length * 8) n *= 2;
+    return Math.min(n, after.length);
+  }
+  for (let n = Math.min(after.length, 24); n > 0; n--) if (isWritingOf(after.slice(0, n), own)) return n;
   return after.length;
 }
 
