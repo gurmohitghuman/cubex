@@ -5,9 +5,9 @@
 // and auto-run until rows are deleted there.
 import { db } from '../lib/db';
 import { MAX_ROWS_PER_SHEET } from '../lib/constants';
-import { countRows } from '../lib/sql-helpers';
+import { rowRoom } from '../lib/sql-helpers';
 
-export interface DestRoom { name: string; rows: number; waiting: number; room: number }
+export interface DestRoom { name: string; room: number }
 
 // Results still to add into the sheet (waiting for fields too: they will be).
 function waitingInto(destSheetId: string, userId: string): number {
@@ -15,13 +15,14 @@ function waitingInto(destSheetId: string, userId: string): number {
     WHERE dest_sheet_id = ? AND status = 'pending' AND user_id = ?`).pluck().get(destSheetId, userId) as number;
 }
 
-export function destRoom(destSheetId: string, userId: string): DestRoom | null {
+// Room for more results. While `wanted` of them fit, `room` may say fewer than there is room for (rowRoom): the runner
+// asks each time it sizes rows, and counting a big sheet each time held the write lock.
+export function destRoom(destSheetId: string, userId: string, wanted = 1): DestRoom | null {
   const name = db.prepare('SELECT name FROM sheets WHERE id = ? AND user_id = ?').pluck()
     .get(destSheetId, userId) as string | undefined;
   if (name === undefined) return null;
-  const rows = countRows(destSheetId, userId);
   const waiting = waitingInto(destSheetId, userId);
-  return { name, rows, waiting, room: MAX_ROWS_PER_SHEET - rows - waiting };
+  return { name, room: rowRoom(destSheetId, userId, waiting + wanted) - waiting };
 }
 
 export const destFullMessage = (name: string): string =>

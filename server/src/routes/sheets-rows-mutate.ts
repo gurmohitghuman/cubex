@@ -2,7 +2,7 @@ import express from 'express';
 import { db } from '../lib/db';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { MAX_ROWS_PER_SHEET } from '../lib/constants';
-import { countColumnsAndRows, touchSheet, verifySheetOwnership } from '../lib/sql-helpers';
+import { rowRoom, touchSheet, verifySheetOwnership } from '../lib/sql-helpers';
 import { nextRowIndex } from '../lib/sheet-busy';
 import { autorunRowsRemoved } from '../lib/autorun-mark';
 import { sheetRunBlock } from '../services/autorun-block';
@@ -39,15 +39,15 @@ router.post('/:id/rows', (req: AuthRequest, res) => {
       : 1;
 
     // Cap check + inserts in ONE immediate-mode transaction. We hold the writer
-    // lock across the count + inserts so concurrent adds can't both pass the cap.
+    // lock across the check + inserts so concurrent adds can't both pass the cap.
     // Reject the WHOLE batch if it would exceed the per-sheet limit (no partial
     // insert) — matches CSV import's upfront rejection.
     let capRemaining = -1;
     const newRowIndexes: number[] = [];
     db.transaction(() => {
-      const { rows: currentRows } = countColumnsAndRows(id, req.userId!);
-      if (currentRows + count > MAX_ROWS_PER_SHEET) {
-        capRemaining = Math.max(0, MAX_ROWS_PER_SHEET - currentRows);
+      const room = rowRoom(id, req.userId!, count);
+      if (room < count) {
+        capRemaining = Math.max(0, room);
         return;
       }
 
