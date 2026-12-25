@@ -260,6 +260,10 @@ export const LOCAL_CITY_MOSTS = [100, 500, 1000, 5000];
 export const LOCAL_MAX_CATEGORIES = 3;
 export const LOCAL_CITY_MOST_DEFAULT = 500;
 
+// "Latest Results" in the AI Column drawer while its run goes: this many, and only these are read each second
+// (server lib/constants-ai.ts AI_RUN_LAST_RESULTS_MAX is the most it sends).
+export const RUN_RESULTS_SHOWN = 5;
+
 // How long the app waits for one AI helper's answer: an "Only run if" rule or a formula from plain words, AI Generate
 // and AI fix this. A model that thinks first can take minutes, and the call is billed either way. A little over the
 // server's own limit for all of it, a second try included (lib/constants-ai.ts AI_HELPER_LIMIT_MS, 3 minutes), so its

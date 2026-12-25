@@ -2,6 +2,7 @@ import React from 'react'
 import { Loader2 } from 'lucide-react'
 import { AIResult, AIRun } from './types'
 import { formatCost } from './format'
+import { RUN_RESULTS_SHOWN } from '@/lib/constants'
 import { selfPaused } from '@/lib/run-controls-copy'
 import type { RunSpend } from '@/utils/api'
 
@@ -68,7 +69,7 @@ export const RunStep: React.FC<Props> = ({ currentRun, runResults, spend }) => (
       <div className="space-y-2">
         <h4 className="text-sm font-medium text-gray-900">Latest Results</h4>
         <div className="max-h-64 overflow-y-auto space-y-2">
-          {runResults.slice(-5).map((result) => (
+          {runResults.slice(-RUN_RESULTS_SHOWN).map((result) => (
             <div key={result.id} className="border border-gray-200 p-2 text-xs">
               <div className="flex items-center justify-between mb-1">
                 <span className="font-medium text-gray-700">Row {result.row_index + 1}</span>

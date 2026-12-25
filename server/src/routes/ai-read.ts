@@ -2,6 +2,7 @@ import express from 'express';
 import { aiRunDataColumn, type AiRunDataColumnFields } from '../lib/ai-data-column';
 import { parseSearchQueries } from '../lib/ai-data-cell';
 import { aiRowOutcomes } from '../services/ai-run-outcomes';
+import { AI_RUN_LAST_RESULTS_MAX } from '../lib/constants-ai';
 import { db } from '../lib/db';
 import { authenticateToken, AuthRequest } from '../middleware/auth';
 import { type AIRunRow } from '../services/ai-runner';
@@ -13,6 +14,9 @@ import { withWaiting } from '../services/run-waiting-status';
 const router = express.Router();
 router.use(authenticateToken);
 
+// ?last=N (1 to AI_RUN_LAST_RESULTS_MAX): only the N results furthest down the sheet, in row order. The AI Column
+// drawer reads its run every second and shows a few of them; all of them, for a run of 20,000 rows, was a 19 MB
+// answer made on this thread each time. Without it, or with anything else as its value: every result.
 router.get('/runs/:id', (req: AuthRequest, res) => {
   try {
     const { id } = req.params;
@@ -20,9 +24,12 @@ router.get('/runs/:id', (req: AuthRequest, res) => {
       .get(id, req.userId!) as AIRunRow | undefined;
     if (!run) return res.status(404).json({ error: 'AI run not found' });
 
-    const results = db.prepare(
-      'SELECT * FROM ai_results WHERE run_id = ? AND user_id = ? ORDER BY row_index ASC',
-    ).all(id, req.userId!);
+    const last = typeof req.query.last === 'string' && /^\d{1,3}$/.test(req.query.last) ? Number(req.query.last) : 0;
+    const results = last >= 1 && last <= AI_RUN_LAST_RESULTS_MAX
+      ? db.prepare('SELECT * FROM ai_results WHERE run_id = ? AND user_id = ? ORDER BY row_index DESC LIMIT ?')
+        .all(id, req.userId!, last).reverse()
+      : db.prepare('SELECT * FROM ai_results WHERE run_id = ? AND user_id = ? ORDER BY row_index ASC')
+        .all(id, req.userId!);
     // What the run has cost and searched so far (an index-only count), and
     // what its spend limit counts as spent (its usage record).
     const { cost_usd, searches } = aiRowOutcomes(id, req.userId!);
