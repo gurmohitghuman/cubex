@@ -1,5 +1,5 @@
-import { v4 as uuidv4 } from 'uuid';
 import { db } from './db';
+import { orderedUuid } from './ordered-id';
 import { getDraft, computeConfigHash, computeInputHash, type DraftConfig } from './ai-drafts';
 import { clampCellChars } from './csv-safety';
 import { CELL_MAX_ENRICHMENT } from './constants';
@@ -109,7 +109,7 @@ export function promotePreviewReuse(args: {
     // The ai_results row makes the promoted row indistinguishable from a
     // worker-processed one: getRun counts it, SSE replays it (same value the
     // cell already holds), and finalize's hasUnfinishedRow stays satisfied.
-    insertResult.run(uuidv4(), runId, userId, c.rowIndex, dataJson, value);
+    insertResult.run(orderedUuid(), runId, userId, c.rowIndex, dataJson, value);
     promoted.push(c.rowIndex);
   }
   // An auto-run that reads the output column sees these rows filled.

@@ -68,8 +68,9 @@ router.get('/runs/:id/stream', (req, res) => {
   res.once('close', cleanup);
 
   // Cursor by ROWID, not (created_at, id). ai_results.created_at has 1-SECOND
-  // granularity and id is a RANDOM uuidv4 — so a (created_at, id) cursor orders
-  // same-second rows by random uuid. On a fast run (concurrency up to 100), a row
+  // granularity and id follows insert order only within one job thread (older
+  // results have a RANDOM uuidv4) — so a (created_at, id) cursor orders
+  // same-second rows by uuid. On a fast run (concurrency up to 100), a row
   // inserted into an already-partially-cursored second with a uuid LOWER than the
   // last one emitted is skipped forever (`id > lastId` never matches it) — its
   // live 'result' event never fires and the cell stays '⏳ Processing...' until a

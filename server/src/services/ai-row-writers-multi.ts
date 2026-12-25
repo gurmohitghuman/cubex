@@ -7,8 +7,8 @@
 // key off the status column (= ai_runs.column_name); a row whose status stays ⏳
 // gets reprocessed (re-billed) on resume and blocks completion. On failure the
 // output columns are blanked too, so no cell is stranded on the spinner.
-import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { touchSheet } from '../lib/sql-helpers';
 import { shouldStop } from './ai-runner-status';
 import { recordDroppedCall, STOP_SENTINEL, usageColumns, type RowTokenUsage } from './ai-row-writers';
@@ -47,7 +47,7 @@ export function writeMultiSuccess(
   usage?: RowTokenUsage,
   sources?: MultiSources,
 ): void {
-  const resultId = uuidv4();
+  const resultId = orderedUuid();
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) throw STOP_SENTINEL;
     db.prepare(`
@@ -83,7 +83,7 @@ export function writeMultiFailure(
   errorMessage: string,
   usage?: RowTokenUsage,
 ): void {
-  const resultId = uuidv4();
+  const resultId = orderedUuid();
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) { recordDroppedCall(ctx, usage); return; }
     db.prepare(`
