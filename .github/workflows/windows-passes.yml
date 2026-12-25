@@ -7,8 +7,9 @@ run-name: >-
 # without the typecheck and build) 3 times at once, each pass on runners of its own. Start it from the Actions tab,
 # or with: gh workflow run windows-passes.yml -f ref=<commit, branch or refs/pull/<n>/head>
 #
-# A change to test files alone can only change how those files run: name them (-f tests='webhook-key-first run-clear-big',
-# parts of file names, as npm run test:unit takes them) and each pass runs just those, on one runner in place of 3.
+# A change to test files alone can only change how those files run: name them, by parts of their names as
+# npm run test:unit takes them (-f tests='webhook-key-first run-clear-big'), and each pass runs just those, on one
+# runner in place of 3.
 # A change to app code, to a helper file several tests share or to the runner needs every file: leave tests empty.
 
 on:
