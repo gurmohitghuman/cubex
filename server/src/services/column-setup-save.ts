@@ -7,7 +7,7 @@
 // to the write, so no run can start on the column in between.
 import { db } from '../lib/db';
 import { MAX_COLUMNS_PER_SHEET } from '../lib/constants';
-import { appendColumnsToOrder, countColumnsAndRows, getSheetColumns } from '../lib/sql-helpers';
+import { appendColumnsToOrder, getSheetColumns } from '../lib/sql-helpers';
 import { logSetupSaved, type RunLog } from '../lib/change-log';
 import { busyMessage, sheetBusyWith } from '../lib/sheet-busy';
 import type { AiFill, HttpFill } from '../lib/setup-versions/spec';
@@ -39,7 +39,7 @@ function saveWith(
     if (raced) return { fail: 'conflict', message: raced };
     const listed = new Set(getSheetColumns(sheetId, userId, false));
     const added = columns.filter(c => !listed.has(c));
-    if (countColumnsAndRows(sheetId, userId).columns + added.length > MAX_COLUMNS_PER_SHEET) {
+    if (getSheetColumns(sheetId, userId).length + added.length > MAX_COLUMNS_PER_SHEET) {
       return { fail: 'cap', message: `Column limit reached (${MAX_COLUMNS_PER_SHEET} per sheet). This setup needs `
         + `${added.length} new column${added.length === 1 ? '' : 's'}: delete unused columns first.` };
     }

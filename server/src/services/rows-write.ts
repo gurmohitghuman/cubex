@@ -3,8 +3,7 @@
 // UPDATE-ONLY columns, stable-row-id addressing, run-locked 409s, data_version
 // bump inside every transaction, result purge on delete.
 import { db } from '../lib/db';
-import { countRows, jsonPath, parseRowData, verifySheetOwnership } from '../lib/sql-helpers';
-import { MAX_ROWS_PER_SHEET } from '../lib/constants';
+import { jsonPath, parseRowData, rowRoom, verifySheetOwnership } from '../lib/sql-helpers';
 import { bumpDataVersion, sheetHasActiveRun, checkColumns, TxnFail } from './data-plane-shared';
 import { busyMessage, nextRowIndex, sheetBusyWith } from '../lib/sheet-busy';
 import { CLOSING, copyClosing, sheetUnderTest, TESTING } from '../lib/sheet-test-hold';
@@ -58,9 +57,9 @@ export function appendRows(
     if (held) { fail = { fail: 'busy', message: busyMessage(held) }; return; }
     fail = checkColumns(sheetId, userId, incomingCols);
     if (fail) return;
-    const current = countRows(sheetId, userId);
-    if (current + parsedRows.length > MAX_ROWS_PER_SHEET) {
-      fail = { fail: 'cap', remaining: Math.max(0, MAX_ROWS_PER_SHEET - current) };
+    const room = rowRoom(sheetId, userId, parsedRows.length);
+    if (room < parsedRows.length) {
+      fail = { fail: 'cap', remaining: Math.max(0, room) };
       return;
     }
     let next = nextRowIndex(sheetId, userId);
