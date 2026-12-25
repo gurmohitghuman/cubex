@@ -41,7 +41,7 @@ import { applyServerTimeouts } from './lib/server-timeouts';
 import { receiveBackstopMs, requestDeadline } from './lib/request-deadline';
 import { resetOrphanedRuns } from './lib/orphan-runs';
 import { redactSecrets } from './lib/http-request';
-import { createAccountFromEnv } from './services/account';
+import { createAccountFromEnv, openSetupWarning } from './services/account';
 import { resumeColumnPurges } from './lib/column-purge';
 import { resumeRunCleanups } from './lib/run-placeholders';
 import { requeueStalledRuns } from './services/stalled-runs';
@@ -251,6 +251,8 @@ createAccountFromEnv().then((result) => {
   if (result === 'exists') console.log(
     'ℹ️  INITIAL_PASSWORD ignored: the account already exists (it only applies on first boot)'
   );
+  const open = openSetupWarning(HOST);
+  if (open) console.warn(open);
   startServer();
   // Heavy jobs a restart interrupted finish in the background (migrations 003,
   // 004, 010's column fills, 024's clean and 025's formula column fills, 026's

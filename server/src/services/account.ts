@@ -43,3 +43,12 @@ export async function createAccountFromEnv(
   if (invalid) throw new Error(`INITIAL_PASSWORD can't be used: ${invalid}.`);
   return createAccount(await hashPassword(password)) ? 'created' : 'exists';
 }
+
+// What the log says while first-run setup is open to more than this computer: HOST unset is every address (in
+// Docker, wherever its port is published). null on an address only this computer has, and once a password exists.
+const THIS_COMPUTER = /^(127\.[\d.]+|::1|localhost)$/i;
+export function openSetupWarning(host: string | undefined): string | null {
+  if (THIS_COMPUTER.test(host ?? '') || accountExists()) return null;
+  return '⚠️  No password yet: whoever opens Cubex first chooses it. If other people can reach this address, choose it '
+    + 'now, or start again with INITIAL_PASSWORD set (Docker: SERVICE_PASSWORD_CUBEX in .env).';
+}
