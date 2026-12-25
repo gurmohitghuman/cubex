@@ -23,7 +23,8 @@ export function maskHttpStep(c: HttpChoices): { url: string; headers: Record<str
 // cells the run wrote (cells; a dry run writes none). Anything else is here alone, so it is left out, with what a
 // check made of it, and the step says why: a value that wasn't an answer, one its check couldn't run on (the cell
 // says so instead), one whose column is gone. An error's reason stays: it is the row's error message too.
-export const HIDDEN_DETAIL = "What came back isn't shown: the request used a saved API key, so reading it needs the "
+// The run is what keeps that a key was used, so all its HTTP steps are read this way.
+export const HIDDEN_DETAIL = "What came back isn't shown: this run used a saved API key, so reading it needs the "
   + "'secrets' scope.";
 export function maskTrace(steps: TraceStep[], cells: ReadonlySet<string>): TraceStep[] {
   return steps.map(step => {

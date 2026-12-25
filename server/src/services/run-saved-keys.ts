@@ -38,18 +38,20 @@ function refusal(userId: string, run: KeyedRun, whose: string, what: string): st
       + `in a few minutes: until then, ${what} needs the 'secrets' scope.`;
   }
   const keys = names.length ? `saved API key(s) (${names.join(', ')})` : 'a saved API key';
-  return `${whose[0].toUpperCase()}${whose.slice(1)} requests used ${keys}: ${what} needs the 'secrets' scope.`;
+  // Marked 0: none got its answers, but its next runs would read the ones it names now.
+  const use = run.saved_keys_used === 0 ? 'name' : 'used';
+  return `${whose[0].toUpperCase()}${whose.slice(1)} requests ${use} ${keys}: ${what} needs the 'secrets' scope.`;
 }
 
 // A run marks its key before it stores an answer got with it, so read the answers first and ask this after: a run
-// still going can't slip one in between. what: what the caller asked for.
+// still going can't slip one in between.
 export function answersNeedSecrets(
-  runId: string, userId: string, hasSecretsScope: boolean, what = 'reading its stored answers',
+  runId: string, userId: string, hasSecretsScope: boolean,
 ): string | null {
   if (hasSecretsScope) return null;
   const run = db.prepare('SELECT config, allow_secrets, saved_keys_used FROM http_runs WHERE id = ? AND user_id = ?')
     .get(runId, userId) as KeyedRun | undefined;
-  return run && run.saved_keys_used !== 0 ? refusal(userId, run, "this run's", what) : null;
+  return run && run.saved_keys_used !== 0 ? refusal(userId, run, "this run's", 'reading its stored answers') : null;
 }
 
 // The same for a column made from its runs' answers: it reads every run of the column, and the newest one's request

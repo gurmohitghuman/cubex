@@ -83,8 +83,12 @@ test('a dry run writes no cell, so its answer needs the scope: read, and asked f
     expect(row.trace[0].outcome).toBe('answered')
     expect(JSON.stringify(row)).not.toContain(EMAIL)
     expect(row.trace[0].detail).toMatch(/reading it needs the 'secrets' scope/)
+    // The start's refusal while the key is there; once it's gone, the first answer without the value.
     const again = await columns(plain, sheetId, ask, idem)
-    expect(again.status(), await again.text()).toBe(403)
+    const said = await again.text()
+    expect(again.status(), said).toBe(change === drop ? 200 : 403)
+    expect(said).not.toContain(EMAIL)
+    expect(said).toMatch(/needs the 'secrets' scope/)
   }
   expect(JSON.stringify(await results(secrets, id))).toContain(EMAIL)
 })

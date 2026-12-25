@@ -179,7 +179,9 @@ await ok("an older run of the column that used a key counts too, and so does a n
   db.prepare("UPDATE http_runs SET config = json_set(config, '$.requestConfig.headers.\"X-Key\"', ?) WHERE id = ?")
     .run('Bearer {{late-crm-2}}', runId)
   assert.equal(usedOf(runId), 0)
-  assert.equal((await addField(other, false)).fail, 'forbidden')
+  const late2 = await addField(other, false)
+  assert.equal(late2.fail, 'forbidden')
+  assert.match(late2.message, /requests name saved API key\(s\) \(late-crm-2\)/)
 })
 
 await ok('the app adds the column as before', async () => {

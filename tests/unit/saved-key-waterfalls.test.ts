@@ -3,7 +3,7 @@
 // wrote it into one of the row's cells (lib/waterfall/agent-mask.ts): not a value that wasn't an answer, not one its
 // check couldn't run on, not one whose column is gone, and nothing a dry run found. The run keeps that it used a key
 // (services/run-saved-keys.ts), also when it only replays what an earlier run got with one, so renaming or deleting
-// the key opens nothing, nor does asking again with the start's idempotency key.
+// the key opens nothing. Asking again with a start's idempotency key answers what the start did, less those values.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -86,7 +86,8 @@ await ok('a value in none of the row\'s cells is left out, and the step says so'
       assert.ok(!plain.includes(HIDDEN), `${what}: ${plain}`)
       assert.match(plain, REFUSED, what)
       assert.ok(plain.includes(step.outcome), `${what}: what happened still shows`)
-      if (step.detail) assert.ok(plain.includes(step.detail), `${what}: why it failed still shows, as in the cell`)
+      // In the step itself: the cell holds the same words.
+      if (step.detail) assert.ok(plain.includes(`"detail":"${step.detail} What`), `${what}: why it failed still shows`)
       assert.ok((await read(SECRETS, runId)).includes(note), `${what}: 'secrets' reads it`)
     }
   }
@@ -129,37 +130,34 @@ await ok('a dry run shows nothing its step got, its answer included, however it 
     const plain = await read(PLAIN, runId)
     assert.ok(!plain.includes(HIDDEN), plain)
     assert.match(plain, REFUSED)
+    // Asked again: refused as the start is while the key is there; after that, answered without the value.
     const again = await start(PLAIN, ask)
-    assert.equal(again.fail, 'forbidden', JSON.stringify(again))
-    assert.match(again.message, /needs the 'secrets' scope/)
+    assert.equal(again.fail, gone ? undefined : 'forbidden', JSON.stringify(again))
+    assert.match(JSON.stringify(again), REFUSED)
+    assert.ok(!JSON.stringify(again).includes(HIDDEN), JSON.stringify(again))
+    if (gone) assert.equal(again.ok.rows[0].value, '')
     assert.ok(JSON.stringify(await start(SECRETS, ask)).includes(HIDDEN))
   }
-  // A caller let through to the answer (a start of its own) gets it without the value.
-  const { answerDryRun } = await import('../../server/src/services/waterfall-token-dry')
-  const shown = await answerDryRun(PLAIN, runId, false) as Json
-  assert.equal(shown.ok.rows[0].value, '')
-  assert.ok(!JSON.stringify(shown).includes(HIDDEN))
 })
 
-await ok("a start's replay is refused after the key is gone, and one that used no key is answered", async () => {
-  const saved = key()
-  for (const [header, want] of [[`Bearer /${saved.name}`, 'forbidden'], ['Bearer typed-in', undefined]]) {
+await ok("a token's own start asked again answers its run, whatever the run has been marked since", async () => {
+  // 1: it replayed what an earlier run got with a key since deleted. NULL: it started just before an update.
+  for (const mark of [0, 1, null]) {
     const sid = sheet([{ Website: 'acme.example' }], ['Website'])
-    const ask = askFor(sid, header as string, { idempotency_key: `start-${header}` })
-    const first = await start(SECRETS, ask)
+    const ask = askFor(sid, 'Bearer typed-in', { idempotency_key: `start-${mark}` })
+    const first = await start(PLAIN, ask)
     assert.ok('ok' in first, JSON.stringify(first))
     await idle(sid)
-    over(first.ok.run_id)
-    saved.drop()
+    db.prepare('UPDATE http_runs SET saved_keys_used = ? WHERE id = ?').run(mark, first.ok.run_id)
     const again = await start(PLAIN, ask)
-    assert.equal(again.fail, want, JSON.stringify(again))
-    if (!want) assert.equal(again.ok.run_id, first.ok.run_id)
+    assert.ok('ok' in again, `${mark}: ${JSON.stringify(again)}`)
+    assert.equal(again.ok.run_id, first.ok.run_id)
   }
 })
 
 // ---- A row that replays what an earlier run got ----
 // The earlier run's step answer kept, then the same step on the same row in a new run whose key is gone.
-async function replays(how: 'auto-run' | 'retry', usedBefore: 0 | 1 | null) {
+async function replays(how: 'auto-run' | 'retry', usedBefore: 0 | 1 | null, kind = 'http') {
   const saved = key()
   const { sid, runId: earlier } = await run(`Bearer /${saved.name}`, { outcome: 'not_found', value: 'x' }, {})
   db.prepare('UPDATE http_runs SET saved_keys_used = ? WHERE id = ?').run(usedBefore, earlier)
@@ -170,6 +168,7 @@ async function replays(how: 'auto-run' | 'retry', usedBefore: 0 | 1 | null) {
     w.rows = { ...w.rows, status: 'failed' }
     step.check = { choices: { kind: 'verify', accept: 'strict' }, built: { kind: 'verify' } }
   }
+  if (kind !== 'http') Object.assign(step, { choices: { kind, formula: '1' }, built: { kind } })
   const later = uuid()
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, master_column_name, saved_keys_used)
     VALUES (?,?,?,?, 'running', 'Found', 0)`).run(later, sid, uid, JSON.stringify(config))
@@ -207,6 +206,12 @@ await ok("a run that replays what an earlier one got with a key counts as one th
       assert.equal((await read(PLAIN, later)).includes(HIDDEN), before === 0 || inCell, what)
     }
   }
+})
+
+await ok('what another kind of step got earlier marks nothing: only an HTTP step reads a saved key', async () => {
+  const { later } = await replays('auto-run', 1, 'formula')
+  assert.ok((await read(PLAIN, later)).includes(HIDDEN), 'replayed, and shown')
+  assert.equal(usedOf(later), 0)
 })
 
 done()
