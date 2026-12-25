@@ -5,7 +5,8 @@
 // -32700; a POST that isn't JSON, or is JSON in a charset that isn't a UTF one or
 // an encoding other than gzip or deflate, gets 415 (utf8 and us-ascii labels are read as UTF-8); an empty Origin
 // header is refused like a foreign one; GET and DELETE get 405 with
-// Allow: POST; a batch gets -32600. A throw in the POST handler is logged
+// Allow: POST; a batch gets -32600, and so does a request with far more fields than its method takes (a list of
+// wrong icons grew the server by gigabytes), whatever a tool's arguments hold. A throw in the POST handler is logged
 // redacted and answered -32603 with the request's id.
 import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
@@ -17,12 +18,15 @@ import dbMod from '../../server/src/lib/db'
 import tokenMod from '../../server/src/lib/access-token'
 import routeMod from '../../server/src/routes/mcp'
 import answersMod from '../../server/src/mcp/http-answers'
+import fieldsMod from '../../server/src/mcp/request-fields'
 const { db } = dbMod as typeof import('../../server/src/lib/db')
 const { sha256Hex } = tokenMod as typeof import('../../server/src/lib/access-token')
 const router = (routeMod as unknown as { default: express.Router }).default
 const {
   BATCH_REFUSED, FORBIDDEN_ORIGIN, INTERNAL_ERROR, METHOD_NOT_ALLOWED, NOT_JSON, NOT_UTF8_JSON, PARSE_ERROR, TOO_LARGE,
 } = answersMod as typeof import('../../server/src/mcp/http-answers')
+
+const { TOO_MANY_FIELDS } = fieldsMod as typeof import('../../server/src/mcp/request-fields')
 
 const { ctx, check, done, crash } = mcpHttpKit('mcp-route-errors')
 const TOKEN = `cubex_pat_${'7'.repeat(64)}`
@@ -54,6 +58,15 @@ async function main() {
   await check('a body over 2 MB: 413 with -32700, no id', async () => {
     const big = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'ping', params: { pad: 'x'.repeat(2.1e6) } })
     assert.deepEqual(await send('POST', big, json), { status: 413, allow: null, body: refused(-32700, TOO_LARGE) })
+  })
+
+  await check('900,000 wrong icons on initialize: 400 with -32600 and its id; a real one answers', async () => {
+    const init = (icons: unknown[]) => JSON.stringify({ jsonrpc: '2.0', id: 7, method: 'initialize', params: {
+      protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'a', version: '1', icons } } })
+    assert.deepEqual(await send('POST', init(Array.from({ length: 900_000 }, () => 1)), json),
+      { status: 400, allow: null, body: { ...refused(-32600, TOO_MANY_FIELDS), id: 7 } })
+    const real = await send('POST', init([{ src: 'https://acme.example/icon.png', sizes: ['48x48'] }]), json)
+    assert.deepEqual([real.status, real.body.result.serverInfo.name], [200, 'cubex'])
   })
 
   // Sent as bytes: fetch gives a string body text/plain;charset=UTF-8 of its own.

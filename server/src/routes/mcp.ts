@@ -23,6 +23,7 @@ import {
   errorBody, FORBIDDEN_ORIGIN, INTERNAL_ERROR, METHOD_NOT_ALLOWED, NOT_JSON, NOT_UTF8_JSON, PARSE_ERROR, requestIdOf,
   TOO_LARGE,
 } from '../mcp/http-answers';
+import { tooManyFields, TOO_MANY_FIELDS } from '../mcp/request-fields';
 import type { McpAuthCtx } from '../mcp/tool-helpers';
 import { linkBase } from '../lib/file-links';
 import { runAs } from '../lib/actor';
@@ -83,6 +84,10 @@ router.use((err: any, _req: express.Request, res: express.Response, next: expres
 // A body nested deeper than any tool takes: an invalid request (-32600) before a tool reads it (lib/json-depth.ts).
 router.use((req: express.Request, res: express.Response, next: express.NextFunction) => {
   if (jsonTooDeep(req.body)) return res.status(400).json(errorBody(ProtocolErrorCode.InvalidRequest, TOO_DEEP));
+  // Nor one with a huge list where the protocol takes a short one (mcp/request-fields.ts).
+  if (!Array.isArray(req.body) && tooManyFields(req.body)) {
+    return res.status(400).json(errorBody(ProtocolErrorCode.InvalidRequest, TOO_MANY_FIELDS, requestIdOf(req.body)));
+  }
   return next();
 });
 

@@ -15,7 +15,8 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import type { z } from 'zod';
 import type { McpAuthCtx, ToolResult } from './tool-helpers';
 import { withNextStep } from './next-steps';
-import { plainArgumentErrors, plainRequestError } from './input-errors';
+import { plainArgumentErrors, plainFirstProblems, plainRequestError } from './input-errors';
+import { tooManyProblems } from './argument-problems';
 
 type Handler = (request: { params?: unknown }, ctx: unknown) => unknown;
 type WithHook = { _wrapHandler: (method: string, handler: Handler) => Handler };
@@ -35,6 +36,16 @@ const refusedArguments = (tool: string) => `Input validation error: Invalid argu
 const firstText = (result: ToolResult) => (result.content?.[0]?.type === 'text' ? result.content[0].text : null);
 const withText = (result: ToolResult, text: string): ToolResult =>
   ({ ...result, content: [{ type: 'text', text }, ...result.content.slice(1)] });
+
+// Arguments with more wrong values than are worth listing, refused before the SDK makes an error for each: the
+// first few, in the same words. null: the SDK checks them.
+function refusedAtOnce(tool: string, args: unknown, schema: z.ZodType): ToolResult | null {
+  const problems = tooManyProblems(schema, args);
+  if (!problems) return null;
+  const first = plainFirstProblems(schema, args, problems).join(' ');
+  return { isError: true, content: [{ type: 'text',
+    text: `${refusedArguments(tool)}too many values don't fit to list them all. The first: ${first}` }] };
+}
 
 // A tool error as the agent should get it; any other result as it was.
 export function answered(
@@ -71,9 +82,11 @@ export function answerErrorsWithNextSteps(server: McpServer, ctx: McpAuthCtx): v
   inner._wrapHandler = (method, handler) => {
     const tool: Handler = method !== 'tools/call' ? handler : async (request, mcp) => {
       const { name, arguments: args } = (request.params ?? {}) as { name?: unknown; arguments?: unknown };
+      const schema = typeof name === 'string' ? inputSchemas.get(server)?.get(name) : undefined;
+      const refused = schema ? refusedAtOnce(name as string, args, schema) : null;
+      if (refused) return refused;
       const result = await handler(request, mcp) as ToolResult;
-      if (typeof name !== 'string') return result;
-      return answered(ctx.userId, name, args, result, inputSchemas.get(server)?.get(name));
+      return typeof name === 'string' ? answered(ctx.userId, name, args, result, schema) : result;
     };
     const wrapped = wrap(method, tool);
     return async (request, mcp) => {

@@ -4,6 +4,7 @@
 // field, what it takes (its type, range or choices, as tools/list publishes them) and what was sent. A
 // message a schema sets itself (lenientInt's) stays as it is, after its field, as the SDK shows it.
 import type { z } from 'zod';
+import type { Problem } from './argument-problems';
 
 type Json = Record<string, any>;
 type Key = string | number | symbol;
@@ -24,6 +25,8 @@ const FORMAT_WORDS: Record<string, string> = {
   datetime: 'a date and time such as 2026-01-31T09:30:00Z', date: 'a date such as 2026-01-31',
 };
 
+// Fields a tool doesn't take that a refusal names; the rest are counted.
+const MAX_NAMED_KEYS = 20;
 const cut = (s: string) => (s.length > 40 ? `${s.slice(0, 37)}...` : s);
 function sent(v: unknown): string {
   if (v === null) return 'null';
@@ -99,7 +102,9 @@ export function plainIssue(issue: Issue, root: Json | null, args: unknown, known
     case 'invalid_format':
       return `${field} must be ${FORMAT_WORDS[issue.format ?? ''] ?? `in ${issue.format} form`}${not}.`;
     case 'unrecognized_keys': {
-      const names = (issue.keys ?? []).map(k => JSON.stringify(k)).join(', ');
+      const keys = issue.keys ?? [];
+      const names = keys.slice(0, MAX_NAMED_KEYS).map(k => JSON.stringify(k)).join(', ')
+        + (keys.length > MAX_NAMED_KEYS ? ` and ${keys.length - MAX_NAMED_KEYS} more` : '');
       const takes = Object.keys(node?.properties ?? {}).join(', ');
       return `${path ? `${path} has` : 'This tool takes'} no field ${names}${takes ? ` (it takes ${takes})` : ''}.`;
     }
@@ -117,16 +122,31 @@ export function plainIssue(issue: Issue, root: Json | null, args: unknown, known
   }
 }
 
+// A tool's input schema as tools/list publishes it; null: words from the issue alone.
+function publishedSchema(schema: z.ZodType): Json | null {
+  try {
+    return (schema['~standard'] as unknown as { jsonSchema: { input: (o: object) => Json } })
+      .jsonSchema.input({ target: 'draft-2020-12' });
+  } catch { return null; }
+}
+
 // The issues with the arguments a tool was called with, in plain words; null when they fit.
 export function plainArgumentErrors(schema: z.ZodType, args: unknown): string[] | null {
   const parsed = schema.safeParse(args ?? {}, { error: () => MARK });
   if (parsed.success) return null;
-  let root: Json | null = null;
-  try {
-    root = (schema['~standard'] as unknown as { jsonSchema: { input: (o: object) => Json } })
-      .jsonSchema.input({ target: 'draft-2020-12' });
-  } catch { /* words from the issue alone */ }
+  const root = publishedSchema(schema);
   return parsed.error.issues.map(i => plainIssue(i as unknown as Issue, root, args));
+}
+
+// The first of too many problems, one line a field, in the same words (argument-problems.ts).
+export function plainFirstProblems(schema: z.ZodType, args: unknown, problems: Problem[]): string[] {
+  const root = publishedSchema(schema);
+  const lines = problems.flatMap(p => {
+    const parsed = p.schema.safeParse(p.value, { error: () => MARK });
+    return parsed.success ? [] : parsed.error.issues.slice(0, 1)
+      .map(i => plainIssue({ ...i, path: [...p.path, ...i.path] } as unknown as Issue, root, args));
+  });
+  return [...new Set(lines)];
 }
 
 // The SDK's refusal of a request that isn't one ("Invalid tools/call request: [...issues as JSON]"), in
