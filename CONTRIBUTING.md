@@ -26,6 +26,9 @@ CI splits the unit tests over 3 runners on each platform, each taking every thir
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.
 
+The end-to-end runner builds only what changed: the server or the client is kept when its sources and built files are
+exactly those of its last build. `npm run e2e -- --no-build` skips even that check.
+
 The end-to-end suite needs Playwright: run `npm install --no-save @playwright/test`, then `npx playwright install chromium`.
 
 Stack: Express and SQLite (better-sqlite3) on the server, React, Vite and AG Grid in the browser, Sidequest for background runs. Runs, autosave and column handling rely on rules that the comments at the top of those files explain; read them before changing anything there. How a release is cut: [docs/releasing.md](docs/releasing.md).
