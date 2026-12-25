@@ -18,7 +18,7 @@ import { MAX_AI_CONCURRENCY, MAX_COLUMNS_PER_SHEET } from '../lib/constants';
 import { NO_MODEL_ERROR, resolveAiModel, resolveAiConcurrency } from '../lib/ai-model-resolve';
 import { modelGone, modelList, type ModelList } from '../lib/ai-model-check';
 import {
-  appendColumnsToOrder, countColumnsAndRows, getSheetColumns, verifySheetOwnership,
+  appendColumnsToOrder, getSheetColumns, verifySheetOwnership,
 } from '../lib/sql-helpers';
 import { existingRowIndexes } from '../lib/run-rows';
 import { promptRefsRefusal } from '../lib/prompt-ref-validate';
@@ -150,7 +150,7 @@ export async function startAiMultiRun(
     let capExceeded = false;
     let capColsNeeded = 0;
     db.transaction(() => {
-      const { columns: currentCols } = countColumnsAndRows(p.sheetId, userId);
+      const currentCols = getSheetColumns(p.sheetId, userId).length;
       capColsNeeded = allColumns.length;
       if (currentCols + capColsNeeded > MAX_COLUMNS_PER_SHEET) { capExceeded = true; return; }
       insertRun.run(

@@ -5,13 +5,14 @@ import { db } from './db';
 import { extractOutcome } from './jsonpath-extract';
 import { pruneDeliveries } from './webhook-prune';
 import { stripControlChars, clampCellChars } from './csv-safety';
-import { MAX_ROWS_PER_SHEET, WEBHOOK_MAX_CELL_CHARS, WEBHOOK_MAX_ROW_DATA_BYTES } from './constants';
+import { WEBHOOK_MAX_CELL_CHARS, WEBHOOK_MAX_ROW_DATA_BYTES } from './constants';
 import { nextRowIndex } from './sheet-busy';
 import { settleRows } from '../services/auto-dedupe-settle';
 import { appendColumnsToOrder, getSheetColumns } from './sheet-columns';
 import { orderedUuid } from './ordered-id';
 import { isRepeat, rememberKey } from './webhook-idempotency';
 import { rowsChanged } from './rows-changed';
+import { rowRoom } from './sql-helpers';
 import { deliveryWaits, holdDelivery } from './webhook-hold';
 
 // The append transaction for one inbound webhook delivery. This is the only
@@ -193,8 +194,7 @@ export function appendWebhookDelivery(
       return;
     }
     // Row cap inside the txn so a burst can't push a sheet past its row limit.
-    const { rows: currentRows } = countRows(source.sheet_id, source.user_id);
-    if (currentRows >= MAX_ROWS_PER_SHEET) {
+    if (rowRoom(source.sheet_id, source.user_id, 1) < 1) {
       result = { ok: false, code: 409, reason: 'Sheet is full' };
       return;
     }
@@ -279,11 +279,4 @@ function urlStillWorks(sourceId: string, tokenHash: string | undefined, authHash
   const now = db.prepare('SELECT enabled, token_hash, auth_token_hash FROM webhook_sources WHERE id = ?')
     .get(sourceId) as { enabled: number; token_hash: string; auth_token_hash: string | null } | undefined;
   return !!now && now.enabled === 1 && now.token_hash === tokenHash && now.auth_token_hash === authHash;
-}
-
-function countRows(sheetId: string, userId: string): { rows: number } {
-  const r = db.prepare(
-    'SELECT COUNT(*) AS n FROM rows WHERE sheet_id = ? AND user_id = ?',
-  ).get(sheetId, userId) as { n: number };
-  return { rows: r.n };
 }

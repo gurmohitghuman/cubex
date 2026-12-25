@@ -87,8 +87,8 @@ export function promotePreviewReuse(args: {
     column_name: outputColumn, prompt: runConfig.prompt, output_columns: null, use_openrouter_web_search: 0,
   }, columns));
   const insertResult = db.prepare(`
-    INSERT INTO ai_results (id, run_id, user_id, row_index, input_values, output_value, status)
-    VALUES (?, ?, ?, ?, ?, ?, 'completed')
+    INSERT INTO ai_results (id, run_id, user_id, row_index, output_value, status)
+    VALUES (?, ?, ?, ?, ?, 'completed')
   `);
 
   const promoted: number[] = [];
@@ -109,7 +109,7 @@ export function promotePreviewReuse(args: {
     // The ai_results row makes the promoted row indistinguishable from a
     // worker-processed one: getRun counts it, SSE replays it (same value the
     // cell already holds), and finalize's hasUnfinishedRow stays satisfied.
-    insertResult.run(uuidv4(), runId, userId, c.rowIndex, dataJson, value);
+    insertResult.run(uuidv4(), runId, userId, c.rowIndex, value);
     promoted.push(c.rowIndex);
   }
   // An auto-run that reads the output column sees these rows filled.

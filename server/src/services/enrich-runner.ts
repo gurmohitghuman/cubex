@@ -101,7 +101,7 @@ function holdRows(run: HTTPRunRow, config: EnrichRunConfig, generation: number, 
     if (byRun < 1 || byDay < 1 || byToken.rows < 1) return { wait: true };
     // A list job stops before buying results its destination has no room for,
     // and buys at most the rows whose results fit.
-    const dest = e.list ? destRoom(e.list.destSheetId, run.user_id) : null;
+    const dest = e.list ? destRoom(e.list.destSheetId, run.user_id, (out + free) * e.list.maxItems) : null;
     if (dest && dest.room < 1) return { reason: 'dest_full', message: destFullMessage(dest.name) };
     // Results of this run's rows still out aren't waiting for room yet: they count too.
     const byRoom = dest && e.list ? Math.max(1, Math.floor(dest.room / e.list.maxItems)) - out : Infinity;

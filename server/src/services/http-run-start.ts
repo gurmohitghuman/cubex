@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
 import { MAX_COLUMNS_PER_SHEET } from '../lib/constants';
 import {
-  appendColumnsToOrder, countColumnsAndRows, getSheetColumns, verifySheetOwnership,
+  appendColumnsToOrder, getSheetColumns, verifySheetOwnership,
 } from '../lib/sql-helpers';
 import { existingRowIndexes } from '../lib/run-rows';
 import { type HTTPAPIConfig } from '../lib/http-request';
@@ -135,7 +135,7 @@ export async function startHttpRun(userId: string, p: HttpRunStartParams): Promi
   return asRunStart(p.sheetId, userId, async (): Promise<HttpRunStartOutcome> => {
     let capExceededCount = -1;
     db.transaction(() => {
-      const { columns: currentCols } = countColumnsAndRows(p.sheetId, userId);
+      const currentCols = getSheetColumns(p.sheetId, userId).length;
       const masterExists = getSheetColumns(p.sheetId, userId, false).includes(finalMasterColumnName);
       const newColsNeeded = (masterExists ? 0 : 1) + config.responseMapping.length;
       if (currentCols + newColsNeeded > MAX_COLUMNS_PER_SHEET) { capExceededCount = newColsNeeded; return; }

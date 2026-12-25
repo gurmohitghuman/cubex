@@ -124,8 +124,11 @@ await test('CI runs shards 1 to n with UNIT_SHARD k/n, and keeps each platform\'
   ]) {
     const title = `${job[0].toUpperCase()}${job.slice(1)}`
     assert.ok(ci.includes(`  ${job}:\n    name: ${title}\n    uses: ./.github/workflows/checks.yml\n`
-      + `    with:\n      os: ${runner}\n`), `${job} runs checks.yml on ${runner}`)
-    assert.ok(ci.includes(`  ${job}-result:\n    name: ${name}\n    needs: ${job}\n    if: \${{ always() }}\n`),
+      + `    with:\n      os: ${runner}\n      ref: \${{ inputs.ref }}\n    needs: tested\n`
+      + '    if: ${{ !cancelled() && (inputs.ref != \'\' || needs.tested.outputs.passed != \'true\') }}\n'),
+    `${job} runs checks.yml on ${runner}, unless this exact code passed before (ci-tested.test.ts)`)
+    assert.ok(ci.includes(`  ${job}-result:\n    name: ${name}\n    needs: [tested, ${job}]\n`
+      + '    if: ${{ always() }}\n'),
       `${name}: after ${job}, whatever its result`)
     assert.ok(ci.includes(`          RESULT: \${{ needs.${job}.result }}\n`), `${name} reads ${job}'s result`)
   }
