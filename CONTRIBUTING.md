@@ -9,7 +9,7 @@ Needs Node.js 24.7 or newer. Everything below works the same on Windows, macOS a
 ```bash
 npm install
 npm run dev          # client on :3000, server on :3002, both hot-reload
-npm run typecheck    # server + client
+npm run typecheck    # server + client (only what a change touches is checked again)
 npm run test:unit    # fast tests, no server (npm run test:unit -- lookup: only those test files)
 E2E_SPEC=lookup npm run e2e    # the end-to-end specs for one area (a name or a spec path)
 npm run e2e:all                # the full browser + API suite, in 3 parts at once

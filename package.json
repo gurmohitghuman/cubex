@@ -17,7 +17,7 @@
     "build:server": "tsc -p server/tsconfig.json && node scripts/server-dist.mjs",
     "build:client": "tsc -p client/tsconfig.json && vite build --config client/vite.config.ts",
     "start": "node server/dist/index.js",
-    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck-server.json && tsc -p client/tsconfig.json --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck-client.json",
     "test:unit": "node scripts/unit-tests.mjs",
     "e2e": "node scripts/e2e-harness.mjs",
     "e2e:all": "node scripts/e2e-parallel.mjs",
