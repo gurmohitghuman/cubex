@@ -10,6 +10,7 @@
 // sources read the copied answers. Reads only the sample rows. Returns how many rows went back per column.
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { writeRunCells } from '../lib/run-cells-write';
 import { runInputKey } from '../lib/run-inputs/keys';
 import { aiRunStamper, requestRunStamper } from '../lib/run-inputs/stampers';
@@ -115,7 +116,7 @@ function keepColumn(t: TestRecord, column: string, fill: Fill, pairs: Pair[]): n
     const cells = writes.map(c => [c, data[c] === undefined || data[c] === null ? '' : String(data[c])] as
       [string, string]);
     writeRunCells({ kind, id: runId }, t.sheet_id, t.user_id, p.live_index, cells, stamp);
-    cloneRow(r.results, resultId, { id: uuidv4(), run_id: runId, row_index: p.live_index, cost_usd: 0,
+    cloneRow(r.results, resultId, { id: orderedUuid(), run_id: runId, row_index: p.live_index, cost_usd: 0,
       ...(kind === 'ai' ? { provider_cost_usd: 0 } : {}) });
   }
   // It ran nothing: usage lists what ran (the copy's runs, which paid).

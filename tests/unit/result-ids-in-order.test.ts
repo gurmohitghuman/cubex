@@ -3,8 +3,8 @@
 // pages were written again at each checkpoint. Real runs through the worker loops, one row at a time, some rows
 // failing: an AI column, an AI run filling several columns, a previewed row run start reuses, an HTTP API column, an
 // enrichment and a waterfall. In the order the results went in, their ids only grow, and they have the shape of any
-// id. OpenRouter and the API are stand-ins on 127.0.0.1 (tests/e2e/net-shim.cjs), treg the repo's mock
-// (tests/mock-treg), stopped by its PID.
+// id. So do the ids of the calls to treg in the ledger (enrichment_calls). OpenRouter and the API are stand-ins on
+// 127.0.0.1 (tests/e2e/net-shim.cjs), treg the repo's mock (tests/mock-treg), stopped by its PID.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import http from 'node:http'
@@ -99,6 +99,14 @@ function inOrder(table: 'ai_results' | 'http_results', runId: string, statuses: 
     last = id
   }
 }
+// The calls a run made to treg, in the ledger: the same.
+function callsInOrder(runId: string): void {
+  const ids = db.prepare('SELECT id FROM enrichment_calls WHERE run_id = ? ORDER BY rowid').pluck()
+    .all(runId) as string[]
+  assert.ok(ids.length >= NAMES.length, `${ids.length} calls`)
+  for (const id of ids) assert.match(id, UUID_PATTERN)
+  assert.deepEqual(ids, [...ids].sort(), 'the ledger\'s ids are not in the order its calls went in')
+}
 const mixed = NAMES.map(n => (n === 'Bob' ? 'failed' : 'completed'))
 const aiRun = (sid: string, column: string, prompt: string, outputs: string | null, status = 'pending') => {
   const id = uuid()
@@ -165,6 +173,7 @@ await ok('an enrichment', async () => {
     fresh: true })
   assert.equal(statuses.length, NAMES.length)
   inOrder('http_results', runId, statuses)
+  callsInOrder(runId)
 })
 
 await ok('a waterfall', async () => {
@@ -175,6 +184,7 @@ await ok('a waterfall', async () => {
     steps: [{ label: 'treg finder', choices: { kind: 'enrichment', toolId: 'treg.people.email.find' } }] })
   assert.equal(statuses.length, NAMES.length)
   inOrder('http_results', runId, statuses)
+  callsInOrder(runId)
 })
 
 treg.kill()

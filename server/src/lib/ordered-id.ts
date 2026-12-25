@@ -1,6 +1,7 @@
-// Time-ordered ids for every new row, and every result a run stores
-// (ai_results, http_results), as RFC 9562 UUIDv7: a millisecond timestamp,
-// then random bits. A row back from the trash keeps its own.
+// Time-ordered ids for every new row, every result a run stores
+// (ai_results, http_results) and every enrichment call in the ledger
+// (enrichment_calls), as RFC 9562 UUIDv7: a millisecond timestamp, then
+// random bits. A row back from the trash keeps its own.
 // rows.id is a TEXT primary key: random UUIDv4s land each insert on a
 // scattered page of its index, so a slice of 5,000 rows dirtied thousands of
 // pages and its commit wrote about 20 MB of WAL (a million-row CSV import took

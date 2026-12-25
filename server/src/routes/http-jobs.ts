@@ -74,9 +74,9 @@ router.get('/jobs/:id/stream', (req, res) => {
   res.once('close', cleanup);
 
   // Cursor by ROWID, not (created_at, id) — see ai-stream.ts for the full
-  // rationale. created_at is 1-second granularity and older ids are random
-  // uuidv4s, so a (created_at, id) cursor skips a same-second row inserted with
-  // a lower uuid after that second was already partially cursored. rowid is
+  // rationale. created_at is 1-second granularity and ids follow insert order
+  // only within one job thread, so a (created_at, id) cursor skips a same-second
+  // row inserted with a lower id after that second was partly cursored. rowid is
   // monotonic insert order (http_results is a rowid table), draining every row
   // exactly once.
   let lastRowid = 0;
