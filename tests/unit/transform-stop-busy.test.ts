@@ -5,7 +5,7 @@
 // with SQLITE_BUSY, the call answers next_cursor and rows_done in words naming it, data_version moves once the lock is
 // let go (tried again on a timer, never waiting on the event loop), and going on with the cursor changes every row
 // once. A sort marks the record: the same call is refused, without its cursor or with it, writing nothing, until
-// restart: true starts over. When the data_version write itself meets the lock (held for seconds), it never waits on
+// restart: true starts over. When the data_version write itself meets the lock (held on and on), it never waits on
 // the event loop: tried with SQLite's busy wait off, refused at once and tried again on a timer (busy-free-tries.ts),
 // the call answering while the lock is still held, and it moves once the lock is let go, with no other call. The loop's
 // longest stretch is printed, not bounded: a busy machine stretches it (loop-watch.ts). Where a server makes the -wal
@@ -79,11 +79,11 @@ const stoppedOn = async (id: string) => {
 }
 
 // Another connection, in a thread of its own: it opens the database and says it is ready, then once told
-// (flag 0) it takes the write lock, says so (flag 1) and holds it holdMs, past the app connection's busy_timeout
-// (5,000 ms, lib/db.ts), then lets it go. Ready before the call starts, so telling it waits only for the lock.
+// (flag 0) it takes the write lock, says so (flag 1) and holds it until told to let go (10 s at most). Ready before
+// the call starts, so telling it waits only for the lock.
 // That wait used to cover the thread starting and loading SQLite too, the test's own wait counted as the event
 // loop held: 31 to 38 ms of the 36 to 41 ms measured on Linux; the Windows runner once measured 489 ms in all.
-async function lockHolder(holdMs = 6500) {
+async function lockHolder() {
   const flags = new Int32Array(new SharedArrayBuffer(8))
   const worker = new Worker(`const { workerData, parentPort } = require('node:worker_threads');
     const Database = require(workerData.sqlite);
@@ -93,14 +93,15 @@ async function lockHolder(holdMs = 6500) {
     Atomics.wait(f, 0, 0);
     db.exec('BEGIN IMMEDIATE');
     Atomics.store(f, 1, 1); Atomics.notify(f, 1);
-    Atomics.wait(f, 0, 1, workerData.holdMs);
-    db.exec('ROLLBACK'); db.close();`, { eval: true, workerData: { flags, holdMs,
+    Atomics.wait(f, 0, 1, 10_000);
+    db.exec('ROLLBACK'); db.close();`, { eval: true, workerData: { flags,
     sqlite: requireHere.resolve('better-sqlite3'), dbPath: process.env.DB_PATH } })
   const exited = new Promise((resolve, reject) => { worker.on('exit', resolve); worker.on('error', reject) })
   await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject) })
   // How long telling it held this thread, printed: the test's own wait, inside the event loop's longest stretch.
   let lockMs = 0
-  return { exited, lockMs: () => lockMs, lockNow() {
+  const letGo = () => { Atomics.store(flags, 0, 2); Atomics.notify(flags, 0) }
+  return { exited, letGo, lockMs: () => lockMs, lockNow() {
     const t0 = performance.now()
     Atomics.store(flags, 0, 1); Atomics.notify(flags, 0)
     // 'not-equal': it took the lock before this wait began.
@@ -132,7 +133,14 @@ async function main() {
     const holder = await lockHolder()
     const before = dataVersion(busy)
     const t0 = Date.now()
-    const out = await lockedAfterFirstPage(holder, busy)
+    // The page waits this long for the lock (5 s for a server), which is let go once the call has answered.
+    const wait = db.pragma('busy_timeout', { simple: true })
+    db.pragma('busy_timeout = 200')
+    let out: Awaited<ReturnType<typeof transformColumn>>
+    try { out = await lockedAfterFirstPage(holder, busy) } finally {
+      db.pragma(`busy_timeout = ${wait}`)
+      holder.letGo()
+    }
     console.log(`      answered after ${Date.now() - t0} ms`)
     await holder.exited
     assert.ok('stopped' in out, JSON.stringify(out))
@@ -166,10 +174,11 @@ async function main() {
     assert.equal(records(sorted), 0)
   })
 
-  await check('the data_version write meeting a lock held for seconds never holds the event loop: it is tried '
+  await check('the data_version write meeting a lock held on and on never holds the event loop: it is tried '
     + 'again, and moves once the lock is let go', async () => {
-    // The call's one page commits, then the other connection takes the lock and holds it 3 s.
-    const holder = await lockHolder(3000)
+    // The call's one page commits, then the other connection takes the lock and holds it past the call's answer, until
+    // the write has been refused twice.
+    const holder = await lockHolder()
     const before = dataVersion(late)
     const triesBefore = tries.count()
     let refused = 0
@@ -181,10 +190,15 @@ async function main() {
       const out = await lockedAfterFirstPage(holder, late)
       assert.deepEqual(out, { ok: { updated: 100, created_column: null } })
       assert.equal(dataVersion(late), before, 'not yet: the lock is still held')
+      for (const end = Date.now() + 8_000; tries.count() - triesBefore < 2 && Date.now() < end;) {
+        await new Promise(r => setTimeout(r, 10))
+      }
+      holder.letGo()
       await holder.exited
       refused = tries.count() - triesBefore
       assert.ok(await movedFrom(late, before), 'data_version moved once the lock was let go')
     } finally {
+      holder.letGo()
       // Printed when the case fails too.
       watched = watch()
       console.log(`      ${heldText(watched)} (of it, ${holder.lockMs()} ms the test's own wait for the other `

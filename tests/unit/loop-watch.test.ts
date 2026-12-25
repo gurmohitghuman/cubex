@@ -34,6 +34,12 @@ const probe = sqliteWriteProbe(db, process.env.DB_PATH)
 db.exec('CREATE TABLE loop_watch (v INTEGER)')
 const add = db.prepare('INSERT INTO loop_watch (v) VALUES (?)')
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+// A watch's threads ended, or 5 s; the timer left on would keep this process open that long.
+async function threadsGone(w: LoopWatched): Promise<void> {
+  let late: NodeJS.Timeout | undefined
+  await Promise.race([w.ended, new Promise(r => { late = setTimeout(r, 5_000) })])
+  clearTimeout(late)
+}
 
 // `hold` watched, the loop then left free a moment so the sampler sees the stretch end; printed. With `stuck`, the
 // disk thread's writes are stuck that long from just before the hold (the disk thread runs on Linux too then).
@@ -50,7 +56,7 @@ async function watched(label: string, hold: () => Promise<void> | void, stuck = 
   try { await hold() } finally { await sleep(20) }
   const w = watch()
   console.log(`      ${label}: ${heldText(w)}; ${w.inside.map(transactionLine).join(' | ') || 'no transaction'}`)
-  await Promise.race([w.ended, sleep(5_000)])
+  await threadsGone(w)
   return w
 }
 const held = (w: LoopWatched) => assert.ok(w.ownMs >= BOUND_MS,
@@ -177,7 +183,7 @@ await ok('the disk thread\'s file is beside the database, and gone once the watc
   await sleep(20)
   const w = watch()
   assert.equal(path.dirname(w.diskFile), path.dirname(path.resolve(process.env.DB_PATH!)))
-  await Promise.race([w.ended, sleep(5_000)])
+  await threadsGone(w)
   assert.equal(fs.existsSync(w.diskFile), false, `${w.diskFile} still there`)
 })
 
@@ -186,7 +192,7 @@ await ok('the idle thread ends once the watch is read', async () => {
   const watch = loopWatch(() => [])
   await watch.ready
   assert.equal(idleThreadsRunning(), 1)
-  await Promise.race([watch().ended, sleep(5_000)])
+  await threadsGone(watch())
   assert.equal(idleThreadsRunning(), 0, 'the idle thread still runs')
 })
 

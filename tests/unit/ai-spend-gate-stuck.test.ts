@@ -93,16 +93,19 @@ await ok('SQLITE_BUSY while a row asks for room: it waits and asks again, and th
   const most = mostOf(runId)
   // One row at a time: the second waits for the first's hold, asking again and again.
   db.prepare('UPDATE ai_runs SET spend_limit_usd = ? WHERE id = ?').run(most * 1.5, runId)
-  // While the first call is out another connection holds the write lock past busy_timeout (5 s), then lets go.
+  // While the first call is out another connection holds the write lock, several times as long as busy_timeout (5 s for
+  // a server, less here), then lets go.
   const other = new Database(process.env.DB_PATH!)
+  const wait = db.pragma('busy_timeout', { simple: true })
+  db.pragma('busy_timeout = 100')
   stand.answer = n => {
     if (n !== 1) return 'ok'
     other.prepare('BEGIN IMMEDIATE').run()
-    setTimeout(() => other.prepare('COMMIT').run(), 6_500)
-    return new Promise<void>(resolve => setTimeout(resolve, 7_000))
+    return new Promise<void>(resolve => setTimeout(() => { other.prepare('COMMIT').run(); resolve() }, 1_500))
   }
   await endsWithin(processAIRun(runId, 0), 40_000, pauseByHand(runId))
   other.close()
+  db.pragma(`busy_timeout = ${wait}`)
   stand.answer = () => 'ok'
   stand.costUsd = cost
   const r = runRow(runId)
