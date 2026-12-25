@@ -139,8 +139,9 @@ try {
 // nothing for a half from anywhere else (Vite bundles the client's same files; its settings are all in client/).
 for (const { from } of Object.values(HALVES)) for (const rel of from) assert.ok(fs.existsSync(rel), rel)
 const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
-assert.equal(scripts['build:server'], 'tsc -p server/tsconfig.json && node scripts/server-dist.mjs')
-assert.equal(scripts['build:client'], 'tsc -p client/tsconfig.json && vite build --config client/vite.config.ts')
+const TSC = 'node node_modules/typescript/bin/tsc'
+assert.equal(scripts['build:server'], `${TSC} -p server/tsconfig.json && node scripts/server-dist.mjs`)
+assert.equal(scripts['build:client'], `${TSC} -p client/tsconfig.json && vite build --config client/vite.config.ts`)
 assert.equal(scripts.build, 'npm run build:server && npm run build:client')
 const tsc = path.join('node_modules', 'typescript', 'bin', 'tsc')
 for (const [half, { from }] of Object.entries(HALVES)) {
