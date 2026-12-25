@@ -206,7 +206,8 @@ const runFile = (file, n, held) => new Promise(resolve => {
     { cwd: root, env, stdio: held ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
   running.add(child);
   const output = heldOutput();
-  for (const stream of held ? [child.stdout, child.stderr] : []) stream.on('data', part => output.push(part));
+  // A spawn that failed (too many open files) has no streams; its 'error' comes next.
+  for (const stream of held ? [child.stdout, child.stderr] : []) stream?.on('data', part => output.push(part));
   let late = null;
   let stopping = null;
   let ended = false;

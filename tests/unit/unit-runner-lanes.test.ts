@@ -28,8 +28,7 @@ for (const f of ['unit-tests.mjs', 'unit-shards.mjs', 'unit-lanes.mjs']) {
 }
 fs.writeFileSync(path.join(repo, 'package.json'), '{ "type": "module" }\n')
 const write = (name: string, ...lines: string[]) => fs.writeFileSync(path.join(unit, name), `${lines.join('\n')}\n`)
-// Notes its start, waits until `until` holds (at most 30 s), notes its end. The clock is written in two pieces, so
-// that this text doesn't make the file one that measures time.
+// Notes its start, waits until `until` holds (at most 30 s), notes its end.
 const spans = (name: string, until: string, ...more: string[]) => [
   "import fs from 'node:fs'",
   `const note = (what: string) => fs.appendFileSync(process.env.MARKS + '/log', what + ' ${name}\\n')`,
@@ -41,20 +40,29 @@ const spans = (name: string, until: string, ...more: string[]) => [
   ...more,
   "note('end')",
 ]
-const run = (env: Record<string, string>, ...names: string[]) => {
-  fs.rmSync(path.join(marks, 'log'), { force: true })
-  const inherited: NodeJS.ProcessEnv = { ...process.env, NODE_PATH: path.resolve('node_modules'), MARKS: marks }
+// The scratch runner's settings: none of the outer run's, and no line about a start that is slow on a busy machine.
+const settings = (more: Record<string, string>): NodeJS.ProcessEnv => {
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_PATH: path.resolve('node_modules'), MARKS: marks }
   for (const k of ['UNIT_SHARD', 'UNIT_JOBS', 'GITHUB_ACTIONS', 'UNIT_FILE_RETRIES', 'UNIT_FILE_TIMEOUT_S']) {
-    delete inherited[k]
+    delete env[k]
   }
+  return { ...env, UNIT_SLOW_START_S: '600', ...more }
+}
+// Its error output goes to a file in marks, where a test file can watch for a line.
+const run = (env: Record<string, string>, ...names: string[]) => {
+  for (const f of ['log', 'err']) fs.rmSync(path.join(marks, f), { force: true })
+  const errors = fs.openSync(path.join(marks, 'err'), 'w')
   const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'unit-tests.mjs'), ...names], {
     cwd: repo, encoding: 'utf8', timeout: 120_000, killSignal: 'SIGKILL', maxBuffer: 2 ** 28,
-    env: { ...inherited, ...env },
+    stdio: ['ignore', 'pipe', errors], env: settings(env),
   })
+  fs.closeSync(errors)
   const file = path.join(marks, 'log')
   const log = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim().split('\n') : []
-  return { status: r.status, out: r.stdout, err: r.stderr, log }
+  return { status: r.status, out: r.stdout, err: fs.readFileSync(path.join(marks, 'err'), 'utf8'), log }
 }
+// How often `text` is in `out`: a pattern with a long run of one letter takes minutes on output that was cut.
+const times = (out: string, text: string) => out.split(text).length - 1
 
 try {
   await test('a file is alone when it, or a helper it uses however far down, mentions a clock or asks for it', () => {
@@ -141,7 +149,7 @@ try {
     write('y.test.ts', "console.log('y')")
     const r = run({ UNIT_JOBS: '2' }, 'x.test', 'y.test')
     assert.equal(r.status, 1)
-    assert.equal(r.out.match(/x fails x{300000} whole/g)?.length, 2)
+    assert.equal(times(r.out, `x fails ${'x'.repeat(300_000)} whole`), 2)
     assert.match(r.err, /\[done\] 1 of 2 unit tests failed \(\d+s\):\n {2}x\.test\.ts\n/)
     fs.rmSync(path.join(unit, 'x.test.ts'))
   })
@@ -159,11 +167,16 @@ try {
       const { whole, kept } = held(total, piece)
       assert.ok(kept.equals(whole), `${total} bytes in pieces of ${piece}`)
     }
-    for (const piece of [65_536, 1_000_000, 3 * MB, 50 * MB]) {
+    // 101 bytes at a time is half a million pieces, as a loop printing short lines makes.
+    for (const piece of [101, 65_536, 1_000_000, 3 * MB, 50 * MB]) {
       const { whole, kept } = held(50 * MB, piece)
       const line = /\n\[output\] ([\d.]+) MB left out here\n/.exec(kept.toString('latin1'))
       if (piece > 2 * MB) assert.ok(kept.length <= 2 * MB + piece + 100, `pieces of ${piece}: ${kept.length}`)
       else assert.ok(line && kept.length <= 4 * MB + piece + 100, `pieces of ${piece}: ${kept.length}`)
+      if (line) {
+        const missing = 50 * MB - (kept.length - line[0].length)
+        assert.equal(line[1], (missing / 1e6).toFixed(1), `pieces of ${piece}: how much is missing`)
+      }
       assert.ok(kept.subarray(0, 2 * MB).equals(whole.subarray(0, 2 * MB)), `pieces of ${piece}: its start`)
       assert.ok(kept.subarray(-2 * MB).equals(whole.subarray(-2 * MB)), `pieces of ${piece}: its end`)
     }
@@ -173,9 +186,9 @@ try {
     // Each piece waits until the last one is written: a slow reader slows it, and never breaks it.
     write('p.test.ts', "console.log('p begins')", "const b = 'x'.repeat(100_000) + '\\n'",
       'const go = () => { process.stdout.write(b, () => setImmediate(go)) }', 'go()')
-    const r = run({ UNIT_JOBS: '2', UNIT_FILE_TIMEOUT_S: '6' }, 'p.test', 'y.test')
+    const r = run({ UNIT_JOBS: '2', UNIT_FILE_TIMEOUT_S: '10' }, 'p.test', 'y.test')
     assert.equal(r.status, 1, r.err)
-    assert.match(r.err, /\[x\] tests\/unit\/p\.test\.ts did not end within 6 s/)
+    assert.match(r.err, /\[x\] tests\/unit\/p\.test\.ts did not end within 10 s/)
     assert.match(r.out, /:\np begins\nx/)
     assert.match(r.out, /\[output\] [\d.]+ MB left out here/)
     assert.ok(r.out.length < 6_000_000, `${r.out.length} characters printed`)
@@ -185,10 +198,12 @@ try {
   // Root may write anywhere, and Windows has no such permission.
   if (process.platform === 'win32' || process.getuid?.() === 0) console.log('  skip - a file that can\'t start')
   else await test('a file that can\'t start fails by name, and the files beside it go on', () => {
-    // j takes away the right to make folders, k ends then, and l, next in its lane, can't start until j gives it back.
+    // j takes away the right to make folders, k ends then, and l, next in its lane, can't start; j gives it back once
+    // the runner has said so.
     write('j.test.ts', ...spans('j', 'true', "import os from 'node:os'", 'fs.chmodSync(os.tmpdir(), 0o555)',
-      "note('no folders')", "while (!log().includes('end k')) await new Promise(r => setTimeout(r, 100))",
-      'await new Promise(r => setTimeout(r, 2500))', 'fs.chmodSync(os.tmpdir(), 0o755)'))
+      "note('no folders')", "const said = () => fs.readFileSync(process.env.MARKS + '/err', 'utf8')",
+      "for (let i = 0; i < 300 && !said().includes('could not start'); i++) await new Promise(r => setTimeout(r, 100))",
+      'fs.chmodSync(os.tmpdir(), 0o755)'))
     write('k.test.ts', ...spans('k', "log().includes('no folders')"))
     write('l.test.ts', "console.log('l runs')")
     const r = run({ UNIT_JOBS: '2' }, 'j.test', 'k.test', 'l.test')
@@ -198,6 +213,33 @@ try {
     assert.equal(r.out.match(/^l runs$/gm)?.length, 1)
     assert.ok(r.log.includes('end j'), r.log.join(', '))
     for (const f of ['j', 'k', 'l']) fs.rmSync(path.join(unit, `${f}.test.ts`))
+  })
+
+  await test('a file whose process can\'t be made fails by name, and the files beside it go on', () => {
+    // As when too many files are open: no streams, then an error. A preload stands in for it, once, for n, and in the
+    // runner only (tsx starts a second process too).
+    const preload = path.join(repo, 'no-spawn.cjs')
+    fs.writeFileSync(preload, [
+      "const cp = require('node:child_process'), { EventEmitter } = require('node:events')",
+      'const { spawn } = cp',
+      "let failed = !String(process.argv[1]).endsWith('unit-tests.mjs')",
+      'cp.spawn = (command, args, options) => {',
+      "  if (failed || !String(args?.at(-1)).endsWith('n.test.ts')) return spawn(command, args, options)",
+      '  failed = true',
+      '  const child = new EventEmitter()',
+      "  process.nextTick(() => child.emit('error', new Error('spawn EMFILE')))",
+      '  return child',
+      '}',
+      "require('node:module').syncBuiltinESMExports()",
+    ].join('\n'))
+    write('n.test.ts', "console.log('n runs')")
+    write('o.test.ts', "console.log('o runs')")
+    const r = run({ UNIT_JOBS: '2', NODE_OPTIONS: `--require ${JSON.stringify(preload)}` }, 'n.test', 'o.test')
+    assert.equal(r.status, 0, r.out + r.err)
+    assert.match(r.err, /spawn EMFILE/)
+    assert.match(r.err, /FLAKY: 1 unit test file\(s\) passed only on a retry[^\n]*\n {2}n\.test\.ts/)
+    assert.deepEqual([times(r.out, 'n runs'), times(r.out, 'o runs')], [1, 1])
+    for (const f of ['n', 'o']) fs.rmSync(path.join(unit, `${f}.test.ts`))
   })
 
   await test('a process a file leaves running, holding its output open, holds neither its lane nor the run', () => {
@@ -235,18 +277,14 @@ try {
     console.log('  skip - a SIGINT to the runner alone (macOS and Linux only)')
   } else {
     await test('a SIGINT to the runner alone stops every running file, and what they printed still comes', async () => {
-      const stuck = "note('pid ' + process.pid)"
+      // Each says it is running once its output has left it.
       for (const f of ['s1', 's2']) {
-        write(`${f}.test.ts`, ...spans(f, 'false').slice(0, 4), "console.log('x'.repeat(300_000) + ' whole')",
-          stuck, 'setInterval(() => {}, 1000)')
+        write(`${f}.test.ts`, ...spans(f, 'false').slice(0, 4), 'setInterval(() => {}, 1000)',
+          "process.stdout.write('x'.repeat(300_000) + ' whole\\n', () => note('pid ' + process.pid))")
       }
       fs.rmSync(path.join(marks, 'log'), { force: true })
-      const env: NodeJS.ProcessEnv = {
-        ...process.env, NODE_PATH: path.resolve('node_modules'), MARKS: marks, UNIT_JOBS: '2',
-      }
-      delete env.UNIT_SHARD
       const child = spawn(process.execPath, [path.join(repo, 'scripts', 'unit-tests.mjs'), 's1.test', 's2.test'],
-        { cwd: repo, detached: true, stdio: ['ignore', 'pipe', 'ignore'], env })
+        { cwd: repo, detached: true, stdio: ['ignore', 'pipe', 'ignore'], env: settings({ UNIT_JOBS: '2' }) })
       let out = ''
       child.stdout.on('data', part => { out += part })
       const ended = new Promise(resolve => { child.on('close', resolve) })
@@ -260,7 +298,7 @@ try {
       assert.equal(pids().length, 2, 'both running')
       child.kill('SIGINT')
       assert.equal(await ended, 130)
-      assert.equal(out.match(/x{300000} whole/g)?.length, 2, `${out.length} characters came`)
+      assert.equal(times(out, `${'x'.repeat(300_000)} whole`), 2, `${out.length} characters came`)
       const alive = (pid: number) => { try { process.kill(pid, 0); return true } catch { return false } }
       for (let i = 0; i < 50 && pids().some(alive); i++) await sleep(100)
       assert.deepEqual(pids().filter(alive), [])

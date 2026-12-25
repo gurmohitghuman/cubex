@@ -47,7 +47,8 @@ export function aloneFiles(dir, files) {
 // The output of a file that runs beside others, held until it ends: whole up to 4 MB, past that its first and last 2 MB
 // and how much is missing. A file stuck in a loop that prints would otherwise fill the memory before its time limit.
 export function heldOutput() {
-  const first = [], last = [];
+  const first = [];
+  let last = [], from = 0; // the last pieces are last[from] on
   let firstBytes = 0, lastBytes = 0, dropped = 0;
   return {
     push(part) {
@@ -56,14 +57,17 @@ export function heldOutput() {
       if (part.length <= room) return;
       last.push(part.subarray(Math.max(room, 0)));
       lastBytes += part.length - Math.max(room, 0);
-      while (lastBytes - last[0].length >= KEPT_BYTES) {
-        const gone = last.shift().length;
+      while (lastBytes - last[from].length >= KEPT_BYTES) {
+        const gone = last[from].length;
+        last[from++] = null;
         lastBytes -= gone; dropped += gone;
       }
+      // Now and then, not at each piece: a loop printing short lines makes millions.
+      if (from > 1000 && from > last.length / 2) { last = last.slice(from); from = 0; }
     },
     all() {
       const cut = dropped ? [Buffer.from(`\n[output] ${(dropped / 1e6).toFixed(1)} MB left out here\n`)] : [];
-      return Buffer.concat([...first, ...cut, ...last]);
+      return Buffer.concat([...first, ...cut, ...last.slice(from)]);
     },
   };
 }
