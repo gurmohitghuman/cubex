@@ -1,9 +1,10 @@
 // The end-to-end runner builds only the half (server, client) that changed since it last built it
 // (scripts/e2e-build.mjs). Keeping a stale build would test old code, so: every kind of change to a half's sources
 // or to its built files means building it again, a change to the other half or to a test doesn't, a failed build is
-// never noted, and a source changed while its half was being built counts as changed. On a scratch repository with a
-// stand-in for the build; the half's folders are checked against what this checkout's build scripts read.
+// never noted, nor one during which a source was written, even if it was put back. On a scratch repository with a
+// stand-in for the build; and in this checkout, that TypeScript reads nothing for a half outside its folders.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -27,6 +28,8 @@ let exit = 0
 let during = () => {}
 const lines: string[] = []
 const built = async () => {
+  // A change made just before isn't one made during the build: a clock may tick only every 16 ms.
+  await new Promise(resolve => { setTimeout(resolve, 30) })
   const halves: string[] = []
   const failed = await buildChanged(root, async half => {
     halves.push(half)
@@ -62,6 +65,7 @@ try {
     ['server', 'a skill', () => put('plugins/cubex/skills/a/SKILL.md', 'skilL')],
     ['server', 'the script that finishes it', () => put('scripts/server-dist.mjs', 'finisH')],
     ['client', 'an edit', () => put('client/src/App.tsx', 'apP')],
+    ['client', 'a public file', () => put('client/public/logo.svg', 'other')],
     ['client', 'a settings file Vite reads', () => put('client/.env', 'VITE_X=1')],
     ['client', 'text moved from one file to the next', () => {
       put('client/index.html', 'pag'); put('client/public/logo.svg', 'elogo')
@@ -79,14 +83,16 @@ try {
   }
 
   // Both: the packages, and a variable Vite reads.
-  for (const rel of ['package.json', 'package-lock.json', 'node_modules/.package-lock.json', '.npmrc']) {
+  for (const rel of ['package.json', 'package-lock.json', 'node_modules/.package-lock.json', '.npmrc',
+    '.browserslistrc']) {
     put(rel, `${rel} changed`)
     assert.deepEqual(await built(), both, rel)
   }
-  for (const env of [{ VITE_Y: '1' }, { NODE_ENV: 'development' }]) {
+  for (const env of [{ VITE_Y: '1' }, { NODE_ENV: 'development' }, { BROWSERSLIST: 'last 1 version' }]) {
     assert.notEqual(sourcesOf(root, 'client', env), sourcesOf(root, 'client', {}), JSON.stringify(env))
   }
   assert.equal(sourcesOf(root, 'client', { HOME: '/x' }), sourcesOf(root, 'client', {}))
+  assert.notEqual(sourcesOf(root, 'client', {}, 'v24.7.0'), sourcesOf(root, 'client', {}, 'v26.0.0'), 'another Node')
 
   // A build that fails is reported and not noted: the next run builds again.
   put('server/src/index.ts', 'broken')
@@ -102,14 +108,44 @@ try {
   during = () => {}
   assert.deepEqual(await built(), only('client'), 'a file saved during the build')
   assert.deepEqual(await built(), none)
+
+  // Nor is one saved and put back meanwhile: the build may hold what was there in between, the sources don't show it.
+  const app = path.join(root, 'client/src/App.tsx')
+  const undone: Array<[string, () => void]> = [
+    ['put back', () => { put('client/src/App.tsx', 'broken'); put('client/src/App.tsx', 'the text') }],
+    ['put back with its old time', () => {
+      put('client/src/App.tsx', 'broken'); put('client/src/App.tsx', 'the text'); fs.utimesSync(app, 1, 1)
+    }],
+    ['a new file, removed', () => { put('client/src/New.tsx', ''); fs.rmSync(path.join(root, 'client/src/New.tsx')) }],
+    ['renamed and back', () => { fs.renameSync(app, `${app}.x`); fs.renameSync(`${app}.x`, app) }],
+  ]
+  for (const [what, change] of undone) {
+    put('client/src/App.tsx', 'the text')
+    fs.rmSync(path.join(root, 'client/dist'), { recursive: true })
+    during = change
+    assert.deepEqual(await built(), only('client'), what)
+    during = () => {}
+    assert.deepEqual(await built(), only('client'), `${what}: built again`)
+    assert.deepEqual(await built(), none, `${what}: then kept`)
+  }
 } finally {
   fs.rmSync(root, { recursive: true, force: true })
 }
 
-// This checkout: every folder and file named exists, and package.json still builds each half from them.
+// This checkout: every folder and file named exists, package.json still builds each half as here, and TypeScript reads
+// nothing for a half from anywhere else (Vite bundles the client's same files; its settings are all in client/).
 for (const { from } of Object.values(HALVES)) for (const rel of from) assert.ok(fs.existsSync(rel), rel)
 const { scripts } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
 assert.equal(scripts['build:server'], 'tsc -p server/tsconfig.json && node scripts/server-dist.mjs')
 assert.equal(scripts['build:client'], 'tsc -p client/tsconfig.json && vite build --config client/vite.config.ts')
 assert.equal(scripts.build, 'npm run build:server && npm run build:client')
+const tsc = path.join('node_modules', 'typescript', 'bin', 'tsc')
+for (const [half, { from }] of Object.entries(HALVES)) {
+  const r = spawnSync(process.execPath, [tsc, '-p', path.join(half, 'tsconfig.json'), '--listFilesOnly'],
+    { encoding: 'utf8', maxBuffer: 2 ** 26 })
+  const files = r.stdout.trim().split(/\r?\n/).map(f => path.relative(process.cwd(), f).replaceAll('\\', '/'))
+  assert.ok(files.some(f => f.startsWith(`${half}/src/`)), r.stdout.slice(0, 300) + r.stderr)
+  const outside = files.filter(f => !f.includes('node_modules/') && !from.some(rel => f.startsWith(`${rel}/`)))
+  assert.deepEqual(outside, [], `${half}: read by its build, but not by e2e-build.mjs`)
+}
 console.log('e2e-build: all assertions passed')
