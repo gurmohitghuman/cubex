@@ -35,15 +35,17 @@ const npm = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts as Recor
 const tests = ['test:unit', 'e2e', 'e2e:all']
 const ran: Array<[string, string]> = [
   ...['install.sh', 'install.ps1', 'Dockerfile', '.github/workflows/install-unix.yml',
-    '.github/workflows/install-windows.yml', '.github/workflows/install-dist.yml',
+    '.github/workflows/install-windows.yml', '.github/workflows/install-dist.yml', 'client/vite.config.ts',
     ...fs.readdirSync('bin').map(f => `bin/${f}`),
     ...scripts.filter(f => !LEFT_OUT.test(f) && f !== 'release.sh').map(f => `scripts/${f}`),
-  ].map((f): [string, string] => [f, fs.readFileSync(f, 'utf8').replace(/^.*'!?scripts\/.*\n/gm, '')]),
+  ].map((f): [string, string] => [f, fs.readFileSync(f, 'utf8').replace(/^ +- '!?scripts\/.*'\n/gm, '')]),
   ...Object.entries(npm).filter(([name]) => !tests.includes(name))
     .map(([name, line]): [string, string] => [`npm run ${name}`, line]),
 ]
 for (const [what, text] of ran) {
   for (const script of testScripts) assert.ok(!text.includes(script), `${what} names scripts/${script}`)
-  for (const name of tests) assert.ok(!new RegExp(`npm (run )?${name}(?![\\w:-])`).test(text), `${what} runs ${name}`)
+  for (const name of tests) {
+    assert.ok(!new RegExp(`\\bnpm\\b[^\\n;&|]* ${name}(?![\\w:-])`).test(text), `${what} runs ${name}`)
+  }
 }
 console.log('install-triggers: all assertions passed')
