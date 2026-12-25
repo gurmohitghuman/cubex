@@ -1,5 +1,5 @@
 // Splits the unit test files between CI runners. UNIT_SHARD=k/n runs the k-th of n shares of the sorted list: file i
-// (from 0) goes to share i % n + 1. So every file runs on exactly one runner, still alone there, and files whose
+// (from 0) goes to share i % n + 1. So every file runs on exactly one runner, and files whose
 // names sit together (a slow family such as bulk-wal-*) spread over the shares. Plain Node, as unit-tests.mjs.
 
 // The share UNIT_SHARD asks for: null when it's unset or empty (every file), or { k, n }. Anything else throws.

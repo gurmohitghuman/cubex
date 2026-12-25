@@ -4,6 +4,7 @@
 // the other call replays the first answer (services/rows-write-keyed.ts). To
 // make the overlap certain, this thread holds the write lock while both calls
 // start, so both are waiting when it lets go.
+// unit-runner: alone (they get 400 ms to reach the lock: slowed by other files, they might not overlap)
 import assert from 'node:assert/strict'
 import { Worker } from 'worker_threads'
 import { createRequire } from 'module'

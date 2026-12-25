@@ -24,7 +24,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { aloneFiles, lanesFrom } from './unit-lanes.mjs';
+import { aloneFiles, heldOutput, lanesFrom } from './unit-lanes.mjs';
 import { filesOfShard, parseShard } from './unit-shards.mjs';
 
 const PREFIX = 'cubex-unit-';
@@ -185,7 +185,12 @@ for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
 // A test's DB_PATH is its own; os.tmpdir() inside it is the folder above (TMPDIR on macOS and
 // Linux, TEMP/TMP on Windows), so whatever else it makes is removed with that folder too. Beside other files (`held`)
 // its output waits until it ends, so the files' lines never mix.
-const run = (file, n, held = false) => new Promise(resolve => {
+// A file that can't even start (a full disk) fails by name: thrown, it would end the run under the files beside it.
+const run = (file, n, held = false) => runFile(file, n, held).catch(err => {
+  console.error(`[!] tests/unit/${file} could not start: ${err.message}`);
+  return 1;
+});
+const runFile = (file, n, held) => new Promise(resolve => {
   const db = path.join(fs.mkdtempSync(path.join(dir, `db${n}-`)), 'unit.db');
   const startedFile = path.join(path.dirname(db), 'started');
   const env = { ...process.env, DB_PATH: db, TMPDIR: dir, TEMP: dir, TMP: dir, NODE_OPTIONS: nodeOptions,
@@ -200,7 +205,7 @@ const run = (file, n, held = false) => new Promise(resolve => {
   const child = spawn(process.execPath, [tsx, path.join('tests', 'unit', file)],
     { cwd: root, env, stdio: held ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
   running.add(child);
-  const output = [];
+  const output = heldOutput();
   for (const stream of held ? [child.stdout, child.stderr] : []) stream.on('data', part => output.push(part));
   let late = null;
   let stopping = null;
@@ -213,7 +218,7 @@ const run = (file, n, held = false) => new Promise(resolve => {
     ended = true; clearTimeout(timer); clearTimeout(waited); running.delete(child);
     if (held) {
       console.log(`[ended] tests/unit/${file}, after ${((Date.now() - spawnedAt) / 1000).toFixed(1)} s:`);
-      process.stdout.write(Buffer.concat(output));
+      process.stdout.write(output.all());
       // A process the test left running may hold these open, and the runner with them.
       child.stdout?.destroy(); child.stderr?.destroy();
     }
@@ -309,14 +314,13 @@ try {
 const secs = Math.round((Date.now() - started) / 1000);
 if (interrupted) {
   console.error(`[stopped] interrupted after ${secs}s`);
-  process.exit(130);
-}
-if (flaky.length) {
+  process.exitCode = 130; // not exit(): output still on its way to a pipe would be cut off
+} else if (flaky.length) {
   console.error(`[!] FLAKY: ${flaky.length} unit test file(s) passed only on a retry, a bug to fix (WORKFLOW.md 7):`
     + `\n  ${flaky.join('\n  ')}`);
 }
-if (failed.length) {
+if (failed.length && !interrupted) {
   const list = failed.join('\n  ');
   console.error(`[done] ${failed.length} of ${tests.length} unit tests${ofShard} failed (${secs}s):\n  ${list}`);
-  process.exitCode = 1; // not exit(): output still on its way to a pipe would be cut off
-} else console.log(`[done] all ${tests.length} unit tests${ofShard} passed (${secs}s)`);
+  process.exitCode = 1;
+} else if (!interrupted) console.log(`[done] all ${tests.length} unit tests${ofShard} passed (${secs}s)`);
