@@ -43,60 +43,67 @@ const status = async (id: string, wait: number) => {
 }
 
 try {
-  await check('a steady run keeps get_run_status waiting the whole time, then answers its progress', async () => {
-    newRun('r1')
-    const stop = steady('r1')
-    const { run, ms } = await status('r1', 3)
-    stop()
-    assert.ok(ms >= 2900, `answered after ${ms.toFixed(0)} ms`)
-    assert.equal(run.status, 'running')
-    assert.ok(run.processed_rows >= 50, `progress ${run.processed_rows}`)
-  })
-  await check('a finish ends the wait at once', async () => {
-    newRun('r2')
-    setTimeout(() => set('r2', "status = 'completed', processed_rows = 100"), 300)
-    const { run, ms } = await status('r2', 3)
-    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-    assert.equal(run.status, 'completed')
-    assert.equal(run.processed_rows, 100)
-  })
-  await check('a pause ends the wait at once, even while rows still move', async () => {
-    newRun('r3')
-    const stop = steady('r3')
-    setTimeout(() => set('r3', "status = 'paused'"), 300)
-    const { run, ms } = await status('r3', 3)
-    stop()
-    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-    assert.equal(run.status, 'paused')
-  })
-  await check('the waterfall dry run\'s wait (no statusOnly) still ends on progress', async () => {
-    newRun('r4')
-    setTimeout(() => set('r4', 'processed_rows = 10'), 300)
-    const started = performance.now()
-    const { run, noSlot } = await waitForRunChange('ai', 'r4', u, 3)
-    const ms = performance.now() - started
-    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-    assert.equal(run?.processed_rows, 10)
-    assert.equal(noSlot, undefined)
-  })
-  await check('two open tabs and five waits: every wait waits, and the tabs still get their six slots', async () => {
-    const tabs = [acquireLongPollHold(u), acquireLongPollHold(u)]
-    const ids = ['w1', 'w2', 'w3', 'w4', 'w5']
-    ids.forEach(newRun)
-    const follows = Promise.all(ids.map(id => status(id, 3)))
-    await new Promise(resolve => setTimeout(resolve, 500))
-    for (let i = 0; i < 4; i++) tabs.push(acquireLongPollHold(u))
-    const seventh = acquireLongPollHold(u)
-    const answers = await follows
-    tabs.filter(Boolean).forEach(() => releaseLongPollHold(u))
-    if (seventh) releaseLongPollHold(u)
-    assert.deepEqual(tabs, [true, true, true, true, true, true])
-    assert.equal(seventh, false, 'a seventh tab got a slot')
-    for (const { run, ms } of answers) {
-      assert.ok(ms >= 2900, `a wait answered after ${ms.toFixed(0)} ms`)
-      assert.equal(run.waited, undefined)
-    }
-  })
+  // The first call also builds the server's tools: made here, so no case below times it.
+  newRun('r0')
+  set('r0', "status = 'completed'")
+  assert.equal((await status('r0', 3)).run.status, 'completed')
+  // Nine waits in all, of the account's ten: they run side by side, each on its own run.
+  await Promise.all([
+    check('a steady run keeps get_run_status waiting the whole time, then answers its progress', async () => {
+      newRun('r1')
+      const stop = steady('r1')
+      const { run, ms } = await status('r1', 3)
+      stop()
+      assert.ok(ms >= 2900, `answered after ${ms.toFixed(0)} ms`)
+      assert.equal(run.status, 'running')
+      assert.ok(run.processed_rows >= 50, `progress ${run.processed_rows}`)
+    }),
+    check('a finish ends the wait at once', async () => {
+      newRun('r2')
+      setTimeout(() => set('r2', "status = 'completed', processed_rows = 100"), 300)
+      const { run, ms } = await status('r2', 3)
+      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+      assert.equal(run.status, 'completed')
+      assert.equal(run.processed_rows, 100)
+    }),
+    check('a pause ends the wait at once, even while rows still move', async () => {
+      newRun('r3')
+      const stop = steady('r3')
+      setTimeout(() => set('r3', "status = 'paused'"), 300)
+      const { run, ms } = await status('r3', 3)
+      stop()
+      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+      assert.equal(run.status, 'paused')
+    }),
+    check('the waterfall dry run\'s wait (no statusOnly) still ends on progress', async () => {
+      newRun('r4')
+      setTimeout(() => set('r4', 'processed_rows = 10'), 300)
+      const started = performance.now()
+      const { run, noSlot } = await waitForRunChange('ai', 'r4', u, 3)
+      const ms = performance.now() - started
+      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+      assert.equal(run?.processed_rows, 10)
+      assert.equal(noSlot, undefined)
+    }),
+    check('two open tabs and five waits: every wait waits, and the tabs still get their six slots', async () => {
+      const tabs = [acquireLongPollHold(u), acquireLongPollHold(u)]
+      const ids = ['w1', 'w2', 'w3', 'w4', 'w5']
+      ids.forEach(newRun)
+      const follows = Promise.all(ids.map(id => status(id, 3)))
+      await new Promise(resolve => setTimeout(resolve, 500))
+      for (let i = 0; i < 4; i++) tabs.push(acquireLongPollHold(u))
+      const seventh = acquireLongPollHold(u)
+      const answers = await follows
+      tabs.filter(Boolean).forEach(() => releaseLongPollHold(u))
+      if (seventh) releaseLongPollHold(u)
+      assert.deepEqual(tabs, [true, true, true, true, true, true])
+      assert.equal(seventh, false, 'a seventh tab got a slot')
+      for (const { run, ms } of answers) {
+        assert.ok(ms >= 2900, `a wait answered after ${ms.toFixed(0)} ms`)
+        assert.equal(run.waited, undefined)
+      }
+    }),
+  ])
   await check(`with ${MAX_RUN_WAITS_PER_USER} waits open, a call answers at once with waited false and when to call`
     + ' again', async () => {
     newRun('r5')
