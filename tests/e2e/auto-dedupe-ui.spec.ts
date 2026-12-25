@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test'
 import { authedApi, BASE } from './helpers'
 import { seedLeads } from './helpers-dedupe'
 import { openDataMenu } from './helpers-ui'
+import { passPageTime } from './helpers-clock'
 
 // Auto-dedupe in the app: the Remove duplicates dialog's "As rows arrive" tab
 // opens on the Email column matched as an email, turns it on and says how many
@@ -18,6 +19,7 @@ test('auto-dedupe from the Remove duplicates dialog, a key typed into a new row'
   const api = await authedApi()
   const { tableId, sheetId } = await seedLeads(api)
   await context.addCookies((await api.storageState()).cookies)
+  await page.clock.install()
   await page.goto(`${BASE}/table/${tableId}`)
   await expect(page.locator('.ag-row[row-index="0"]').first()).toBeVisible({ timeout: 15_000 })
 
@@ -28,8 +30,10 @@ test('auto-dedupe from the Remove duplicates dialog, a key typed into a new row'
   await expect(page.getByLabel('Oldest row')).toBeChecked()
   await page.getByTestId('auto-dedupe-save').click()
   await expect(page.getByText('Auto-dedupe is on')).toBeVisible()
-  await expect(page.getByTestId('auto-dedupe-status'))
-    .toContainText('3 rows already in the sheet share a key with an older row', { timeout: 20_000 })
+  // The dialog looks again every 2 s while the keys are built.
+  const status = page.getByTestId('auto-dedupe-status')
+  await passPageTime(page, async () =>
+    (await status.innerText()).includes('3 rows already in the sheet share a key with an older row'), 20_000)
   await expect(page.getByTestId('dedupe-tab-auto')).toContainText('On')
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByTestId('auto-dedupe-chip')).toBeVisible()
@@ -60,9 +64,12 @@ test('auto-dedupe from the Remove duplicates dialog, a key typed into a new row'
   await addRow(11)
   await type(10, 'jo@acme.com')
   await expect(page.getByText('10 rows')).toBeVisible({ timeout: 15_000 })
+  // The delete's toast would lie over the dialog's tabs until it goes, after 10 s.
+  await expect(page.getByTestId('deleted-toast')).toBeVisible()
+  await passPageTime(page, async () => (await page.getByTestId('deleted-toast').count()) === 0)
   await openDataMenu(page, 'Remove duplicates')
   await page.getByTestId('dedupe-tab-auto').click()
-  await expect(page.getByTestId('auto-dedupe-status')).toContainText('2 rows removed so far')
+  await expect(status).toContainText('2 rows removed so far')
   await page.getByTestId('auto-dedupe-trash-link').click()
   await expect(page).toHaveURL(new RegExp(`/trash\\?sheet=${sheetId}&how=auto_dedupe`))
   await expect(page.getByTestId('trash-scope')).toContainText('Removed by auto-dedupe')

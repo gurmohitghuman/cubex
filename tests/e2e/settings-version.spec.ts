@@ -6,6 +6,7 @@ import { authedApi, BASE } from './helpers'
 import { bearer, makeToken } from './api-v1-run-helpers'
 import { call, mcpClient } from './helpers-mcp'
 import { Receiver } from './helpers-receiver'
+import { passPageTime } from './helpers-clock'
 
 // Settings → Account → Version. The harness points the release check at this spec's receiver, never
 // GitHub (scripts/e2e-env.mjs RELEASE_CHECK_URL), and reads the running version from a folder laid out
@@ -184,26 +185,34 @@ test('offline: only the running version and no error on the card; Check now says
   await rx.start()
 })
 
-// A stand-in for the installer's `cubex update` (bin/cubex-update-run.sh runs it outside the server): after a
-// moment it writes the new version, or fails as an update that rolled back does. `holdS`: it ends that many seconds
-// after the new version answers, as the installer does while it waits for it to be healthy.
-function standIn(code: number, holdS = 0): void {
+// A stand-in for the installer's `cubex update` (bin/cubex-update-run.sh runs it outside the server): told to go on
+// (goOn('install')), it writes the new version, or fails as an update that rolled back does. `held`: it ends only
+// once told again (goOn('end')), after the new version answers, as the installer does while it waits for it to be
+// healthy. On its own it goes on after a minute, so a test that failed leaves none running.
+const goOn = (step: 'install' | 'end') => fs.writeFileSync(path.join(HOME, `go-${step}`), '')
+function standIn(code: number, held = false): void {
   const bin = path.join(HOME, 'app', 'bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.copyFileSync(path.resolve('bin', 'cubex-update-run.sh'), path.join(bin, 'cubex-update-run.sh'))
   const done = code === 0 ? `printf 'v0.8.10 e2e0002\\n' > '${VERSION_FILE}'`
     : "echo \"The new version didn't start, so the previous one is back.\""
-  fs.writeFileSync(path.join(bin, 'cubex'),
-    `#!/bin/sh\necho 'Downloading v0.8.10'\nsleep 2\n${done}\nsleep ${holdS}\nexit ${code}\n`)
+  const until = (step: string) =>
+    `i=0; while [ ! -e '${path.join(HOME, `go-${step}`)}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done`
+  fs.writeFileSync(path.join(bin, 'cubex'), ['#!/bin/sh', "echo 'Downloading v0.8.10'", until('install'), done,
+    ...(held ? [until('end')] : []), `exit ${code}`, ''].join('\n'))
   fs.chmodSync(path.join(bin, 'cubex'), 0o755)
-  for (const f of ['update.lock', 'update-status.json', 'update.log']) fs.rmSync(path.join(HOME, f), { force: true })
+  for (const f of ['update.lock', 'update-status.json', 'update.log', 'go-install', 'go-end']) {
+    fs.rmSync(path.join(HOME, f), { force: true })
+  }
 }
 
 test('Update now: asked first, then the page follows the update and reloads once it ends, on the new version',
   async ({ page }) => {
   test.skip(process.platform === 'win32', 'the stand-in is a shell script')
   rx.on(PATH, release('v0.8.10'))
-  standIn(0, 5)
+  standIn(0, true)
+  // The page asks how the update goes every 2 seconds: those pass on its clock.
+  await page.clock.install()
   await openAccount(page)
   await page.getByTestId('version-check-now').click()
   await page.getByTestId('version-update-now').click()
@@ -215,13 +224,25 @@ test('Update now: asked first, then the page follows the update and reloads once
   await page.getByRole('button', { name: 'Update now' }).click()
   await expect(page.getByTestId('version-updating')).toContainText('Updating to v0.8.10')
   // The new version answers while the update still runs: shown, with no reload yet.
-  await expect(page.getByTestId('version-running')).toHaveText('Running: v0.8.10 e2e0002', { timeout: 30_000 })
+  goOn('install')
+  const running = page.getByTestId('version-running')
+  await passPageTime(page, async () => (await running.textContent()) === 'Running: v0.8.10 e2e0002', 30_000)
   await expect(page.getByTestId('version-updating')).toBeVisible()
   expect(await unloaded()).toBe(true)
   // Then it ends: one reload, onto the new version's page.
-  await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.', { timeout: 30_000 })
+  goOn('end')
+  await passPageTime(page, () => page.getByTestId('version-updated').isVisible(), 30_000)
+  await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.')
   expect(await unloaded()).toBe(false)
-  await page.waitForTimeout(3_000) // a poll's worth and more: no reload after it
+  // Several polls' worth of the page's time later it hasn't asked again, so nothing reloads it once more: the page
+  // that came up is still there, after an answer of the server's too.
+  await page.evaluate(() => { (window as unknown as { beforeUpdate?: true }).beforeUpdate = true })
+  const asked: string[] = []
+  page.on('request', r => { if (r.url().endsWith('/api/settings/version')) asked.push(r.method()) })
+  await page.clock.runFor(10_000)
+  expect(await page.evaluate(async () => (await fetch('/api/health')).status)).toBe(200)
+  expect(asked).toEqual([])
+  expect(await unloaded()).toBe(true)
   expect(loads).toBe(1)
   await expect(page.getByTestId('version-update-now')).toHaveCount(0)
   fs.writeFileSync(VERSION_FILE, 'v0.8.9 e2e0001\n')
@@ -231,13 +252,16 @@ test('Update now that fails: the version before stays, with what the update said
   test.skip(process.platform === 'win32', 'the stand-in is a shell script')
   rx.on(PATH, release('v0.8.10'))
   standIn(2)
+  await page.clock.install()
   await openAccount(page)
   await page.getByTestId('version-check-now').click()
   await page.getByTestId('version-update-now').click()
   await page.getByRole('button', { name: 'Update now' }).click()
+  await expect(page.getByTestId('version-updating')).toBeVisible()
+  goOn('install')
   const failed = page.getByTestId('version-update-failed')
-  await expect(failed).toContainText("The update to v0.8.10 didn't finish. v0.8.9 is still running",
-    { timeout: 30_000 })
+  await passPageTime(page, () => failed.isVisible(), 30_000)
+  await expect(failed).toContainText("The update to v0.8.10 didn't finish. v0.8.9 is still running")
   await failed.getByText('What the update said').click()
   await expect(failed).toContainText("The new version didn't start, so the previous one is back.")
   await expect(page.getByTestId('version-running')).toHaveText('Running: v0.8.9 e2e0001')
