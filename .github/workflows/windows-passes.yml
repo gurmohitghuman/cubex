@@ -11,6 +11,7 @@ run-name: >-
 # npm run test:unit takes them (-f tests='webhook-key-first run-clear-big'), and each pass runs just those, on one
 # runner in place of 3.
 # A change to app code, to a helper file several tests share or to the runner needs every file: leave tests empty.
+# For the merge rule, a run of named files counts only when they are all the pull request changes; its title says which.
 
 on:
   workflow_dispatch:
@@ -61,7 +62,7 @@ jobs:
           TESTS: ${{ inputs.tests }}
         run: |
           set -f
-          test -n "${TESTS// /}" || { echo "::error::tests holds only spaces"; exit 1; }
+          [[ $TESTS =~ [^[:space:]] ]] || { echo "::error::tests holds no name"; exit 1; }
           for name in $TESTS; do
             ls tests/unit | grep -F -- '.test.ts' | grep -F -- "$name" \
               || { echo "::error::no unit test file name contains '$name'"; exit 1; }
@@ -82,9 +83,7 @@ jobs:
         run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
 
       - name: Unit tests
-        shell: bash
+        # In PowerShell, as the whole suite: Git Bash would put its own tar and others before Windows' in PATH.
         env:
           TESTS: ${{ inputs.tests }}
-        run: |
-          set -f
-          node scripts/unit-tests.mjs $TESTS
+        run: node scripts/unit-tests.mjs (-split $env:TESTS)
