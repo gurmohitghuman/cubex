@@ -251,6 +251,10 @@ export const WEBHOOK_MAX_ROW_DATA_BYTES = 64 * 1024;
 // Max length of a stored mapping JSONPath. The client builder emits short paths;
 // this bounds a hand-crafted API call and the per-delivery extraction cost.
 export const WEBHOOK_MAX_JSONPATH_LEN = 500;
+// The most values one path may look at before it stops with an error (lib/jsonpath-first.ts), a few seconds' work.
+// The most numbers an 8 MB answer holds (4 million) take 20 million with one `..*` in the path, 32 million with more.
+// A path with a quoted "^" gets a tenth.
+export const JSONPATH_MAX_VISITS = 100_000_000;
 // Raw-payload retention per webhook source: keep the newest deliveries up to BOTH
 // bounds (count AND bytes), whichever is smaller. The appended ROW always stays;
 // pruning only drops the stored raw JSON in webhook_deliveries.
