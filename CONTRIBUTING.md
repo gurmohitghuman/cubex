@@ -35,6 +35,10 @@ The end-to-end runner builds only what changed: the server or the client is kept
 exactly those of its last build. After editing a package in `node_modules` by hand, delete `client/dist` or
 `server/dist`: that change isn't seen. `npm run e2e -- --no-build` skips even that check.
 
+To show that a test catches what it is for, `node scripts/unit-faults.mjs faults.json <test name>` puts one fault at a
+time into a copy of your checkout and says which ones the test caught, 4 copies at once. The script's first lines say
+what goes in `faults.json`.
+
 The end-to-end suite needs Playwright: run `npm install --no-save @playwright/test`, then `npx playwright install chromium`.
 
 The whole unit suite and `npm run e2e:all` each fill a computer for many minutes, so they take turns: a second one,
