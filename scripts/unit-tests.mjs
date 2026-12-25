@@ -11,7 +11,6 @@
 //        UNIT_SHARD=k/n runs the k-th of n shares of those files, as CI's runners do (scripts/unit-shards.mjs)
 //        UNIT_SLOW_START_S=<seconds> changes when a file's process counts as slow to start (5 by default)
 //        UNIT_FILE_RETRIES=0 turns off the one retry below
-// The whole suite waits for another one, or for e2e:all, running on this computer (scripts/unit-e2e-turn.mjs).
 // Flaky files (Hermes Agent's policy, WORKFLOW.md 7): a file that fails runs once more in a fresh process with a
 // fresh database. Passing then, it is green but listed under FLAKY at the end (and as a warning on GitHub): a bug to
 // fix, not noise. A file stopped at its time limit is never retried: running a runaway again doubles the damage.
@@ -203,6 +202,7 @@ const run = (file, n) => new Promise(resolve => {
   child.on('exit', code => end(code ?? 1));
 });
 
+// The whole suite waits for another one, or for e2e:all, running on this computer (scripts/unit-e2e-turn.mjs).
 const HEAVY_FILES = 100;
 if (tests.length >= HEAVY_FILES) {
   const { heavyTurn } = await import('./unit-e2e-turn.mjs');
