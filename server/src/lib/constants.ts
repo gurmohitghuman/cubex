@@ -94,11 +94,11 @@ export const MAX_TEMPLATE_NAME_LENGTH = 200;
 export const MIN_API_KEY_VALUE_LENGTH = 10;
 // Per-sheet caps. Counts every column type (manual, AI Output, AI Data,
 // HTTP master, HTTP extracted) and every row regardless of how it got there.
-// Enforced via countColumnsAndRows() in lib/sql-helpers.ts at every
-// column-creating + row-creating site. A million rows is comfortable: reads
-// page from the index, and every whole-sheet job (import, sort, column rename
-// or delete, runs) streams or works in slices, so memory stays flat and the
-// server keeps answering. Raise it via env if you need more.
+// Enforced at every column-creating + row-creating site, with getSheetColumns()
+// and with rowRoom() or countRows() (lib/sql-helpers.ts). A million rows is
+// comfortable: reads page from the index, and every whole-sheet job (import,
+// sort, column rename or delete, runs) streams or works in slices, so memory
+// stays flat and the server keeps answering. Raise it via env if you need more.
 export const MAX_COLUMNS_PER_SHEET = envInt('MAX_COLUMNS_PER_SHEET', 200);
 export const MAX_ROWS_PER_SHEET = envInt('MAX_ROWS_PER_SHEET', 1_000_000);
 // Trying column changes on sample rows (services/sheet-test*.ts): a test starts with this many rows from the top

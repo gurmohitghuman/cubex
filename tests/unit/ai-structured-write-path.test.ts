@@ -63,7 +63,7 @@ function runThroughWriter(content: string): Record<string, string> {
   const completion = { choices: [{ message: { content }, finish_reason: 'stop' }] }
   const ctx = {
     runId: rid, userId: uid, sheetId: sid, rowIndex: 0,
-    inputValues: JSON.stringify({ val: 'Stripe' }), statusColumn: STATUS, myGeneration: 0,
+    statusColumn: STATUS, myGeneration: 0,
   }
   let rawText: string
   try { rawText = extractCompletionText(completion, { cleanMarkdown: false }) }

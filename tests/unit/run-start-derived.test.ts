@@ -205,7 +205,7 @@ await run('AI writeFailure + immediate cancel still clears F on the failed row, 
   // Row 0 fails before F reads the seed span; then run is cancelled (dropping seed span, restoring row 1).
   writeFailure({
     runId, userId: uid, sheetId: sid, rowIndex: 0, columnName: 'Answer',
-    inputValues: '{}', needsDataColumn: false, myGeneration: 1,
+    needsDataColumn: false, myGeneration: 1,
   }, 'model refused')
   assert.deepEqual(await cancelRun('ai', runId, uid), { ok: true })
   await until('cancel cleared', () =>

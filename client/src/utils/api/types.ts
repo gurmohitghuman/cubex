@@ -179,7 +179,8 @@ export interface AIResult {
   id: string
   run_id: string
   row_index: number
-  input_values: string
+  // The row's cells as they were, only in older results: they aren't kept any more.
+  input_values: string | null
   output_value: string
   status: 'pending' | 'completed' | 'failed' | 'accepted' | 'rejected'
   error_message?: string

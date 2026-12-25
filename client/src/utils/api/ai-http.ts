@@ -3,7 +3,7 @@ import type { OutputColumnDraft } from '../../lib/output-columns'
 import type { AIDraft, AIPreview, AIResult, AIRun, HTTPPreview, HTTPResult, HTTPRun } from './types'
 import type { AiLimitView, RowSearchQuery, RunSpend, SearchPlanResponse } from './types-search'
 import { previewStream } from './ai-preview-stream'
-import { AI_HELPER_TIMEOUT_MS } from '../../lib/constants'
+import { AI_HELPER_TIMEOUT_MS, RUN_RESULTS_SHOWN } from '../../lib/constants'
 
 // Every consumer of these AI/HTTP helpers has its own catch block that surfaces a
 // specific, actionable message (`error.response?.data?.error || …`). Opt these
@@ -60,9 +60,10 @@ export const aiAPI = {
   deleteDraft: (sheetId: string): Promise<void> =>
     api.delete(`/ai/drafts/${sheetId}`, noServerToast).then(() => {}),
 
+  // results: the last RUN_RESULTS_SHOWN only, in row order (the drawer's "Latest Results"), never the whole run's.
   // spend: what the run has cost and searched so far.
   getRun: (id: string): Promise<{ run: AIRun; results: AIResult[]; spend?: RunSpend }> =>
-    api.get(`/ai/runs/${id}`, noServerToast).then(res => res.data),
+    api.get(`/ai/runs/${id}`, { params: { last: RUN_RESULTS_SHOWN }, ...noServerToast }).then(res => res.data),
   // A light read for the "Raise the spend limit" dialog: no results.
   spendLimit: (id: string): Promise<AiLimitView> =>
     api.get(`/ai/runs/${id}/spend-limit`, noServerToast).then(res => res.data),

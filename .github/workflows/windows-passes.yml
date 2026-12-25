@@ -1,9 +1,17 @@
 name: Windows passes
-run-name: Windows unit tests, 3 passes at once, on ${{ inputs.ref }}
+run-name: >-
+  Windows unit tests, 3 passes at once, on ${{ inputs.ref }}${{
+  inputs.tests && format(', only {0}', inputs.tests) || '' }}
 
 # The merge rule's 3 Windows passes, for a change to timing or to the unit tests: the Windows unit tests (checks.yml
 # without the typecheck and build) 3 times at once, each pass on runners of its own. Start it from the Actions tab,
 # or with: gh workflow run windows-passes.yml -f ref=<commit, branch or refs/pull/<n>/head>
+#
+# A change to test files alone can only change how those files run: name them, by parts of their names as
+# npm run test:unit takes them (-f tests='webhook-key-first run-clear-big'), and each pass runs just those, on one
+# runner in place of 3.
+# A change to app code, to a helper file several tests share or to the runner needs every file: leave tests empty.
+# For the merge rule, a run of named files counts only when they are all the pull request changes; its title says which.
 
 on:
   workflow_dispatch:
@@ -12,10 +20,15 @@ on:
         description: Commit, branch or refs/pull/<n>/head to test
         type: string
         required: true
+      tests:
+        description: Only the unit test files whose names contain one of these, with spaces between (empty for all)
+        type: string
+        default: ''
 
 jobs:
   pass:
     name: Pass ${{ matrix.pass }}
+    if: ${{ inputs.tests == '' }}
     strategy:
       # Each pass reports, so one failing never stops the others.
       fail-fast: false
@@ -26,3 +39,51 @@ jobs:
       os: windows-latest
       ref: ${{ inputs.ref }}
       build: false
+
+  named:
+    name: Pass ${{ matrix.pass }}, named files
+    if: ${{ inputs.tests != '' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        pass: [1, 2, 3]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Every name is a unit test's
+        # The runner takes a name that fits no file as long as another one does: here a slip must not pass.
+        shell: bash
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          set -f
+          [[ $TESTS =~ [^[:space:]] ]] || { echo "::error::tests holds no name"; exit 1; }
+          for name in $TESTS; do
+            ls tests/unit | grep -F -- '.test.ts' | grep -F -- "$name" \
+              || { echo "::error::no unit test file name contains '$name'"; exit 1; }
+          done
+
+      - name: Set up Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Test databases on drive D (Windows)
+        # As checks.yml: the checkout's drive is the faster one.
+        shell: bash
+        run: printf 'TEMP=%s\nTMP=%s\n' "$RUNNER_TEMP" "$RUNNER_TEMP" >> "$GITHUB_ENV"
+
+      - name: Unit tests
+        # In PowerShell, as the whole suite: Git Bash would put its own tar and others before Windows' in PATH.
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: node scripts/unit-tests.mjs (-split $env:TESTS)

@@ -17,7 +17,7 @@ import { MAX_AI_CONCURRENCY, MAX_COLUMNS_PER_SHEET } from '../lib/constants';
 import { NO_MODEL_ERROR, resolveAiModel, resolveAiConcurrency } from '../lib/ai-model-resolve';
 import { modelGone, modelList } from '../lib/ai-model-check';
 import {
-  appendColumnsToOrder, countColumnsAndRows, getSheetColumns, verifySheetOwnership,
+  appendColumnsToOrder, getSheetColumns, verifySheetOwnership,
 } from '../lib/sql-helpers';
 import { existingRowIndexes } from '../lib/run-rows';
 import { activeRunOnColumn, runColumnConflict } from './ai-run-start-checks';
@@ -159,7 +159,7 @@ export async function startAiRun(userId: string, p: AiRunStartParams): Promise<A
     let capColsNeeded = 0;
     let promotedRows: number[] = [];
     db.transaction(() => {
-      const { columns: currentCols } = countColumnsAndRows(p.sheetId, userId);
+      const currentCols = getSheetColumns(p.sheetId, userId).length;
       const listed = new Set(getSheetColumns(p.sheetId, userId, false));
       const newColsNeeded = columns.filter(c => !listed.has(c)).length;
       capColsNeeded = newColsNeeded;

@@ -21,7 +21,6 @@ export interface MultiWriteCtx {
   userId: string;
   sheetId: string;
   rowIndex: number;
-  inputValues: string;   // JSON.stringify(row.data)
   statusColumn: string;
   myGeneration: number;
   stamp?: RowStamp;      // what the row's result is made from (lib/run-inputs)
@@ -51,11 +50,11 @@ export function writeMultiSuccess(
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) throw STOP_SENTINEL;
     db.prepare(`
-      INSERT INTO ai_results (id, run_id, user_id, row_index, input_values, output_value, status, scraped_data,
+      INSERT INTO ai_results (id, run_id, user_id, row_index, output_value, status, scraped_data,
         prompt_tokens, completion_tokens, cost_usd, web_searches, web_search_queries, provider_cost_usd,
         reasoning_tokens, paid_with)
-      VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, ctx.inputValues, rawJson, sources?.json ?? null,
+      VALUES (?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, rawJson, sources?.json ?? null,
       ...usageColumns(usage));
 
     const pairs: Array<[string, string]> = Object.entries(values);
@@ -87,11 +86,11 @@ export function writeMultiFailure(
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) { recordDroppedCall(ctx, usage); return; }
     db.prepare(`
-      INSERT INTO ai_results (id, run_id, user_id, row_index, input_values, output_value, status, error_message,
+      INSERT INTO ai_results (id, run_id, user_id, row_index, output_value, status, error_message,
         prompt_tokens, completion_tokens, cost_usd, web_searches, web_search_queries, provider_cost_usd,
         reasoning_tokens, paid_with)
-      VALUES (?, ?, ?, ?, ?, '', 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, ctx.inputValues, errorMessage, ...usageColumns(usage));
+      VALUES (?, ?, ?, ?, '', 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, errorMessage, ...usageColumns(usage));
 
     const pairs: Array<[string, string]> = outputColumns.map(col => [col, '']);
     pairs.push([ctx.statusColumn, `❌ Error: ${errorMessage}`]);

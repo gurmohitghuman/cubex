@@ -303,7 +303,7 @@ test("the AI drawer's Resume on a run at its spend limit asks for a higher one; 
     await dialog.getByLabel('New limit').fill('5')
     await dialog.getByRole('button', { name: 'Raise and resume' }).click()
     await expect(dialog).toBeHidden()
-    // The drawer's poll (a full read, the drawer's own) picks the resumed run up and follows it to the end:
+    // The drawer's poll (GET /ai/runs/:id, the drawer's own) picks the resumed run up and follows it to the end:
     // rows fail for free on the fake key, and the drawer goes back to a fresh start.
     const done = await aiStatus(client, runId, ['completed', 'failed'])
     expect(done.spend_limit_usd).toBe(5)

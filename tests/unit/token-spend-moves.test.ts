@@ -137,7 +137,7 @@ async function main() {
 
   // The writers' own check under the write lock (a stop that lands after the early check).
   const ctx = { runId: one.id, userId: uid, sheetId: one.sheetId, rowIndex: 5, columnName: 'Hi (Output)',
-    inputValues: '{}', needsDataColumn: false, myGeneration: 0 }
+    needsDataColumn: false, myGeneration: 0 }
   const usage = { promptTokens: 1, completionTokens: 1, costUsd: 0.001, providerCostUsd: 0.0005 }
   let thrown: unknown = null
   try { writeSuccess(ctx, 'x', null, '', usage) } catch (e) { thrown = e }

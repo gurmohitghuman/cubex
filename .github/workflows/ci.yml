@@ -5,6 +5,10 @@ name: CI
 # unit tests split over 3 runners). The Release workflow calls it too, on
 # the commit being released. The Playwright e2e suite runs in e2e.yml, on
 # pull requests that change the app or its tests.
+#
+# Code that already passed isn't tested again: a merge that leaves main exactly
+# as the pull request's CI tested it (.github/scripts/ci-tested.mjs). A release
+# always tests, and so does "Re-run all jobs".
 
 on:
   push:
@@ -25,12 +29,39 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  tested:
+    name: Already tested?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the list of earlier runs' artifacts
+    outputs:
+      passed: ${{ steps.find.outputs.passed }}
+      run: ${{ steps.find.outputs.run }}
+      tree: ${{ steps.find.outputs.tree }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Look for a passed run of this exact code
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/ci-tested.mjs
+
+  # Runs unless the job above found a passed run: also when that job failed, and always for a release (only the
+  # Release workflow passes a ref), whatever it found.
   linux:
     name: Linux
     uses: ./.github/workflows/checks.yml
     with:
       os: ubuntu-latest
       ref: ${{ inputs.ref }}
+    needs: tested
+    if: ${{ !cancelled() && (inputs.ref != '' || needs.tested.outputs.passed != 'true') }}
 
   # Native Windows (no WSL): npm runs scripts through cmd.exe there, and
   # installs and test processes start slower.
@@ -40,15 +71,42 @@ jobs:
     with:
       os: windows-latest
       ref: ${{ inputs.ref }}
+    needs: tested
+    if: ${{ !cancelled() && (inputs.ref != '' || needs.tested.outputs.passed != 'true') }}
+
+  # What the first job of a later run looks for. Only when every part passed on both platforms, and not for a release:
+  # its note would never count, and a failed upload would stop the release.
+  note:
+    name: Note what passed
+    needs: [tested, linux, windows]
+    if: >-
+      ${{ inputs.ref == '' && needs.tested.outputs.tree != ''
+      && needs.linux.result == 'success' && needs.windows.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Write the note
+        env:
+          TREE: ${{ needs.tested.outputs.tree }}
+        run: echo "$TREE" > ci-passed.txt
+
+      - name: Keep it for 7 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-passed-${{ needs.tested.outputs.tree }}
+          path: ci-passed.txt
+          retention-days: 7
+          overwrite: true
 
   # One result for each platform, under the name its single job had before the
   # split. The Linux one is the required status check on main: keep its name as
   # is. It runs whatever happened before it (always()), so a part that failed,
   # was cancelled or was skipped makes it fail; a skipped result would count as
-  # passed.
+  # passed. The one skip that passes is the one the first job asked for, with
+  # the run that tested this code in the log, and never for a release.
   linux-result:
     name: Typecheck + Unit tests + Build
-    needs: linux
+    needs: [tested, linux]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -56,13 +114,19 @@ jobs:
       - name: Every Linux part passed
         env:
           RESULT: ${{ needs.linux.result }}
+          PASSED: ${{ inputs.ref == '' && needs.tested.outputs.passed }}
+          RUN: ${{ needs.tested.outputs.run }}
         run: |
+          if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then
+            echo "Not run again: this exact code passed in $RUN"
+            exit 0
+          fi
           echo "Typecheck, build and the 3 unit test runners on Linux: $RESULT"
           test "$RESULT" = success
 
   windows-result:
     name: Typecheck + Unit tests + Build (Windows)
-    needs: windows
+    needs: [tested, windows]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -70,6 +134,12 @@ jobs:
       - name: Every Windows part passed
         env:
           RESULT: ${{ needs.windows.result }}
+          PASSED: ${{ inputs.ref == '' && needs.tested.outputs.passed }}
+          RUN: ${{ needs.tested.outputs.run }}
         run: |
+          if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then
+            echo "Not run again: this exact code passed in $RUN"
+            exit 0
+          fi
           echo "Typecheck, build and the 3 unit test runners on Windows: $RESULT"
           test "$RESULT" = success
