@@ -17,7 +17,7 @@ const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-runner-'))
 const pidsFile = path.join(repo, 'pids.json')
 fs.mkdirSync(path.join(repo, 'scripts'))
 fs.mkdirSync(path.join(repo, 'tests', 'unit'), { recursive: true })
-for (const f of ['unit-tests.mjs', 'unit-shards.mjs']) {
+for (const f of ['unit-tests.mjs', 'unit-shards.mjs', 'unit-lanes.mjs']) {
   fs.copyFileSync(path.join('scripts', f), path.join(repo, 'scripts', f))
 }
 fs.writeFileSync(path.join(repo, 'package.json'), '{ "type": "module" }\n')
