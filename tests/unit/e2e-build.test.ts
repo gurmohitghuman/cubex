@@ -27,13 +27,16 @@ for (const [rel, text] of Object.entries(FILES)) put(rel, text)
 let exit = 0
 let during = () => {}
 const lines: string[] = []
+const tick = () => new Promise(resolve => { setTimeout(resolve, 40) })
 const built = async () => {
-  // A change made just before isn't one made during the build: a clock may tick only every 16 ms.
-  await new Promise(resolve => { setTimeout(resolve, 30) })
+  // A change made just before isn't one made during the build, nor the other way round: the clock files are dated by
+  // may tick only every 16 ms.
+  await tick()
   const halves: string[] = []
   const failed = await buildChanged(root, async half => {
     halves.push(half)
     put(`${half}/dist/index.js`, `made from ${sourcesOf(root, half)}`)
+    await tick()
     during()
     return exit
   }, line => { lines.push(line) })

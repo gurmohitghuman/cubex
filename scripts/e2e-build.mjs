@@ -54,7 +54,8 @@ export function sourcesOf(root, half, env = process.env, node = process.version)
 }
 
 // Was any of them written since then? By when the file itself last changed (ctime), which putting back the old text,
-// or an old modification time, doesn't undo. Not the half's own folder: the build makes dist in it.
+// or an old modification time, doesn't undo. Not the half's own folder, as the build makes dist in it: a file added
+// right there and removed again within one build goes unseen.
 export function writtenSince(root, half, ms) {
   let written = false;
   walk(root, inputsOf(half), (rel, stat) => { if (stat && rel !== half && stat.ctimeMs >= ms) written = true; });
