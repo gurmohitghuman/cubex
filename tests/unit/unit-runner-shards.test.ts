@@ -1,17 +1,20 @@
-// CI splits the unit tests over 3 runners per platform (.github/workflows/checks.yml), each running
-// scripts/unit-tests.mjs with UNIT_SHARD=k/n. Every test file must run on exactly one of them: none twice, none on no
-// runner at all, which would pass CI without ever running. Checked here: the share each file goes to
-// (scripts/unit-shards.mjs) for lists of 0 to 12 files and 1 to 5 shares, and for this checkout's own tests; a
-// UNIT_SHARD that isn't k/n is refused; the runner runs only its share's files, printing each one's start, and a share
-// with none passes; and the workflow's list of shards is 1 to the n it passes to UNIT_SHARD, with each platform's
-// result under the name main's required check uses. The runner runs on a scratch copy of the repository's layout,
-// finding tsx in this checkout's node_modules through NODE_PATH, as unit-runner-limit.test.ts does.
+// CI splits the unit tests over 3 runners per platform (.github/workflows/checks.yml) and the browser tests over 4
+// (e2e.yml), each runner working out its own share (scripts/unit-shards.mjs) from the times of the slow files
+// (tests/times.json). Every file must run on exactly one of them: none twice, none on no runner at all, which would
+// pass CI without ever running. Checked here: that, for lists of 0 to 12 files, 1 to 5 shares and any times, and for
+// this checkout's own unit tests and specs on both platforms; that the shares come out even; that the times are read
+// from logs as GitHub writes them; a share that isn't k/n is refused; the unit runner runs only its share's files,
+// printing each one's start, and a share with none passes; and each workflow's list of shards is 1 to the n it asks
+// for, with each platform's result under the name main's required check uses. The runner runs on a scratch copy of the
+// repository's layout, finding tsx in this checkout's node_modules through NODE_PATH, as unit-runner-limit.test.ts
+// does; it has no times.json, so its files count alike.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { filesOfShard, parseShard } from '../../scripts/unit-shards.mjs'
+import { filesOfShard, parseShard, readTimes, specCost, unitCost } from '../../scripts/unit-shards.mjs'
+import { specTimes, unitTimes } from '../../scripts/unit-times.mjs'
 
 async function test(name: string, fn: () => Promise<void> | void): Promise<void> {
   await fn()
@@ -38,6 +41,74 @@ await test('every file goes to exactly one share, in order, the shares at most o
   const own = fs.readdirSync(path.join('tests', 'unit')).filter(f => f.endsWith('.test.ts')).sort()
   assert.ok(own.includes('unit-runner-shards.test.ts'))
   for (let n = 1; n <= 5; n++) checkSplit(own, n)
+})
+
+// Each file in one share, whatever the costs, and no share longer than the shortest plus one file.
+function checkFair(files: string[], n: number, cost: (file: string) => number, what: string): number[] {
+  const shares = Array.from({ length: n }, (_, i) => filesOfShard(files, { k: i + 1, n }, cost))
+  assert.deepEqual(shares.flat().sort(), [...files].sort(), `${what}: every file once`)
+  for (const share of shares) {
+    assert.deepEqual(share, files.filter(f => share.includes(f)), `${what}: in the list order`)
+  }
+  const loads = shares.map(share => share.reduce((sum, f) => sum + cost(f), 0))
+  const longest = Math.max(0, ...files.map(cost))
+  assert.ok(Math.max(...loads) - Math.min(...loads) <= longest + 1e-9, `${what}: ${loads.map(Math.round)}`)
+  return loads
+}
+await test('any times: every file in exactly one share, the shares as even as the longest file allows', () => {
+  let seed = 7
+  const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }
+  for (let round = 0; round < 200; round++) {
+    const costs = new Map(Array.from({ length: Math.floor(random() * 13) }, (_, i) =>
+      [`f${String(i).padStart(2, '0')}.test.ts`, random() < 0.3 ? 0 : random() < 0.2 ? 100 : random() * 9]))
+    for (let n = 1; n <= 5; n++) checkFair([...costs.keys()], n, f => costs.get(f)!, `round ${round}, ${n} shares`)
+  }
+})
+
+await test('this checkout: every unit test and spec in one share, on both platforms, the shares within 5%', () => {
+  const dir = path.join('tests', 'unit')
+  const own = fs.readdirSync(dir).filter(f => f.endsWith('.test.ts')).sort()
+  const specs = fs.readdirSync(path.join('tests', 'e2e')).filter(f => f.endsWith('.spec.ts')).sort()
+  const even = (loads: number[], what: string) =>
+    assert.ok(Math.max(...loads) <= 1.05 * Math.min(...loads), `${what}: ${loads.map(Math.round)}`)
+  for (const platform of ['linux', 'win32']) {
+    even(checkFair(own, 3, unitCost(dir, own, readTimes(), platform), `unit, ${platform}`), `unit, ${platform}`)
+  }
+  even(checkFair(specs.map(f => `tests/e2e/${f}`), 4, specCost(), 'e2e'), 'e2e')
+  // The same share on machines with more or fewer cores: a file could otherwise be on two runners, or on none.
+  assert.ok(!/availableParallelism|cpus\(|lanesFrom|UNIT_JOBS/.test(
+    fs.readFileSync(path.join('scripts', 'unit-shards.mjs'), 'utf8')))
+})
+
+await test('a file counts its platform\'s time, a quarter of it when 4 run at once; an unlisted one a little', () => {
+  const dir = path.join('tests', 'unit')
+  // run-clear-big measures time, so it runs alone; unit-runner-shards runs beside others.
+  const [alone, beside] = ['run-clear-big.test.ts', 'unit-runner-shards.test.ts']
+  const times = { unit: { [alone]: [40, 20], [beside]: [8, 4] }, e2e: { 'x.spec.ts': 9 } }
+  for (const [platform, seconds] of [['linux', [40, 2]], ['darwin', [40, 2]], ['win32', [20, 1]]] as const) {
+    const cost = unitCost(dir, [alone, beside], times, platform)
+    assert.deepEqual([cost(alone), cost(beside)], seconds, platform)
+  }
+  const none = unitCost(dir, [alone, beside], { unit: {}, e2e: {} }, 'linux')
+  assert.ok(none(alone) > none(beside) && none(beside) > 0)
+  assert.deepEqual([specCost(times)('tests/e2e/x.spec.ts'), specCost(times)('tests/e2e/y.spec.ts') > 0], [9, true])
+})
+
+await test('the times are read from the runners\' logs', () => {
+  const log = ['\ufeff2026-12-25T10:00:00.0000000Z [1/4] tests/unit/a.test.ts, 0 s in',
+    '2026-12-25T10:00:00.1000000Z [2/4] tests/unit/b.test.ts, 0 s in',
+    '2026-12-25T10:00:04.0000000Z [ended] tests/unit/b.test.ts, after 3.9 s:', '2026-12-25T10:00:04.0000000Z ok',
+    '2026-12-25T10:00:06.0000000Z [ended] tests/unit/a.test.ts, after 6.0 s:',
+    '2026-12-25T10:00:06.5000000Z [3/4] tests/unit/c.test.ts, 6 s in',
+    '2026-12-25T10:00:18.5000000Z [4/4] tests/unit/d.test.ts, 18 s in',
+    '2026-12-25T10:00:19.0000000Z [done] all 4 unit tests passed (19s)'].join('\n')
+  assert.deepEqual(unitTimes(log), { 'b.test.ts': 3.9, 'a.test.ts': 6, 'c.test.ts': 12, 'd.test.ts': 0.5 })
+  assert.deepEqual(specTimes([
+    'Z   ✓    1 [chromium] › tests/e2e/x.spec.ts:24:1 › a row (in Cubex) is kept (2.5s)',
+    'Z   ✘    2 [chromium] › tests/e2e/x.spec.ts:30:1 › fails (9.0s)',
+    'Z   ✓    3 [chromium] › tests/e2e/x.spec.ts:30:1 › fails (retry #1) (500ms)',
+    'Z   ✓    4 [chromium] › tests/e2e/y.spec.ts:9:3 › long › one (1.1m)'].join('\n')),
+  { 'x.spec.ts': 3, 'y.spec.ts': 66 })
 })
 
 await test('UNIT_SHARD unset or empty means every file; k/n is read; anything else is refused', () => {
@@ -118,6 +189,11 @@ await test('CI runs shards 1 to n with UNIT_SHARD k/n, and keeps each platform\'
   const totals = [...checks.matchAll(/UNIT_SHARD: \$\{\{ matrix\.shard \}\}\/(\d+)$/gm)].map(m => Number(m[1]))
   assert.equal(totals.length, 1, 'one UNIT_SHARD')
   assert.deepEqual(shards, Array.from({ length: totals[0] }, (_, i) => i + 1))
+  const e2e = fs.readFileSync(path.join('.github', 'workflows', 'e2e.yml'), 'utf8')
+  const parts = /^ {8}shard: \[([\d, ]+)\]$/m.exec(e2e)![1].split(',').map(p => Number(p.trim()))
+  const asked = [...e2e.matchAll(/e2e-harness\.mjs --no-build --shard=\$\{\{ matrix\.shard \}\}\/(\d+)$/gm)]
+  assert.equal(asked.length, 1, 'one run of the browser tests')
+  assert.deepEqual(parts, Array.from({ length: Number(asked[0][1]) }, (_, i) => i + 1))
   const ci = fs.readFileSync(path.join('.github', 'workflows', 'ci.yml'), 'utf8')
   for (const [job, runner, name] of [
     ['linux', 'ubuntu-latest', 'Typecheck + Unit tests + Build'],

@@ -27,6 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { buildChanged } from './e2e-build.mjs';
 import { testEnv } from './e2e-env.mjs';
 import { listening, npmRun, removeDir, sleep, start, stop, tail, waitUntilUp } from './e2e-procs.mjs';
+import { filesOfShard, parseShard, specCost } from './unit-shards.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(ROOT);
@@ -44,7 +45,11 @@ const [TREG_LOG, SERVER_LOG] = ['treg', 'server'].map(logFile);
 const TEST_PASSWORD = 'password123'; // keep in sync with TEST_PASSWORD in tests/e2e/helpers.ts
 const LIVE_SPEC = 'tests/e2e/enrich-live-smoke.spec.ts';
 const DO_BUILD = !process.argv.includes('--no-build');
-const PW_ARGS = process.argv.slice(2).filter(arg => arg !== '--no-build');
+// --shard=k/n of the whole suite is worked out here, by the specs' known times (scripts/unit-shards.mjs), so the parts
+// end together. Of anything less it goes to Playwright, which splits by the number of tests.
+const WHOLE = SPEC === 'tests/e2e';
+const SHARD_ARG = WHOLE ? process.argv.find(arg => arg.startsWith('--shard=')) : undefined;
+const PW_ARGS = process.argv.slice(2).filter(arg => arg !== '--no-build' && arg !== SHARD_ARG);
 // On GitHub also its own reporter: a failed or flaky test (passed on a retry) is an annotation on the pull request,
 // so a flaky one is seen, not only a line in a green job's log (WORKFLOW.md 7).
 const REPORTER = env.GITHUB_ACTIONS ? '--reporter=list,github' : '--reporter=list';
@@ -156,8 +161,16 @@ async function main() {
   }).catch(() => null);
   if (setup?.status !== 200) fail(`setup failed: HTTP ${setup?.status ?? 'no answer'}`, SERVER_LOG);
 
+  let specs = [SPEC];
+  if (SHARD_ARG) {
+    const all = fs.readdirSync(SPEC).filter(f => f.endsWith('.spec.ts')).sort().map(f => `${SPEC}/${f}`);
+    specs = filesOfShard(all, parseShard(SHARD_ARG.slice('--shard='.length), '--shard'), specCost());
+    // Playwright runs every spec when it's given none.
+    if (!specs.length) { console.log('[done] no specs in this part'); return 0; }
+    console.log(`[part] ${SHARD_ARG.slice('--shard='.length)}: ${specs.length} of ${all.length} spec files`);
+  }
   console.log(`[test] ${SPEC} ...`);
-  const playwright = track(start(process.execPath, [playwrightCli, 'test', SPEC, REPORTER, ...PW_ARGS], {
+  const playwright = track(start(process.execPath, [playwrightCli, 'test', ...specs, REPORTER, ...PW_ARGS], {
     env: { ...runEnv, E2E_BASE: `http://localhost:${PORT}`, E2E_TREG: tregBase,
       E2E_CLOCK_FILE: runEnv.CUBEX_TEST_CLOCK_FILE, E2E_SERVER_LOG: SERVER_LOG },
   }));

@@ -2,7 +2,7 @@
 //
 // Builds what changed once, then starts N harnesses (scripts/e2e-harness.mjs), each with its own server, mock
 // treg, ports and data dir (server/data/e2e-<n>), each running its share of the spec files
-// (Playwright --shard). Specs still run one at a time inside a part, since they share that part's
+// (evenly by time: unit-shards.mjs). Specs still run one at a time inside a part, since they share that part's
 // one account. Uses about N times the CPU and memory of one run for a fraction of the time.
 //
 // Usage:

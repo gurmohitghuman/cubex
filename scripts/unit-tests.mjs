@@ -25,7 +25,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aloneFiles, heldOutput, lanesFrom } from './unit-lanes.mjs';
-import { filesOfShard, parseShard } from './unit-shards.mjs';
+import { filesOfShard, parseShard, unitCost } from './unit-shards.mjs';
 
 const PREFIX = 'cubex-unit-';
 const DEFAULT_LIMIT_S = 300;
@@ -59,7 +59,7 @@ if (!named.length) {
   console.error(`no unit test file name contains: ${names.join(' ')}`);
   process.exit(2);
 }
-const tests = filesOfShard(named, shard);
+const tests = shard ? filesOfShard(named, shard, unitCost(path.join(root, 'tests', 'unit'), named)) : named;
 const ofShard = shard ? ` of shard ${shard.k}/${shard.n}` : '';
 if (shard) console.log(`[shard ${shard.k}/${shard.n}] ${tests.length} of ${named.length} unit test files`);
 if (!tests.length) { console.log(`[done] no unit tests${ofShard}`); process.exit(0); }
