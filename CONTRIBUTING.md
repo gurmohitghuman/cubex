@@ -26,6 +26,10 @@ CI splits the unit tests over 3 runners on each platform, each taking every thir
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.
 
+The end-to-end runner builds only what changed: the server or the client is kept when its sources and built files are
+exactly those of its last build. After editing a package in `node_modules` by hand, delete `client/dist` or
+`server/dist`: that change isn't seen. `npm run e2e -- --no-build` skips even that check.
+
 The end-to-end suite needs Playwright: run `npm install --no-save @playwright/test`, then `npx playwright install chromium`.
 
 The whole unit suite and `npm run e2e:all` each fill a computer for many minutes, so they take turns: a second one,
