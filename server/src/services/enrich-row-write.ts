@@ -5,6 +5,7 @@
 // for free). The ledger was written before this, call by call.
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { touchSheet } from '../lib/sql-helpers';
 import { enrichCellValues, failedCell, type RowCells } from '../lib/enrich-cells';
 import { withFill } from '../lib/answer-store';
@@ -135,7 +136,7 @@ export function writeEnrichmentResult(w: EnrichWrite): boolean {
         error_message = excluded.error_message, cost_usd = excluded.cost_usd, reuse_key = excluded.reuse_key,
         answered_at = excluded.answered_at, updated_at = datetime('now')
     `).run(
-      uuidv4(), w.run.id, w.run.user_id, w.rowIndex, JSON.stringify(w.request),
+      orderedUuid(), w.run.id, w.run.user_id, w.rowIndex, JSON.stringify(w.request),
       w.stored === undefined ? null : JSON.stringify(withFill(w.stored, w.cells.fill)), JSON.stringify(cells),
       lost ? 'failed' : w.cells.status, lost ? NO_DEST : w.cells.reason?.slice(0, 500) ?? null, costMicro / 1e6,
       // A key only on a stored, completed answer (migration 032's rule).

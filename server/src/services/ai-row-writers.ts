@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { touchSheet } from '../lib/sql-helpers';
 import { shouldStop } from './ai-runner-status';
 import { markAutorunInputs, markDerivedInputs } from '../lib/autorun-mark';
@@ -103,7 +104,7 @@ export function writeSuccess(
   scrapedSummary: string,
   usage?: RowTokenUsage,
 ): void {
-  const resultId = uuidv4();
+  const resultId = orderedUuid();
   const dataColName = dataColumnName(ctx.columnName);
   db.transaction(() => {
     // Re-check under the write lock: the early shouldStop can go stale before we
@@ -142,7 +143,7 @@ export function writeSuccess(
 // usage: set when the call came back and the answer was unusable (a refusal,
 // the token limit): what that billed call cost and searched.
 export function writeFailure(ctx: WriteCtx, errorMessage: string, usage?: RowTokenUsage): void {
-  const resultId = uuidv4();
+  const resultId = orderedUuid();
   const dataColName = dataColumnName(ctx.columnName);
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) { recordDroppedCall(ctx, usage); return; }

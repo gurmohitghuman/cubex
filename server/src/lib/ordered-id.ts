@@ -1,10 +1,14 @@
-// Time-ordered ids for every new row (RFC 9562 UUIDv7: a millisecond
-// timestamp, then random bits); a row back from the trash keeps its own.
+// Time-ordered ids for every new row, every result a run stores
+// (ai_results, http_results) and every enrichment call in the ledger
+// (enrichment_calls), as RFC 9562 UUIDv7: a millisecond timestamp, then
+// random bits. A row back from the trash keeps its own.
 // rows.id is a TEXT primary key: random UUIDv4s land each insert on a
 // scattered page of its index, so a slice of 5,000 rows dirtied thousands of
 // pages and its commit wrote about 20 MB of WAL (a million-row CSV import took
 // 26 to 38 s and held the server up to 1.8 s; a sheet copy 43 s); ids that
 // grow fill the index in order (8 to 9.5 s, under 0.35 s; docs/performance.md).
+// A run's results go in one by one: with random ids nearly every one touched a
+// different page of a big table's index, and each checkpoint wrote them all back.
 // They have the shape of any UUID, so whatever reads row ids takes them as is.
 // (Node 22 has no crypto.randomUUIDv7.)
 import { randomBytes } from 'node:crypto';

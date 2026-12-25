@@ -1,5 +1,5 @@
-import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { touchSheet } from '../lib/sql-helpers';
 import { withSheetColumns } from '../lib/http-request-template';
 import {
@@ -98,7 +98,7 @@ export async function processHTTPRow(
 
     if (shouldStop(runId, myGeneration)) return DROPPED;
 
-    const resultId = uuidv4();
+    const resultId = orderedUuid();
 
     db.transaction(() => {
       // Atomic re-check: the early shouldStop can go stale before this synchronous
@@ -127,7 +127,7 @@ export async function processHTTPRow(
     const aborted = error?.name === 'AbortError' || signal?.aborted === true;
     if (aborted || shouldStop(runId, myGeneration)) return DROPPED;
 
-    const resultId = uuidv4();
+    const resultId = orderedUuid();
     const errorMessage = redactSecrets(error?.message || 'Unknown error');
     // The status code when the API answered: kept for the response code column.
     const failedFields = failedRowFields(responseStatusOf(error), config.responseMapping);

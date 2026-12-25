@@ -7,8 +7,8 @@
 // enrichment step answered from a call of this run, its treg answer is stored
 // with the row (raw part dropped) under a reuse key, so a later run of any
 // sheet can reuse it (services/enrich-reuse.ts). A dry run writes no cells.
-import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import { touchSheet } from '../lib/sql-helpers';
 import { enrichCellValues, failedCell, type RowCells } from '../lib/enrich-cells';
 import { withFill } from '../lib/answer-store';
@@ -111,7 +111,7 @@ export function writeWaterfallRow(x: WaterfallWrite): boolean {
         error_message = excluded.error_message, cost_usd = excluded.cost_usd, reuse_key = excluded.reuse_key,
         answered_at = excluded.answered_at, updated_at = datetime('now')
     `).run(
-      uuidv4(), run.id, run.user_id, x.row.rowIndex, JSON.stringify({ waterfall: true, row_id: x.row.rowId }),
+      orderedUuid(), run.id, run.user_id, x.row.rowIndex, JSON.stringify({ waterfall: true, row_id: x.row.rowId }),
       JSON.stringify(stored(trace, x.answer)), JSON.stringify(values), cells.status,
       cells.reason?.slice(0, 500) ?? null, traceCostUsd(trace),
       ...(keyed ? [x.answer!.reuseKey, answerTime(nowDate())] : [null, null]),

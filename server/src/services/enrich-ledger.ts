@@ -7,8 +7,8 @@
 // ledger (services/enrich-async-poll.ts): one is recorded only if it reports
 // a cost after all. The job's hold is its start's row here, and its settled
 // charge one correction row (services/enrich-async-settle.ts).
-import { v4 as uuidv4 } from 'uuid';
 import { db } from '../lib/db';
+import { orderedUuid } from '../lib/ordered-id';
 import type { TregMeta } from '../lib/treg-meta';
 import { nowDate, utcDay } from '../lib/clock';
 
@@ -55,7 +55,7 @@ export function recordCall(c: LedgerCall, now = nowDate(), also?: (r: Recorded) 
       )
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      uuidv4(), c.userId, c.sheetId, c.runId, c.rowId, c.statusColumn, c.toolId, c.attempt, c.idempotencyKey,
+      orderedUuid(), c.userId, c.sheetId, c.runId, c.rowId, c.statusColumn, c.toolId, c.attempt, c.idempotencyKey,
       c.meta.callId, cost, c.meta.originalCostMicro, c.httpStatus,
       c.meta.tregError ? (c.tregErrorCode ?? '1') : null, c.meta.servedBy, c.meta.servedVia, c.tier,
       c.meta.cacheHit ? 1 : 0, c.meta.replay ? 1 : 0, at,
