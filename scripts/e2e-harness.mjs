@@ -6,7 +6,7 @@
 // the server generates on first boot (.jwt-secret, .encryption-key) land there.
 //
 // Usage (arguments after `--` reach this script):
-//   npm run e2e                           # build + run the data-consistency suite
+//   npm run e2e                           # build what changed + run the data-consistency suite
 //   E2E_SPEC=tests/e2e npm run e2e        # the whole suite
 //   npm run e2e -- --no-build             # skip the build (use existing dist/)
 //   npm run e2e -- -g "H3"                # pass-through Playwright args (grep, --headed, ...)
@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildChanged } from './e2e-build.mjs';
 import { testEnv } from './e2e-env.mjs';
 import { listening, npmRun, removeDir, sleep, start, stop, tail, waitUntilUp } from './e2e-procs.mjs';
 
@@ -39,7 +40,7 @@ const INSTANCE = env.E2E_INSTANCE || '';
 const DATA_DIR = path.join(ROOT, 'server', 'data');
 const TEST_DIR = path.join(DATA_DIR, INSTANCE ? `e2e-${INSTANCE}` : 'e2e');
 const logFile = name => path.join(os.tmpdir(), `cubex-e2e-${name}${INSTANCE ? `-${INSTANCE}` : ''}.log`);
-const [BUILD_LOG, TREG_LOG, SERVER_LOG] = ['build', 'treg', 'server'].map(logFile);
+const [TREG_LOG, SERVER_LOG] = ['treg', 'server'].map(logFile);
 const TEST_PASSWORD = 'password123'; // keep in sync with TEST_PASSWORD in tests/e2e/helpers.ts
 const LIVE_SPEC = 'tests/e2e/enrich-live-smoke.spec.ts';
 const DO_BUILD = !process.argv.includes('--no-build');
@@ -109,9 +110,8 @@ async function main() {
   console.log(`[logs] ${logFile('*')}`);
 
   if (DO_BUILD) {
-    console.log('[build] client + server ...');
-    const build = track(npmRun('build', BUILD_LOG));
-    if (await build.exited !== 0) fail('build failed:', BUILD_LOG);
+    const failed = await buildChanged(ROOT, half => track(npmRun(`build:${half}`, logFile(`build-${half}`))).exited);
+    if (failed) fail('build failed:', logFile(`build-${failed}`));
   }
   if (!fs.existsSync('server/dist/index.js')) fail('server/dist missing - run without --no-build');
   if (!fs.existsSync('client/dist/index.html')) fail('client/dist missing - run without --no-build');

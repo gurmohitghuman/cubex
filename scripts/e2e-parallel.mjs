@@ -1,6 +1,6 @@
 // e2e-parallel.mjs - the whole e2e suite in N parts at once (npm run e2e:all; default 3).
 //
-// Builds once, then starts N harnesses (scripts/e2e-harness.mjs), each with its own server, mock
+// Builds what changed once, then starts N harnesses (scripts/e2e-harness.mjs), each with its own server, mock
 // treg, ports and data dir (server/data/e2e-<n>), each running its share of the spec files
 // (Playwright --shard). Specs still run one at a time inside a part, since they share that part's
 // one account. Uses about N times the CPU and memory of one run for a fraction of the time.
@@ -22,9 +22,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildChanged } from './e2e-build.mjs';
 import { IS_WINDOWS, npmRun, start, tail } from './e2e-procs.mjs';
 
-process.chdir(path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'));
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+process.chdir(ROOT);
 const SHARDS = process.env.E2E_SHARDS || '3';
 const SPEC = process.env.E2E_SPEC || 'tests/e2e';
 const BASE_PORT = Number(process.env.E2E_PARALLEL_PORT || 3300);
@@ -44,11 +46,9 @@ if (SPEC === 'tests/e2e') {
 }
 
 if (!args.includes('--no-build')) {
-  console.log('[build] client + server ...');
-  const log = path.join(os.tmpdir(), 'cubex-e2e-build.log');
-  if (await npmRun('build', log).exited !== 0) {
-    refuse(`build failed:\n${tail(log, 20)}`);
-  }
+  const log = half => path.join(os.tmpdir(), `cubex-e2e-build-${half}.log`);
+  const failed = await buildChanged(ROOT, half => npmRun(`build:${half}`, log(half)).exited);
+  if (failed) refuse(`build failed:\n${tail(log(failed), 20)}`);
 }
 
 const parts = [];
