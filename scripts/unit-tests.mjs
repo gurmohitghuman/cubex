@@ -238,6 +238,13 @@ const runFile = (file, n, held) => new Promise(resolve => {
   });
 });
 
+// The whole suite waits for another one, or for e2e:all, running on this computer (scripts/unit-e2e-turn.mjs).
+const HEAVY_FILES = 100;
+if (tests.length >= HEAVY_FILES) {
+  const { heavyTurn } = await import('./unit-e2e-turn.mjs');
+  await heavyTurn(`${tests.length} unit test files`, { stopped: () => interrupted });
+}
+
 const started = Date.now();
 const failed = [];
 const flaky = [];

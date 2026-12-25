@@ -12,6 +12,9 @@
 // PowerShell sets a variable for the whole window, so clear it after:
 //   $env:E2E_SHARDS='4'; npm run e2e:all; Remove-Item Env:E2E_SHARDS
 //
+// The whole suite waits for another one, or for the whole unit suite, running on this computer
+// (scripts/unit-e2e-turn.mjs).
+//
 // Env overrides: E2E_SHARDS (default 3), E2E_SPEC (default tests/e2e), E2E_PARALLEL_PORT (default
 // 3300; part n uses ports base+10n .. base+10n+2). Each part's output goes to cubex-e2e-part-<n>.log
 // in the OS temp folder, printed when it fails.
@@ -35,6 +38,10 @@ const unknown = args.find(arg => arg !== '--no-build');
 if (unknown) refuse(`unknown argument: ${unknown} (use npm run e2e for Playwright args)`);
 if (!/^[1-9]\d*$/.test(SHARDS)) refuse('E2E_SHARDS must be a number from 1');
 const total = Number(SHARDS);
+if (SPEC === 'tests/e2e') {
+  const { heavyTurn } = await import('./unit-e2e-turn.mjs');
+  await heavyTurn('npm run e2e:all');
+}
 
 if (!args.includes('--no-build')) {
   console.log('[build] client + server ...');

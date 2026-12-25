@@ -186,6 +186,9 @@ export const WEB_SEARCHES_PER_ROW_NATIVE = { low: 1, high: 3 };
 // of runs with the same web tools to go by (fetched pages: constants-web-fetch.ts).
 export const WEB_SEARCH_TOKENS_PER_SEARCH = { low: 750, high: 2_500 };
 
+// The most results GET /api/ai/runs/:id?last=N sends (routes/ai-read.ts); the drawer asks for RUN_RESULTS_SHOWN.
+export const AI_RUN_LAST_RESULTS_MAX = 100;
+
 // "Only run if" rules (lib/run-condition.ts): the rule box checks a rule on the
 // whole sheet and shows the first rows with their verdict; "Generate" shows the
 // model a few values from the first rows; plain words stay short.

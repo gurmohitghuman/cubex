@@ -29,7 +29,6 @@ interface WriteCtx {
   sheetId: string
   rowIndex: number
   columnName: string
-  inputValues: string  // JSON.stringify(row.data)
   needsDataColumn: boolean
   myGeneration: number
   stamp?: RowStamp     // what the row's result is made from (lib/run-inputs)
@@ -84,6 +83,11 @@ export function recordDroppedCall(ctx: { runId: string; userId: string }, usage?
   }
 }
 
+// The row's own cells are not kept with its result, here or in the other AI
+// writers: nothing reads them back (an undo has its journal, run-undo/journal.ts;
+// out-of-date results the row's stamp), and on wide rows the copy was most of
+// the table. ai_results.input_values holds them only in results from before.
+//
 // Persist a successful row result: ai_results row + the output cell (and the
 // (Data) cell for web-search runs) in one .immediate() write transaction.
 //
@@ -107,12 +111,12 @@ export function writeSuccess(
     // back; processRow's catch treats it as a benign drop, not a run failure.
     if (shouldStop(ctx.runId, ctx.myGeneration)) throw STOP_SENTINEL;
     db.prepare(`
-      INSERT INTO ai_results (id, run_id, user_id, row_index, input_values, output_value, status, scraped_data,
+      INSERT INTO ai_results (id, run_id, user_id, row_index, output_value, status, scraped_data,
         prompt_tokens, completion_tokens, cost_usd, web_searches, web_search_queries, provider_cost_usd,
         reasoning_tokens, paid_with)
-      VALUES (?, ?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
-      resultId, ctx.runId, ctx.userId, ctx.rowIndex, ctx.inputValues, result, scrapedDataJson,
+      resultId, ctx.runId, ctx.userId, ctx.rowIndex, result, scrapedDataJson,
       ...usageColumns(usage),
     );
 
@@ -143,11 +147,11 @@ export function writeFailure(ctx: WriteCtx, errorMessage: string, usage?: RowTok
   db.transaction(() => {
     if (shouldStop(ctx.runId, ctx.myGeneration)) { recordDroppedCall(ctx, usage); return; }
     db.prepare(`
-      INSERT INTO ai_results (id, run_id, user_id, row_index, input_values, output_value, status, error_message,
+      INSERT INTO ai_results (id, run_id, user_id, row_index, output_value, status, error_message,
         prompt_tokens, completion_tokens, cost_usd, web_searches, web_search_queries, provider_cost_usd,
         reasoning_tokens, paid_with)
-      VALUES (?, ?, ?, ?, ?, '', 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, ctx.inputValues, errorMessage, ...usageColumns(usage));
+      VALUES (?, ?, ?, ?, '', 'failed', ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(resultId, ctx.runId, ctx.userId, ctx.rowIndex, errorMessage, ...usageColumns(usage));
     const failed = `❌ Error: ${errorMessage}`;
     const wrote = writeCells(ctx, ctx.needsDataColumn
       ? [[ctx.columnName, failed], [dataColName, '❌ Error']] : [[ctx.columnName, failed]]);

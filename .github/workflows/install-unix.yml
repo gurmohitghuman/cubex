@@ -19,6 +19,9 @@ on:
       - install.sh
       - 'bin/**'
       - 'scripts/**'
+      # No install runs the test runners' own scripts (tests/unit/install-triggers.test.ts).
+      - '!scripts/unit-*.mjs'
+      - '!scripts/e2e-*.mjs'
       - package.json
       - package-lock.json
       - .npmrc
@@ -29,6 +32,9 @@ on:
       - install.sh
       - 'bin/**'
       - 'scripts/**'
+      # No install runs the test runners' own scripts (tests/unit/install-triggers.test.ts).
+      - '!scripts/unit-*.mjs'
+      - '!scripts/e2e-*.mjs'
       - package.json
       - package-lock.json
       - .npmrc
