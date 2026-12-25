@@ -26,6 +26,9 @@ CI splits the unit tests over 3 runners on each platform, each taking every thir
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.
 
+The whole unit suite and `npm run e2e:all` each fill a computer for many minutes, so they take turns: a second one,
+from any checkout, waits for the first and says so. `CUBEX_HEAVY_TESTS=now` runs without waiting.
+
 The end-to-end suite needs Playwright: run `npm install --no-save @playwright/test`, then `npx playwright install chromium`.
 
 Stack: Express and SQLite (better-sqlite3) on the server, React, Vite and AG Grid in the browser, Sidequest for background runs. Runs, autosave and column handling rely on rules that the comments at the top of those files explain; read them before changing anything there. How a release is cut: [docs/releasing.md](docs/releasing.md).
