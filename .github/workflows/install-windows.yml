@@ -97,8 +97,6 @@ jobs:
           $raw = "https://raw.githubusercontent.com/$env:CUBEX_REPO/$env:CUBEX_REF"
           $lock = Invoke-WebRequest -UseBasicParsing "$raw/package-lock.json"
           $refused = $env:ARCH -eq 'arm64' -and $lock.Content.Contains('"node_modules/argon2"')
-          # The odd folder already exists (empty), so the installer must adopt it and make it private. Its accented
-          # letters are in the runner's ANSI code page (Windows' tar.exe reads its arguments in that code page).
           # The default folder is %LOCALAPPDATA%\cubex. On the runners' drive C: a build takes over 5 times as long as
           # on D: (actions/runner-images#8755), so there %LOCALAPPDATA% moves: the installer goes by it, and npm for
           # its cache. The update job below stays in the folder people have, on C:.
@@ -107,6 +105,8 @@ jobs:
             New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
             [IO.File]::AppendAllText($env:GITHUB_ENV, "LOCALAPPDATA=$env:LOCALAPPDATA`n")
           } else { 'No drive D: here.' }
+          # The odd folder already exists (empty), so the installer must adopt it and make it private. Its accented
+          # letters are in the runner's ANSI code page (Windows' tar.exe reads its arguments in that code page).
           $home_ = "$env:LOCALAPPDATA\cubex"
           if ($env:MODE -eq 'no-service') {
             $home_ = Join-Path $env:RUNNER_TEMP ("Cubex test's folder caf$([char]0xE9) $([char]0xFC)ber")
