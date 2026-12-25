@@ -50,7 +50,7 @@ check('structured columns: status first, outputs, then (Data)',
 const version = () => (db.prepare('SELECT data_version AS v FROM sheets WHERE id = ?').get(sid) as { v: number }).v
 const before = version()
 const ctx = (rowIndex: number) => ({
-  runId: rid, userId: uid, sheetId: sid, rowIndex, inputValues: '{}', statusColumn: STATUS, myGeneration: 0,
+  runId: rid, userId: uid, sheetId: sid, rowIndex, statusColumn: STATUS, myGeneration: 0,
 })
 writeMultiSuccess(ctx(0), { Score: '9', Reason: 'Big "payments" API' }, '{"Score":9}', undefined,
   { column: DATA, summary: '📊 Searched 2 sources', json: null })
