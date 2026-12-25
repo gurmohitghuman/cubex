@@ -92,7 +92,7 @@ export function countRows(sheetId: string, userId: string): number {
 // for; when they don't, it's exact. A sheet's row_index values are unique, so it holds at most highest - lowest + 1
 // rows: two index lookups say there's room, where a count reads an entry for every row (on 500,000 rows most of the
 // time a webhook delivery or an append took, with the write lock held). Gaps, or a sort's rows parked above the
-// others, only make that bound bigger: a sheet near the limit is counted. Call it in the transaction that adds.
+// others, only make that bound bigger: past the limit, the rows are counted. Call it in the transaction that adds.
 export function rowRoom(sheetId: string, userId: string, wanted: number): number {
   const end = (fn: 'MIN' | 'MAX') => db.prepare(`SELECT ${fn}(row_index) FROM rows WHERE sheet_id = ? AND user_id = ?`)
     .pluck().get(sheetId, userId) as number | null;

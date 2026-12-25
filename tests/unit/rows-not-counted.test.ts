@@ -1,8 +1,9 @@
-// Adding a row, or starting a run, on a sheet far from the row limit never counts the sheet's rows (rowRoom,
-// lib/sql-helpers.ts). A count reads an index entry for every row while the write lock is held: on 500,000 rows it
-// was most of an append's time. The statements of each are watched: append_rows, the grid's own rows, a webhook
-// delivery, a list job sizing its rows, a setup saved without running, and the start of an HTTP API run, an AI run
-// and one filling several columns (the column limit they check needs no row). OpenRouter is a stand-in on 127.0.0.1.
+// Checking the row limit on a sheet far from it, or the column limit as a run starts, never counts the sheet's rows
+// (rowRoom, lib/sql-helpers.ts). A count reads an index entry for every row while the write lock is held: on 500,000
+// rows it was most of an append's time. The statements of each are watched: append_rows, the grid's own rows, a
+// webhook delivery, a list job sizing its rows, a setup saved without running, and the start of an HTTP API run, an AI
+// run and one filling several columns (the column limit they check needs no row). OpenRouter is a stand-in on
+// 127.0.0.1.
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { createRequire } from 'node:module'

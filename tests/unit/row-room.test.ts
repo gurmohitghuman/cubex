@@ -107,6 +107,11 @@ await ok("a list job's destination: its rows and the results waiting for it both
   waiting(dest, 4)
   assert.equal(destRoom(dest, uid)!.room, 0)
   assert.equal(destRoom(uuid(), uid), null)
+  // Gaps bring the positions near the limit: the waiting results must be in what is asked for, or the room reads 0.
+  const gaps = sheet([], ['Name'])
+  for (const at of [0, 12]) addAt.run(uuid(), gaps, uid, at)
+  waiting(gaps, 7)
+  assert.equal(destRoom(gaps, uid)!.room, 11, '20 less 2 rows and 7 waiting')
 })
 
 done()

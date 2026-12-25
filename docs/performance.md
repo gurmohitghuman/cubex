@@ -85,7 +85,7 @@ Measured with a script on the same laptop while other work ran, on a sheet of 1,
 | Action | Time | Others waited |
 |---|---|---|
 | Turn auto-dedupe on (the keys of the 1,000,000 rows already there read in the background) | 7 to 10 s | 0.02 s |
-| Add one row through the API or a webhook (0.03 s on a sheet close to its row limit, whose rows are then counted) | about 0.001 s | none |
+| Add one row through the API or a webhook (up to 0.03 s when gaps between row positions reach the row limit, or the sheet is full: its rows are then counted) | about 0.001 s | none |
 | Type a key into a row | under 0.01 s | none |
 | Import 100,000 rows, 10,000 of them already in the sheet, keeping the newest (3 s with auto-dedupe off) | 7.5 to 9.4 s | 0.2 to 0.3 s |
 
