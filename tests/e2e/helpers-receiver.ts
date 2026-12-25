@@ -12,7 +12,7 @@ import { expect, type APIRequestContext } from '@playwright/test'
 // run's requests in flight for as long as it needs; holdPath() does the same
 // for one path beside it, released alone (two runs, one let go while the
 // other stays held); settled() waits until each
-// request so far was answered or dropped by Cubex. Every spec's receiver takes
+// request so far (or each on one path) was answered or dropped by Cubex. Every spec's receiver takes
 // the same port, so a spec counts requests on its own paths (hitsOn), never
 // all of them.
 export interface Hit {
@@ -28,7 +28,7 @@ export class Receiver {
   private server: http.Server | null = null
   private gate: { held: Promise<void>; paths: Set<string> | null; release: () => void } | null = null
   private pathGates = new Map<string, { held: Promise<void>; release: () => void }>()
-  private open = 0
+  private open: string[] = []   // the path of each request not answered yet
 
   // The URL Cubex uses; `name` is any label (all go to this receiver).
   url(path: string, name = 'api'): string {
@@ -63,10 +63,11 @@ export class Receiver {
 
   hitsOn(path: string): Hit[] { return this.hits.filter(h => h.path === path) }
 
-  async settled(timeoutMs = 20_000): Promise<void> {
+  async settled(path?: string, timeoutMs = 20_000): Promise<void> {
     const until = Date.now() + timeoutMs
-    while (this.open > 0) {
-      if (Date.now() > until) throw new Error(`${this.open} requests still open`)
+    const open = () => this.open.filter(p => path === undefined || p === path).length
+    while (open() > 0) {
+      if (Date.now() > until) throw new Error(`${open()} requests still open`)
       await new Promise(r => setTimeout(r, 50))
     }
   }
@@ -93,8 +94,8 @@ export class Receiver {
         })
         const script = this.replies.get(u.pathname)
         const reply = script ? (script.length > 1 ? script.shift()! : script[0]) : { status: 404, body: '{}' }
-        this.open++
-        res.once('close', () => { this.open-- })
+        this.open.push(u.pathname)
+        res.once('close', () => { this.open.splice(this.open.indexOf(u.pathname), 1) })
         const gate = this.gate && (!this.gate.paths || this.gate.paths.has(u.pathname)) ? this.gate : null
         void Promise.all([gate?.held, this.pathGates.get(u.pathname)?.held]).then(() => {
           if (res.destroyed) return

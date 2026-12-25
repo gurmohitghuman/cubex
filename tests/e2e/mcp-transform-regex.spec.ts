@@ -7,15 +7,17 @@ import { mcpClient, call, callError } from './helpers-mcp'
 // second is refused, naming the row, with no cell written. While the calls run, the server answers other requests
 // (within 250 ms here: this probe's own time varies by 20 to 30 ms; the event loop itself is measured in
 // tests/unit/transform-regex-pages.test.ts).
+// 250 rows are one page. A 10,000-character cell takes the pattern about 50 ms, so there a page ends at its time limit
+// (1 second) after some 20 rows: 100 rows take several pages and calls, and more would only repeat them.
 const ROWS = 250
 const long = (n: number, i: number) => `${'x'.repeat(n - 10)}${String(i).padStart(10, 'y')}`
 
-// A sheet of ROWS rows whose column S holds cell(i), and an MCP client for it.
-async function sheetOf(cell: (i: number) => string) {
+// A sheet whose column S holds cell(i), and an MCP client for it.
+async function sheetOf(cell: (i: number) => string, count = ROWS) {
   const api = await authedApi()
-  const { sheetId } = await seedSheet(api, ROWS)
+  const { sheetId } = await seedSheet(api, count)
   await api.post(`/api/sheets/${sheetId}/columns`, { data: { columnName: 'S' } })
-  const updates = Array.from({ length: ROWS }, (_, i) => ({ rowIndex: i, columnName: 'S', value: cell(i) }))
+  const updates = Array.from({ length: count }, (_, i) => ({ rowIndex: i, columnName: 'S', value: cell(i) }))
   expect((await api.put(`/api/sheets/${sheetId}/data`, { data: { updates } })).ok()).toBe(true)
   const client = await mcpClient(await makeAccessToken(api, ['read', 'write'], 'e2e transform regex'))
   const args = (pattern: string, target: string, cursor?: string) => ({ sheet_id: sheetId, source_column: 'S',
@@ -39,14 +41,15 @@ async function probed<T>(api: Awaited<ReturnType<typeof authedApi>>, fn: () => P
   try { return { out: await fn(), slowest } } finally { probing = false; await probe }
 }
 
-for (const [label, size, pattern, found] of [
-  ['(.*)@ on 3,000-character cells', 3_000, '(.*)@', 'name'],
-  ['(.*)@ on 10,000-character cells', 10_000, '(.*)@', 'name'],
-  ['(\\S+@\\S+) on 2,000-character cells', 2_000, '(\\S+@\\S+)', 'name@example.com'],
+for (const [label, size, count, pattern, found] of [
+  ['(.*)@ on 3,000-character cells', 3_000, ROWS, '(.*)@', 'name'],
+  ['(.*)@ on 10,000-character cells', 10_000, 100, '(.*)@', 'name'],
+  ['(\\S+@\\S+) on 2,000-character cells', 2_000, ROWS, '(\\S+@\\S+)', 'name@example.com'],
 ] as const) {
   test(`transform_column: ${label} with no match is slow, not stuck: written, the server answering`, async () => {
     test.setTimeout(180_000)
-    const { api, client, args, rows } = await sheetOf(i => (i === ROWS - 1 ? 'name@example.com' : long(size, i)))
+    const { api, client, args, rows } = await sheetOf(
+      i => (i === count - 1 ? 'name@example.com' : long(size, i)), count)
     const { out: [updated, calls], slowest } = await probed(api, async () => {
       let done = 0
       let n = 0
@@ -59,7 +62,7 @@ for (const [label, size, pattern, found] of [
       return [done, n]
     })
     console.log(`${label}: ${updated} rows in ${calls} calls; GET /api/tables took at most ${slowest} ms`)
-    expect(updated).toBe(ROWS)
+    expect(updated).toBe(count)
     const named = (await rows({ where: [{ column: 'S', operator: 'contains', value: '@' }] })).rows
     expect(named.map((r: any) => r.data.Out)).toEqual([found])
     expect(slowest).toBeLessThan(250)
