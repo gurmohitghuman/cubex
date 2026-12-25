@@ -6,7 +6,8 @@
 //     step's request that isn't one of its inputs (a key it had before a resume turned them off);
 //   an HTTP API run keeps each row's request with a key it read shown as [REDACTED:<name>], under the name it had
 //     then: its rows are walked until one shows it.
-// A run marked since by its own rows is left as it is.
+// A run marked since by its own rows is left as it is. A run whose sheet's rows are moving is asked again after the
+// others, so one busy sheet never holds up the rest.
 import { db } from '../lib/db';
 import { HEAVY_JOB_RETRY_MS } from '../lib/constants';
 import { asBulkWriter } from '../lib/bulk-slices';
@@ -17,7 +18,7 @@ import { templateTokenIs } from '../lib/template-token-match';
 import { isWaterfallConfig, stepRequestConfig } from '../lib/waterfall/config';
 import { walkRunResults } from './run-results-walk';
 
-// How many runs one slice looks at, and how often a sheet that is busy is asked again.
+// How many runs one slice looks at, and how often the runs of busy sheets are asked again.
 const RUNS_A_SLICE = 100;
 const BUSY_TRIES = 200;
 const USED = Symbol('used');
@@ -48,7 +49,7 @@ async function keysFromRows(run: OldRun): Promise<0 | 1 | 'busy'> {
     AND +user_id = ? AND instr(request_config, '[REDACTED:') > 0 LIMIT 1`);
   try {
     const end = await walkRunResults({
-      runId: run.id, sheetId: run.sheet_id, userId: run.user_id, from: { cursor: -1, generation: null },
+      runId: run.id, sheetId: run.sheet_id, userId: run.user_id, from: { cursor: -1, generation: null }, sheet: 'still',
       step: slice => { if (shows.get(JSON.stringify(slice.rowids), run.user_id)) throw USED; },
     });
     return end === 'busy' ? 'busy' : 0;
@@ -89,13 +90,17 @@ async function pass(): Promise<void> {
       });
     }
   });
-  for (const id of byRows) {
-    for (let tries = 0; tries < BUSY_TRIES; tries++) {
+  let left = byRows;
+  for (let tries = 0; left.length > 0 && tries < BUSY_TRIES; tries++) {
+    if (tries > 0) await new Promise(r => { setTimeout(r, HEAVY_JOB_RETRY_MS).unref(); });
+    const busy: string[] = [];
+    for (const id of left) {
       const run = read.get(id) as OldRun | undefined;
-      const used = run ? await keysFromRows(run) : null;
-      if (used === 'busy') { await new Promise(r => { setTimeout(r, HEAVY_JOB_RETRY_MS).unref(); }); continue; }
-      if (run && used !== null) save.run(used, id, run.user_id);
-      break;
+      if (!run) continue;
+      const used = await keysFromRows(run);
+      if (used === 'busy') busy.push(id);
+      else save.run(used, id, run.user_id);
     }
+    left = busy;
   }
 }

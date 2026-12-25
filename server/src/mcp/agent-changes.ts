@@ -45,9 +45,9 @@ export const AGENT_CHANGES: ReleaseChanges[] = [
         change: 'server',
         summary: "What a request with a saved API key got needs the 'secrets' scope everywhere, also after the key is "
           + 'renamed or deleted.',
-        details: "Without it, include_answers and stored_answers' add_column are refused, and a waterfall's trace "
-          + "leaves out what a step got back that wasn't an answer. Cells read as before. Ask the user for a token "
-          + "with 'secrets'.",
+        details: "Without it, include_answers and stored_answers' add_column are refused, and a waterfall's trace or "
+          + "dry run leaves out what such a step got that is in no cell. Cells read as before. Ask the user for a "
+          + "token with 'secrets'.",
       },
     ],
   },

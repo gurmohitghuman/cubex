@@ -29,11 +29,11 @@ export interface RetryKept { stepId: string; stepKey: string; kept: KeptStep; si
 
 export const missRef = (rowId: string, stepId: string): string => `${rowId}:${stepId}`;
 
-// The newest kept outcome of this step on this row (the step's settings and inputs in stepKey).
+// The newest kept outcome of this step on this row (the step's settings and inputs in stepKey), and whose it is.
 export function keptForRetry(userId: string, rowId: string, stepId: string, stepKey: string)
-  : { kept: KeptStep; since: string } | null {
+  : { kept: KeptStep; since: string; runId: string } | null {
   const hit = findKeptAnswer({ userId, scope: MISS_SCOPE, rowRef: missRef(rowId, stepId), stepKey });
-  return hit ? { kept: hit.run as unknown as KeptStep, since: hit.createdAt } : null;
+  return hit ? { kept: hit.run as unknown as KeptStep, since: hit.createdAt, runId: hit.runId } : null;
 }
 
 // Call inside the row's write: for each paid step of this waterfall (stepIds),

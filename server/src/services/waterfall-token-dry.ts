@@ -22,17 +22,23 @@ type Json = Record<string, unknown>;
 export type WaterfallAnswer = ServiceAnswer<'waterfall_column'>;
 const ENDED = new Set(['completed', 'failed', 'cancelled', 'paused']);
 
-// masked: for a caller without 'secrets', when the run used a saved key (lib/waterfall/agent-mask.ts maskTrace).
+// masked: for a caller without 'secrets', when the run used a saved key: a dry run writes no cell, so nothing an
+// HTTP step got is shown, the row's answer included (lib/waterfall/agent-mask.ts maskTrace).
+const NO_CELLS: ReadonlySet<string> = new Set();
 export function dryRunJson(v: DryRunView, masked = false) {
   const ended = ENDED.has(v.run.status) && !v.run.starting;
+  const rows = masked ? v.rows.map(r => {
+    const steps = maskTrace(r.steps, NO_CELLS);
+    return { ...r, steps, value: steps.find(s => s.outcome === 'answered')?.value ?? '' };
+  }) : v.rows;
   return {
     dry_run: true, run_id: v.run.id, status: v.run.status, ...(v.run.message ? { message: v.run.message } : {}),
     column: v.column, ...(v.only ? { test_step: v.only.label } : {}), spent_usd: v.run.spent.total_usd,
-    rows: v.rows.map(r => ({
+    rows: rows.map(r => ({
       row_id: r.row_id, inputs: r.inputs, done: r.done, ...(r.gone ? { gone: true } : {}), value: r.value,
       answered_by: r.answered_by,
       cost_usd: r.cost_usd,
-      steps: (masked ? maskTrace(r.steps) : r.steps).map(t => ({
+      steps: r.steps.map(t => ({
         label: t.label, outcome: t.outcome, ...(t.value ? { value: t.value } : {}),
         ...(t.detail ? { detail: t.detail } : {}), cost_usd: t.cost_usd, ...(t.from ? { from: t.from } : {}),
         ...(t.check ? { check: t.check } : {}),

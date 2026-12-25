@@ -14,6 +14,7 @@ const { db, uid, ok, done, sheet } = k
 const { workOutOldRuns } = await import('../../server/src/services/saved-keys-old-runs')
 const { answersNeedSecrets, columnAnswersNeedSecrets } = await import('../../server/src/services/run-saved-keys')
 const { withSheetBusy } = await import('../../server/src/lib/sheet-busy')
+const { holdForTest, releaseTestHold } = await import('../../server/src/lib/sheet-test-hold')
 const { HEAVY_JOB_RETRY_MS } = await import('../../server/src/lib/constants')
 
 const usedOf = (id: string) => db.prepare('SELECT saved_keys_used FROM http_runs WHERE id = ?').pluck().get(id)
@@ -111,6 +112,27 @@ await ok('a sheet that is busy is waited for, its run closed meanwhile', async (
   clearInterval(beat)
   assert.equal(usedOf(id), 0)
   assert.ok(HEAVY_JOB_RETRY_MS > 0)
+})
+
+await ok('a busy sheet holds up no other, and a sheet tried on a copy is worked out meanwhile', async () => {
+  // The runs are found sheet by sheet, in the order of the sheets' ids: the busy one's come first.
+  const [busySheet, tested, other] = [0, 1, 2].map(() => sheet([{ Name: 'P0' }], ['Name'])).sort()
+  const waiting = [0, 1, 2].map(() => oldRun(busySheet, HTTP('Bearer typed-in')))
+  const free = [oldRun(tested, HTTP('Bearer typed-in')), oldRun(other, HTTP('Bearer {{vendor}}'), { keyedRow: 0 })]
+  holdForTest(tested)
+  let end = () => {}
+  const held = withSheetBusy(busySheet, 'sorting', () => new Promise<void>(r => { end = r }))
+  const beat = setInterval(() => {}, 50)
+  const pass = workOutOldRuns()
+  await new Promise(r => setTimeout(r, Math.min(1000, HEAVY_JOB_RETRY_MS / 2)))
+  const meanwhile = [free.map(usedOf), waiting.map(usedOf)]
+  end()
+  releaseTestHold(tested)
+  await held
+  await pass
+  clearInterval(beat)
+  assert.deepEqual(meanwhile, [[0, 1], [null, null, null]], 'the others are done before the busy one is asked again')
+  assert.deepEqual(waiting.map(usedOf), [0, 0, 0])
 })
 
 await ok("a column's runs: one that used a key closes it, found through the index", () => {

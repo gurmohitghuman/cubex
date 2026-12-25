@@ -29,6 +29,7 @@ import { LOOKUP_MOVED, lookupStepsMoved } from './waterfall-build-lookup';
 import { logRunStarted } from '../lib/change-log';
 import { actorTokenId } from '../lib/actor';
 import { saveHttpSetup } from './column-setup-save';
+import { answersNeedSecrets } from './run-saved-keys';
 
 export interface WaterfallStarted {
   runId: string; resultColumn: string; outputColumns: string[]; rowsInScope: number; notes?: string[];
@@ -65,7 +66,8 @@ const stepKeysRefusal = (keys: string[]): RunFail => ({
 
 // A replay answers only a token the start would accept for its scopes: without 'secrets', a run whose HTTP steps
 // read a saved key gets keysProblem's refusal, by the same test on the setup that run was started with (it may
-// come from the column's earlier run, so the arguments alone can't tell). Writes nothing.
+// come from the column's earlier run, so the arguments alone can't tell), or, the key renamed or deleted since, by
+// what the run keeps (run-saved-keys.ts). Writes nothing.
 export function replayKeysRefusal(userId: string, runId: string, hasSecretsScope: boolean): RunFail | null {
   if (hasSecretsScope) return null;
   const stored = db.prepare('SELECT config FROM http_runs WHERE id = ? AND user_id = ?').pluck()
@@ -73,7 +75,9 @@ export function replayKeysRefusal(userId: string, runId: string, hasSecretsScope
   let config: unknown = null;
   try { config = stored ? JSON.parse(stored) : null; } catch { config = null; }
   const keys = config ? savedKeyRefsInRun(userId, config) : [];
-  return keys.length ? stepKeysRefusal(keys) : null;
+  if (keys.length) return stepKeysRefusal(keys);
+  const message = answersNeedSecrets(runId, userId, false, 'replaying it');
+  return message ? { fail: 'forbidden', message } : null;
 }
 
 export async function startWaterfallRun(

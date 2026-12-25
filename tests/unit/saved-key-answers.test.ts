@@ -1,9 +1,9 @@
 // Over 200 lines: one account, its runs and the doors that read them, shared by every case.
 // What a run's requests got with a saved API key is read only with the 'secrets' scope (services/run-saved-keys.ts):
-// its stored answers (get_run results with include_answers), a column made from them (stored_answers add_column)
-// and what a waterfall's HTTP step got back that wasn't an answer (in its trace, in no cell). The run itself keeps
-// that it used one, so renaming or deleting the key afterwards opens nothing. Values the run wrote into cells are
-// read as before, and so is every answer of a run that used no key.
+// its stored answers (get_run results with include_answers) and a column made from them (stored_answers add_column).
+// The run itself keeps that it used one, so renaming or deleting the key afterwards opens nothing. Values the run
+// wrote into cells are read as before, and so is every answer of a run that used no key. A waterfall's trace:
+// saved-key-waterfalls.test.ts.
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { createRequire } from 'node:module'
@@ -16,7 +16,6 @@ const { Sidequest } = createRequire(path.resolve('server/src/queue.ts'))('sidequ
 Sidequest.build = () => ({ enqueue: async () => ({}) })
 const { createSavedKey } = await import('../../server/src/services/saved-keys')
 const { startHttpRun } = await import('../../server/src/services/http-run-start')
-const { tokenWaterfall } = await import('../../server/src/services/waterfall-token-run')
 const { redactedRequestConfig } = await import('../../server/src/lib/http-request')
 const { runResultsAnswer } = await import('../../server/src/mcp/tools-run-results')
 const { agentAddField } = await import('../../server/src/services/enrich-agent-fields')
@@ -24,7 +23,6 @@ const { addAnswerField } = await import('../../server/src/services/answer-field-
 const { resumeRun } = await import('../../server/src/services/run-lifecycle')
 
 const { rerunHttpColumn } = await import('../../server/src/services/http-run-rerun')
-const { answerDryRun } = await import('../../server/src/services/waterfall-token-dry')
 const { startAutorunRun } = await import('../../server/src/services/autorun-start')
 const { pickRows } = await import('../../server/src/services/autorun-pick')
 const { loadEntry } = await import('../../server/src/services/autorun-entry')
@@ -206,82 +204,30 @@ await ok("a paused run resumed without the scope after its key was renamed stays
   assert.match(await answers(READ, runId), REFUSED)
 })
 
-// ---- Waterfalls: what an HTTP step got back that wasn't an answer ----
-const STEP = (header: string) => ({ kind: 'http', label: 'Own API', url: 'https://api.example.com/find?d={{domain}}',
-  headers: { Authorization: header }, value_path: '$.note' })
-async function waterfallRun(header: string, more: Json = {}) {
-  const sid = sheet([{ Website: 'acme.example' }], ['Website'])
-  const started = await tokenWaterfall({ userId: uid, tokenId: 'tok', scopes: SECRETS.scopes } as any, {
-    sheet_id: sid, column_name: 'Found', result_type: 'email', inputs: { domain: 'Website' }, steps: [STEP(header)],
-    estimate_only: false, ...more }, { estimateDefault: true }) as Json
-  assert.ok('ok' in started, JSON.stringify(started))
-  const runId = started.ok.run_id as string
-  await idle(sid)
-  const w = JSON.parse(db.prepare('SELECT config FROM http_runs WHERE id = ?').pluck().get(runId) as string).waterfall
-  const step = { id: w.steps[0].id, label: 'Own API', kind: 'http', cost_usd: 0, ms: 5 }
-  const stored = (steps: Json[], by: string | null) => JSON.stringify({ _cubex: { waterfall: { v: 1, answered_by: by,
-    steps } } })
-  db.prepare(`INSERT INTO http_results (id, run_id, user_id, row_index, response_data, extracted_fields, status)
-    VALUES (?,?,?,0,?,?, 'completed')`).run(uuid(), runId, uid, stored([{ ...step, outcome: 'not_found',
-    value: 'internal note only-with-the-key' }], null), JSON.stringify({ Found: '⏭️ Not found' }))
-  db.prepare("UPDATE http_runs SET status = 'completed', placeholder_work = NULL WHERE id = ?").run(runId)
-  return { sid, runId, step, stored }
-}
-const trace = async (c: any, runId: string) => JSON.stringify(
-  await runResultsAnswer(c, { run_type: 'waterfall', run_id: runId, status_filter: 'all' }))
-
-await ok("a waterfall's trace leaves out what a step with a saved key got back, and says so", async () => {
-  for (const change of [() => {}, drop]) {
-    const name = `finder-${n}`, id = key(name)
-    const { runId } = await waterfallRun(`Bearer /${name}`)
-    change(id)
-    const read = await trace(READ, runId)
-    assert.ok(!read.includes('only-with-the-key'), read)
-    assert.match(read, REFUSED)
-    assert.match(read, /not_found/)
-    assert.ok((await trace(SECRETS, runId)).includes('internal note only-with-the-key'))
-  }
-})
-
-await ok("a dry run's trace leaves it out too, the key deleted since", async () => {
-  const sid = sheet([{ Website: 'acme.example' }], ['Website'])
-  const id = key('dry-finder')
-  let runId = ''
-  const answer = tokenWaterfall({ userId: uid, tokenId: 'tok', scopes: SECRETS.scopes } as any, { sheet_id: sid,
-    column_name: 'Found', result_type: 'email', inputs: { domain: 'Website' }, steps: [STEP('Bearer /dry-finder')],
-    dry_run: true }, { estimateDefault: true })
-  while (!runId) {
-    await new Promise(r => setTimeout(r, 10))
-    runId = db.prepare('SELECT id FROM http_runs WHERE sheet_id = ?').pluck().get(sid) as string ?? ''
-  }
-  assert.equal(usedOf(runId), 1)
-  const step = JSON.parse(db.prepare('SELECT config FROM http_runs WHERE id = ?').pluck().get(runId) as string)
-    .waterfall.steps[0]
-  db.prepare(`INSERT INTO http_results (id, run_id, user_id, row_index, response_data, status)
-    VALUES (?,?,?,0,?, 'completed')`).run(uuid(), runId, uid, JSON.stringify({ _cubex: { waterfall: { v: 1,
-    answered_by: null, steps: [{ id: step.id, label: 'Own API', kind: 'http', cost_usd: 0, ms: 5, outcome: 'not_found',
-      value: 'internal note only-with-the-key' }] } } }))
-  db.prepare("UPDATE http_runs SET status = 'completed' WHERE id = ?").run(runId)
-  assert.ok(JSON.stringify(await answer).includes('only-with-the-key'), "the token with 'secrets' that started it")
+await ok('a run that used no key stays readable when a key is later named like a column it reads', async () => {
+  const sid = people()
+  const runId = await httpRun(sid, 'plain')
+  const id = key('Name')
+  assert.equal(usedOf(runId), 0)
+  assert.ok((await answers(READ, runId)).includes('only-with-the-key'))
   drop(id)
-  const read = JSON.stringify(
-    await answerDryRun({ userId: uid, tokenId: 'tok', scopes: READ.scopes } as any, runId, true))
-  assert.ok(!read.includes('only-with-the-key'), read)
-  assert.match(read, REFUSED)
 })
 
-await ok('an answer the step wrote into its cells is read as before', async () => {
-  const name = `finder-${n}`
-  key(name)
-  const { runId, step, stored } = await waterfallRun(`Bearer /${name}`)
-  db.prepare('UPDATE http_results SET response_data = ? WHERE run_id = ?').run(
-    stored([{ ...step, outcome: 'answered', value: 'ann@acme.example' }], step.id), runId)
-  assert.ok((await trace(READ, runId)).includes('ann@acme.example'))
-})
-
-await ok('a waterfall that reads no key shows the whole trace', async () => {
-  const { runId } = await waterfallRun('Bearer typed-in')
-  assert.ok((await trace(READ, runId)).includes('internal note only-with-the-key'))
+await ok('a run that reads its first key while its answers are read: asked after them, so none slips out', async () => {
+  const sid = people()
+  const runId = await httpRun(sid, 'plain')
+  assert.equal(usedOf(runId), 0)
+  const real = db.prepare.bind(db)
+  // The run's first row with a key is marked and stored just as the page's rows were read.
+  ;(db as any).prepare = (sql: string) => {
+    const st = real(sql) as any
+    if (!/FROM http_results res/.test(sql)) return st
+    return { all: (...a: unknown[]) => {
+      real('UPDATE http_runs SET saved_keys_used = 1 WHERE id = ?').run(runId)
+      return st.all(...a)
+    } }
+  }
+  try { assert.match(await answers(READ, runId), REFUSED) } finally { (db as any).prepare = real }
 })
 
 done()
