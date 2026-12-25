@@ -30,8 +30,7 @@ From a checkout with a remote pointing at `github.com/gurmohitghuman/cubex` and 
    [changes for agents](#changes-for-agents), and merge it before the cut.
 4. **Cut it.** `scripts/release.sh cut vX.Y.Z <notes file>`. It creates a **draft** release on
    the current `main` commit and starts the **Release** workflow.
-5. **Watch it.** The workflow runs CI (typecheck, unit tests, build; when CI passed on this exact
-   code in the last 7 days, it points at that run instead), packages `server/dist` and
+5. **Watch it.** The workflow runs CI (typecheck, unit tests, build), packages `server/dist` and
    `client/dist` (`cubex-dist.tar.gz` and `cubex-dist.tar.gz.sha256`), installs Cubex from that
    archive on Linux and Windows (as `cubex update` installs a release), and installs it with the
    one-line installer on that exact commit. When all pass it attaches the built archive and

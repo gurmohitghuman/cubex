@@ -1,8 +1,7 @@
 name: Release
 
 # Publishes a draft release made by scripts/release.sh (see docs/releasing.md).
-# It tests the exact commit the draft points at (CI, unless it passed on this
-# exact code in the last 7 days, plus a real install with
+# It tests the exact commit the draft points at (CI, plus a real install with
 # the one-line installers on Linux and Windows, one from the built app archive
 # it attaches, as `cubex update` installs a release, and an update from the
 # latest release on both), and only then publishes the draft. Publishing is
@@ -64,7 +63,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
     permissions:
       contents: read
-      actions: read # CI looks for a passed run of this exact code before it tests it again
+      actions: read # asked for by CI's first job; a release tests whatever that job finds
     with:
       ref: ${{ needs.resolve.outputs.sha }}
 

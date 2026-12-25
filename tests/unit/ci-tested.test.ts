@@ -1,6 +1,8 @@
 // CI doesn't test the same code twice (.github/scripts/ci-tested.mjs, ci.yml): which earlier run counts as having
 // passed on this exact code, that any doubt means testing, and that ci.yml writes the note the script looks for only
-// after every part passed. The script runs here in this checkout, against a stand-in for GitHub's API.
+// after every part passed. The script runs here in this checkout, against a stand-in for GitHub's API. The lines of
+// ci.yml that decide whether untested code can pass are written out below: a change to one is made here too, on
+// purpose. A release always tests.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import fs from 'node:fs'
@@ -21,7 +23,10 @@ const artifact = (over = {}, from = {}) => ({
   name: artifactName(TREE), expired: false, workflow_run: { id: 7, repository_id: 1, head_repository_id: 1, ...from },
   ...over,
 })
-const goodRun = { path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', html_url: URL_OK }
+const goodRun = {
+  path: '.github/workflows/ci.yml', status: 'completed', conclusion: 'success', html_url: URL_OK,
+  head_commit: { tree_id: TREE },
+}
 
 await test('a finished, successful CI run of this repository that noted this tree counts', async () => {
   assert.equal(await passedRun([artifact()], async () => goodRun, TREE), URL_OK)
@@ -38,7 +43,8 @@ await test('nothing else counts: another tree, an expired note, a fork, another 
   ]) assert.equal(await passedRun([a], never, TREE), null, JSON.stringify(a))
   for (const over of [
     { path: '.github/workflows/e2e.yml' }, { path: undefined }, { status: 'in_progress', conclusion: null },
-    { conclusion: 'failure' }, { conclusion: 'cancelled' },
+    { conclusion: 'failure' }, { conclusion: 'cancelled' }, { head_commit: { tree_id: 'b'.repeat(40) } },
+    { head_commit: null },
   ]) {
     const run = { ...goodRun, ...over }
     assert.equal(await passedRun([artifact()], async () => run, TREE), null, JSON.stringify(over))
@@ -73,7 +79,7 @@ const script = async (attempt = '1') => {
 
 await test('the script tells ci.yml the run that passed on the checked-out tree', async () => {
   answer = url => (url.includes('/artifacts') ? [200, { artifacts: [artifact({ name: artifactName(own) })] }]
-    : [200, goodRun])
+    : [200, { ...goodRun, head_commit: { tree_id: own } }])
   assert.deepEqual(await script(), { tree: own, passed: 'true', run: URL_OK })
   const list = `/repos/o/r/actions/artifacts?per_page=20&name=ci-passed-${own}`
   assert.deepEqual(asked, [list, '/repos/o/r/actions/runs/7'])
@@ -95,17 +101,100 @@ await test('it says to test when there is no such run, when GitHub refuses, and 
 server.close()
 fs.rmSync(dir, { recursive: true, force: true })
 
-await test('ci.yml notes a tree only after both platforms passed, and lets a part be skipped only for that', () => {
-  const ci = fs.readFileSync(path.join('.github', 'workflows', 'ci.yml'), 'utf8')
-  assert.ok(ci.includes("    needs: [tested, linux, windows]\n    if: ${{ needs.tested.outputs.tree != '' && "
-    + "needs.linux.result == 'success' && needs.windows.result == 'success' }}\n"))
-  assert.ok(ci.includes('          name: ci-passed-${{ needs.tested.outputs.tree }}\n'))
-  assert.ok(ci.includes('          retention-days: 7\n'))
-  assert.equal(ci.split('          if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then\n').length, 3)
-  // The Release workflow calls ci.yml: without this grant GitHub refuses to start the whole release.
-  const release = fs.readFileSync(path.join('.github', 'workflows', 'release.yml'), 'utf8')
-  assert.ok(release.includes('    uses: ./.github/workflows/ci.yml\n    permissions:\n      contents: read\n'
-    + '      actions: read '))
+const read = (...at: string[]) => fs.readFileSync(path.join('.github', 'workflows', ...at), 'utf8')
+  .split('\n').filter(line => !/^ *#/.test(line)).join('\n')
+const count = (text: string, part: string) => text.split(part).length - 1
+
+await test('ci.yml: the first job looks at the code being tested, and says only what the script found', () => {
+  assert.equal(count(read('ci.yml'), `  tested:
+    name: Already tested?
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the list of earlier runs' artifacts
+    outputs:
+      passed: \${{ steps.find.outputs.passed }}
+      run: \${{ steps.find.outputs.run }}
+      tree: \${{ steps.find.outputs.tree }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+        with:
+          ref: \${{ inputs.ref }}
+
+      - name: Look for a passed run of this exact code
+        id: find
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: node .github/scripts/ci-tested.mjs
+`), 1)
+})
+
+await test('ci.yml: the tests run unless a passed run was found, and always for a release', () => {
+  const ci = read('ci.yml')
+  for (const [name, os_] of [['Linux', 'ubuntu-latest'], ['Windows', 'windows-latest']]) {
+    assert.equal(count(ci, `    name: ${name}
+    uses: ./.github/workflows/checks.yml
+    with:
+      os: ${os_}
+      ref: \${{ inputs.ref }}
+    needs: tested
+    if: \${{ !cancelled() && (inputs.ref != '' || needs.tested.outputs.passed != 'true') }}
+`), 1, name)
+  }
+  // Only the Release workflow passes a ref, and it does.
+  assert.ok(read('release.yml').includes(`    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      actions: read # asked for by CI's first job; a release tests whatever that job finds
+    with:
+      ref: \${{ needs.resolve.outputs.sha }}
+`))
+  const callers = fs.readdirSync(path.join('.github', 'workflows')).filter(f => /uses: .*\/ci\.yml/.test(read(f)))
+  assert.deepEqual(callers, ['release.yml'])
+})
+
+await test('ci.yml: a skipped part passes only when a run was found, never for a release', () => {
+  const ci = read('ci.yml')
+  for (const [job, name, says] of [
+    ['linux', 'Typecheck + Unit tests + Build', 'Linux'],
+    ['windows', 'Typecheck + Unit tests + Build (Windows)', 'Windows'],
+  ]) {
+    assert.equal(count(ci, `  ${job}-result:
+    name: ${name}
+    needs: [tested, ${job}]
+    if: \${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every ${says} part passed
+        env:
+          RESULT: \${{ needs.${job}.result }}
+          PASSED: \${{ inputs.ref == '' && needs.tested.outputs.passed }}
+          RUN: \${{ needs.tested.outputs.run }}
+        run: |
+          if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then
+            echo "Not run again: this exact code passed in $RUN"
+            exit 0
+          fi
+          echo "Typecheck, build and the 3 unit test runners on ${says}: $RESULT"
+          test "$RESULT" = success
+`), 1, name)
+  }
+  // A step or job allowed to fail would count as passed.
+  for (const f of ['ci.yml', 'checks.yml']) assert.doesNotMatch(read(f), /continue-on-error/, f)
+})
+
+await test('ci.yml notes a tree only after both platforms passed on it, for 7 days, and not for a release', () => {
+  const ci = read('ci.yml')
+  assert.equal(count(ci, `    needs: [tested, linux, windows]
+    if: >-
+      \${{ inputs.ref == '' && needs.tested.outputs.tree != ''
+      && needs.linux.result == 'success' && needs.windows.result == 'success' }}
+`), 1)
+  assert.equal(count(ci, '          name: ci-passed-${{ needs.tested.outputs.tree }}\n'), 1)
+  assert.equal(count(ci, '          retention-days: 7\n'), 1)
 })
 
 console.log('ci-tested: all passed')

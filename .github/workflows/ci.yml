@@ -7,8 +7,8 @@ name: CI
 # pull requests that change the app or its tests.
 #
 # Code that already passed isn't tested again: a merge that leaves main exactly
-# as the pull request's CI tested it, or a release of a commit main's CI passed
-# (.github/scripts/ci-tested.mjs). "Re-run all jobs" always tests.
+# as the pull request's CI tested it (.github/scripts/ci-tested.mjs). A release
+# always tests, and so does "Re-run all jobs".
 
 on:
   push:
@@ -52,7 +52,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node .github/scripts/ci-tested.mjs
 
-  # Runs unless the job above found a passed run: also when that job failed.
+  # Runs unless the job above found a passed run: also when that job failed, and always for a release (only the
+  # Release workflow passes a ref), whatever it found.
   linux:
     name: Linux
     uses: ./.github/workflows/checks.yml
@@ -60,7 +61,7 @@ jobs:
       os: ubuntu-latest
       ref: ${{ inputs.ref }}
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
+    if: ${{ !cancelled() && (inputs.ref != '' || needs.tested.outputs.passed != 'true') }}
 
   # Native Windows (no WSL): npm runs scripts through cmd.exe there, and
   # installs and test processes start slower.
@@ -71,13 +72,16 @@ jobs:
       os: windows-latest
       ref: ${{ inputs.ref }}
     needs: tested
-    if: ${{ !cancelled() && needs.tested.outputs.passed != 'true' }}
+    if: ${{ !cancelled() && (inputs.ref != '' || needs.tested.outputs.passed != 'true') }}
 
-  # What the first job of a later run looks for. Only when every part passed on both platforms.
+  # What the first job of a later run looks for. Only when every part passed on both platforms, and not for a release:
+  # its note would never count, and a failed upload would stop the release.
   note:
     name: Note what passed
     needs: [tested, linux, windows]
-    if: ${{ needs.tested.outputs.tree != '' && needs.linux.result == 'success' && needs.windows.result == 'success' }}
+    if: >-
+      ${{ inputs.ref == '' && needs.tested.outputs.tree != ''
+      && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -99,7 +103,7 @@ jobs:
   # is. It runs whatever happened before it (always()), so a part that failed,
   # was cancelled or was skipped makes it fail; a skipped result would count as
   # passed. The one skip that passes is the one the first job asked for, with
-  # the run that tested this code in the log.
+  # the run that tested this code in the log, and never for a release.
   linux-result:
     name: Typecheck + Unit tests + Build
     needs: [tested, linux]
@@ -110,7 +114,7 @@ jobs:
       - name: Every Linux part passed
         env:
           RESULT: ${{ needs.linux.result }}
-          PASSED: ${{ needs.tested.outputs.passed }}
+          PASSED: ${{ inputs.ref == '' && needs.tested.outputs.passed }}
           RUN: ${{ needs.tested.outputs.run }}
         run: |
           if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then
@@ -130,7 +134,7 @@ jobs:
       - name: Every Windows part passed
         env:
           RESULT: ${{ needs.windows.result }}
-          PASSED: ${{ needs.tested.outputs.passed }}
+          PASSED: ${{ inputs.ref == '' && needs.tested.outputs.passed }}
           RUN: ${{ needs.tested.outputs.run }}
         run: |
           if [ "$PASSED" = true ] && [ "$RESULT" = skipped ]; then
