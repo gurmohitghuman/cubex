@@ -39,7 +39,14 @@ test("a setup's pause and stop reach its running step; it resumes, carries on; a
   const b = await sheetWith(api, a.tableId, [{ Website: 'one.com' }, { Website: 'two.com' }, { Website: 'three.com' }])
   // The AI step further down reads Domain.
   await call(client, 'formula_column', { sheet_id: b.sheetId, column: 'Domain', formula: '{{Website}}?.split(".")[0]' })
-  const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+  // The same setup used on a sheet of its own from now to its end: the sweep that moves every setup on has gone
+  // through all of that one's steps since, so it has looked at the others as often.
+  const other = await sheetWith(api, a.tableId, [{ Website: 'acme.com' }])
+  const sweepsPass = async (names?: Record<string, string>) => {
+    const beside = (await call(client, 'apply_setup', { sheet_id: other.sheetId, setup_id: setup.id,
+      estimate_only: false, ...(names ? { names } : {}) })).setup_run
+    expect((await waitSetup(client, beside.id)).status).toBe('done')
+  }
   const step = (view: any, name: string) => view.steps.find((s: any) => s.column === name)
   const httpStatus = async (runId: string) =>
     (await call(client, 'get_run', { action: 'status', run_type: 'http', run_id: runId })).status
@@ -54,7 +61,7 @@ test("a setup's pause and stop reach its running step; it resumes, carries on; a
   await expect.poll(() => httpStatus(step(pausing, 'Lookup').run_id), { timeout: 10_000 }).toBe('paused')
   release()
   await rx.settled()
-  await sleep(2500)
+  await sweepsPass()
   const paused = await call(client, 'get_run', { action: 'setup', setup_run_id: run.id })
   expect(paused.status).toBe('paused')
   expect(await httpStatus(step(paused, 'Lookup').run_id)).toBe('paused')
@@ -76,7 +83,7 @@ test("a setup's pause and stop reach its running step; it resumes, carries on; a
   expect(stopping.status).toBe('cancelled')
   release()
   await rx.settled()
-  await sleep(2000)
+  await sweepsPass(names2)
   expect(await httpStatus(step(stopping, 'Lookup 2').run_id)).toBe('cancelled')
   expect(await column(api, b.sheetId, 'Short 2')).toEqual(['', '', ''])
   expect((await getSheet(api, b.sheetId)).data.columns).not.toContain('Label 2')

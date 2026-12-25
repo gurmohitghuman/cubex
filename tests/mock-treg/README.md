@@ -30,7 +30,7 @@ refused (401).
 - `GET /__mock/state` and `POST /__mock/state` with any of `balanceMicro`, `holdsMicro`,
   `ownKeys` (provider slugs the team has its own key for), `freeProviders` (free public routes),
   `down` (drop every connection, like an unreachable treg), and for tool calls `scenario`,
-  `delayMs`, `findMisses`, `sameEmail`, `verifiedDomains`, `verdicts` (see calls.mjs and
+  `delayMs`, `hold` (no call answers until it is false again), `findMisses`, `sameEmail`, `verifiedDomains`, `verdicts` (see calls.mjs and
   answers.mjs), `listSizes` (list jobs answer each provider's own row shape, at most `limit` rows,
   and a search mentioning a listed word at most that many, 0 for an answer with an empty list: lists.mjs), `badDomains` (a call whose request mentions one answers treg's 400
   `catalog_parameter_invalid`, so its row fails) and `bigRawDomains` (a hit whose request mentions one

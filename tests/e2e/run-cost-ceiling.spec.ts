@@ -36,7 +36,7 @@ const WAITING = '⏳ Processing...'
 async function aiStatus(client: Client, runId: string, statuses: string[]) {
   let last: any
   await expect.poll(async () => (last = await call(client, 'get_run',
-    { action: 'status', run_type: 'ai', run_id: runId, wait_seconds: 2 })).status, { timeout: 60_000 }).toMatch(
+    { action: 'status', run_type: 'ai', run_id: runId })).status, { timeout: 60_000 }).toMatch(
     new RegExp(`^(${statuses.join('|')})$`))
   return last
 }
