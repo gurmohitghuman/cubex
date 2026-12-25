@@ -1,14 +1,15 @@
 // Over 200 lines: one big column's way into the trash and back, its cases sharing the holds and the surfaces.
 // A big column's way into the trash and back (migration 054). Its delete waits for the cells to move into the
-// item only COLUMN_DELETE_WAIT_MS (services/column-trash.ts moveWithin), then answers "moving": the column is
-// gone from the sheet, the move goes on with the sheet busy, and the item ends holding every cell once. While it
-// moves, GET /trash/:id and list_trash show "moving", the change log's line says in_trash, and a restore is
+// item only COLUMN_DELETE_WAIT_MS (services/column-trash.ts moveWithin; 500 ms here), then answers "moving": the
+// column is gone from the sheet, the move goes on with the sheet busy, and the item ends holding every cell once.
+// While it moves, GET /trash/:id and list_trash show "moving", the change log's line says in_trash, and a restore is
 // refused (REST 409, MCP a failed item).
 // With Settings at 0 days the delete waits for its strip however long, as before. A restore of over 20,000 cells
 // answers "restoring", and the column shows once they are all back; when its setup can't come back by then,
 // the change log says why. Each slice of the move is held a little (its statement sleeps once it has run), so
 // the move outlasts the wait on any machine. The 300,000-row delete prints the event loop's longest stretch while
 // it waited (how far in, the transactions inside it), the checkpoint worker's work and what was slow (stall-watch.ts).
+import './column-delete-wait-soon'
 import assert from 'node:assert/strict'
 import { performance } from 'node:perf_hooks'
 import storeMod from '../../server/src/lib/trash/store'
@@ -150,7 +151,7 @@ await ok('a 300,000-row delete answers "moving" within its wait; a restore meanw
 await ok('over MCP, a delete past its wait says so, and list_trash and the change log read while it moves',
   async () => {
     const sid = big(6_000)
-    const release = holdEach(COPY, 1_000)
+    const release = holdEach(COPY, 300)
     try {
       const out = await api.call('manage_column', { action: 'delete', sheet_id: sid, column: 'Big' })
       const id = out.body.trash.trash_id
@@ -179,7 +180,7 @@ await ok('over MCP, a delete past its wait says so, and list_trash and the chang
 
 await ok("the app's delete past its wait answers moving (its toast says the cells are still going)", async () => {
   const sid = big(6_000)
-  const release = holdEach(COPY, 1_000)
+  const release = holdEach(COPY, 300)
   try {
     const out = await api.app('DELETE', `/sheets/${sid}/columns/Big`)
     assert.equal(out.status, 200, JSON.stringify(out.body))
@@ -193,7 +194,7 @@ await ok("the app's delete past its wait answers moving (its toast says the cell
 await ok('Settings keeping 0 days: the delete waits for its strip, however long, as before', async () => {
   setTrashDays(uid, 0)
   const sid = big(15_000)
-  const release = holdEach('UPDATE rows SET data = json_remove(data, ?)', 2_000)
+  const release = holdEach('UPDATE rows SET data = json_remove(data, ?)', 400)
   try {
     const t0 = Date.now()
     const out = await api.rest('DELETE', `/sheets/${sid}/columns/Big`)

@@ -6,6 +6,7 @@
 // nothing back goes back to the trash as it was, its cells still in the item and nothing under its name. A
 // delete that answered "moving" (its move held so it outlasts the wait) and then stopped is finished too, and
 // so is one whose slice failed (its strip threw) with the process gone before its retry.
+import './column-delete-wait-soon'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -93,10 +94,11 @@ await ok('a delete that answered "moving", then a restart: the boot resume moves
   async () => {
     const sid = big()
     const q = (s: string) => JSON.stringify(s)
-    // Each slice of the move held 700 ms: 11 slices outlast the delete's wait, and it stops once it answered.
+    // Each slice of the move held 100 ms: 11 slices outlast the delete's wait (500 ms here), and it stops once it
+    // answered.
     const said = JSON.parse(await stopsAt('INSERT INTO trash_rows', 0, `const out = await deleteSheetColumn(${q(sid)}, `
       + `${q(uid)}, 'Big', { bumpDataVersion: true }); process.stdout.write(JSON.stringify(out), () => `
-      + 'process.exit(0)); await new Promise(() => {})', 700))
+      + 'process.exit(0)); await new Promise(() => {})', 100))
     assert.deepEqual(Object.keys(said), ['ok', 'trashId', 'moving'])
     assert.equal(said.moving, true)
     const id = said.trashId as number

@@ -8,6 +8,7 @@
 // brought back. One whose source column is gone fails with that (its values
 // kept). Only those the trash failed, unbroken, are touched: those that look in
 // the restored sheet, and those on it whose other sheet is live.
+import './heavy-job-retry-soon'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -20,6 +21,7 @@ import recMod from '../../server/src/lib/lookup-columns'
 import busyMod from '../../server/src/lib/sheet-busy'
 import deleteMod from '../../server/src/services/column-delete'
 import helpersMod from '../../server/src/lib/sql-helpers'
+import constMod from '../../server/src/lib/constants'
 const { restoreSheetItem } = restoreMod as typeof import('../../server/src/services/trash-restore-sheet')
 const { derivedFillWait, resumeDerivedFills } = fillMod as typeof import('../../server/src/services/derived-fill')
 const { lookupKind } = kindMod as typeof import('../../server/src/services/lookup-kind')
@@ -27,6 +29,7 @@ const { lookupColumnFor } = recMod as typeof import('../../server/src/lib/lookup
 const { withSheetBusy } = busyMod as typeof import('../../server/src/lib/sheet-busy')
 const { deleteSheetColumn } = deleteMod as typeof import('../../server/src/services/column-delete')
 const { getSheetColumns } = helpersMod as typeof import('../../server/src/lib/sql-helpers')
+const { HEAVY_JOB_RETRY_MS } = constMod as typeof import('../../server/src/lib/constants')
 const k = refillKit('trash-restore-lookups')
 const { db, uid, ok, done, idle, rowsOf, place, trash, cells, statusOf, until, lookup, failedOnTrash } = k
 console.error = () => {}
@@ -141,7 +144,7 @@ await ok("a lookup column deleted between two tries of its fill for its busy she
   const gone = await deleteSheetColumn(a, uid, 'Count')
   assert.ok('ok' in gone && typeof gone.trashId === 'number', JSON.stringify(gone))   // to the trash (054)
   await until('Found is done', () => statusOf(a, 'Found') === 'done')
-  await new Promise(r => setTimeout(r, 2_500)) // past the next try for the sheet
+  await new Promise(r => setTimeout(r, 3 * HEAVY_JOB_RETRY_MS)) // past the next tries for the sheet
   await idle(a)
   assert.ok(!getSheetColumns(a, uid, false).includes('Count'), JSON.stringify(getSheetColumns(a, uid, false)))
   assert.equal(lookupColumnFor(a, uid, 'Count'), undefined)
