@@ -57,8 +57,8 @@ export function writeHttpSetup(
 ): string {
   const id = uuidv4();
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, processed_rows,
-      master_column_name, allow_secrets, dest_sheet_id, setup_only)
-    VALUES (?, ?, ?, ?, 'completed', 0, 0, ?, ?, ?, ?)`)
+      master_column_name, allow_secrets, saved_keys_used, dest_sheet_id, setup_only)
+    VALUES (?, ?, ?, ?, 'completed', 0, 0, ?, ?, 0, ?, ?)`)
     .run(id, sheetId, userId, JSON.stringify(f.config), column, hasSecretsScope ? f.allowSecrets : 0, f.destSheetId,
       setupOnly);
   // A column it no longer fills loses its links (a rerun puts ⏳ in every

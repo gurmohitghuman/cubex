@@ -26,6 +26,7 @@ import { asRunStart, seedThenEnqueue, sheetRowSpan } from './run-seed';
 import { startRunRule, ruleSeed } from './run-rule';
 import { logRunStarted } from '../lib/change-log';
 import { actorTokenId } from '../lib/actor';
+import { savedKeysAtStart } from './run-saved-keys';
 import { httpColumnExists, plainHttpColumn, saveHttpColumnSetup } from './http-setup-change';
 
 export interface HttpRunStartParams {
@@ -143,12 +144,12 @@ export async function startHttpRun(userId: string, p: HttpRunStartParams): Promi
       appendColumnsToOrder(p.sheetId, userId, allColumns);
       db.prepare(`
         INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name, target_rows,
-          allow_secrets, placeholder_work, access_token_id)
-        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, 'seeding', ?)
+          allow_secrets, saved_keys_used, placeholder_work, access_token_id)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 'seeding', ?)
       `).run(
         runId, p.sheetId, userId, JSON.stringify(config), targetCount,
         finalMasterColumnName, targets ? JSON.stringify(targets) : null,
-        p.allowSecrets ? 1 : 0, actorTokenId(),
+        p.allowSecrets ? 1 : 0, savedKeysAtStart(userId, config, p.allowSecrets), actorTokenId(),
       );
 
       const insertAssoc = db.prepare(`

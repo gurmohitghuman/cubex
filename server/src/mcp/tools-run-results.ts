@@ -18,7 +18,6 @@ import { classifyAiError, summarizeErrorClasses } from '../lib/ai-error-classify
 import { classifyHttpError, summarizeHttpErrorClasses } from '../lib/http-error-classify';
 import { isEnrichmentRun } from '../services/enrich-agent-control';
 import { isWaterfallRun } from '../services/waterfall-agent-control';
-import { answersNeedSecrets } from '../services/run-status-enrich';
 import { McpAuthCtx, ok, err, type ErrResult, type OkResult } from './tool-helpers';
 import type { ToolAnswer } from './tool-outputs';
 
@@ -34,8 +33,6 @@ export async function runResultsAnswer(ctx: McpAuthCtx, a: RunResultsAsk):
   if (asked === 'waterfall' && !isWaterfallRun(run_id, ctx.userId)) return err('Waterfall run not found');
   const run_type = asked === 'enrichment' || asked === 'waterfall' ? 'http' : asked;
   if (include_answers && run_type === 'ai') return err('include_answers is for HTTP and enrichment runs.');
-  const secrets = include_answers ? answersNeedSecrets(run_id, ctx.userId, ctx.scopes.has('secrets')) : null;
-  if (secrets) return err(secrets);
 
   // Cursor semantics match the v1 rows endpoint: -1 means "from the start".
   // A caller passing 0 legitimately means "after row_index 0", so the
@@ -48,10 +45,12 @@ export async function runResultsAnswer(ctx: McpAuthCtx, a: RunResultsAsk):
 
   const page = run_type === 'ai'
     ? getAiRunResults(run_id, ctx.userId, after, pageSize, filter)
-    : getHttpRunResults(run_id, ctx.userId, after, pageSize, filter, include_answers === true);
+    : getHttpRunResults(run_id, ctx.userId, after, pageSize, filter,
+      { answers: include_answers === true, hasSecretsScope: ctx.scopes.has('secrets') });
   // null = unknown run OR a run outside this user's scope. Same generic
   // message either way: never confirm that a run id exists elsewhere.
   if (!page) return err(`${run_type === 'ai' ? 'AI' : 'HTTP'} run not found`);
+  if ('needsSecrets' in page) return err(page.needsSecrets);
 
   // Label each failure with an actionable class, and summarize the page.
   // Classification is derived at READ time from the message rather than

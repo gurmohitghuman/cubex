@@ -6,6 +6,7 @@
 // masked value never goes to a request the caller chose.
 import { maskUrlSecrets } from '../column-details';
 import type { HttpChoices } from './config';
+import type { TraceStep } from './trace';
 
 type Json = Record<string, unknown>;
 export const MASKED = '…';
@@ -17,6 +18,14 @@ export function maskHttpStep(c: HttpChoices): { url: string; headers: Record<str
     body: c.body === null || c.body === '' ? c.body : MASKED,
   };
 }
+
+// A trace as such a caller reads it when the run used a saved key: what an HTTP step got back that wasn't an answer
+// is in no cell, only here, so it is left out and the step says why. Answers are in the step's own column.
+export const HIDDEN_DETAIL = "What came back isn't shown: the request used a saved API key, so reading it needs the "
+  + "'secrets' scope.";
+export const maskTrace = (steps: TraceStep[]): TraceStep[] => steps.map(({ value, ...t }) =>
+  (value === undefined ? t : t.kind === 'http' && t.outcome === 'not_found' ? { ...t, detail: HIDDEN_DETAIL }
+    : { ...t, value }));
 
 const hasMask = (v: unknown): boolean => typeof v === 'string' && v.includes(MASKED);
 

@@ -11,6 +11,7 @@ import { parseSearchQueries } from '../lib/ai-data-cell';
 import { aiRowOutcomes, searchSettings, type RunSearchSettings } from './ai-run-outcomes';
 import { enrichConfigOf, enrichResultExtras, enrichSummaryPart } from './run-status-enrich';
 import { waterfallResultExtras, waterfallSummaryPart } from './waterfall-run-status';
+import { answersNeedSecrets } from './run-saved-keys';
 import { tokenCapWords } from './run-pause-words';
 import { waitingPart, type RunWaitingView } from './run-waiting-status';
 import { resumeLeastPart } from './ai-run-floor';
@@ -260,11 +261,14 @@ export function getAiRunResults(
   };
 }
 
-// answers: each row's stored answer too (the paths stored_answers' add_column takes).
+// answers: each row's stored answer too (the paths stored_answers' add_column takes). A caller without the 'secrets'
+// scope isn't given what a request with a saved key got (services/run-saved-keys.ts): needsSecrets says why, and a
+// waterfall's trace leaves it out.
 export function getHttpRunResults(
-  runId: string, userId: string, after: number, limit: number,
-  filter: RunResultStatusFilter = 'all', answers = false,
-): RunResultsPage | null {
+  runId: string, userId: string, after: number, limit: number, filter: RunResultStatusFilter,
+  o: { answers: boolean; hasSecretsScope: boolean },
+): RunResultsPage | { needsSecrets: string } | null {
+  const { answers, hasSecretsScope } = o;
   const run = db.prepare('SELECT sheet_id, config FROM http_runs WHERE id = ? AND user_id = ?')
     .get(runId, userId) as { sheet_id: string; config: string | null } | undefined;
   if (!run) return null;
@@ -280,7 +284,11 @@ export function getHttpRunResults(
   `).all(run.sheet_id, runId, userId, after, ...f.params, limit) as any[];
   const extras = enrichment || answers
     ? enrichResultExtras(runId, userId, rows.map(r => r.row_index), answers) : null;
-  const traces = waterfall ? waterfallResultExtras(run.config, runId, userId, rows.map(r => r.row_index)) : null;
+  const traces = waterfall
+    ? waterfallResultExtras(run.config, runId, userId, rows.map(r => r.row_index), hasSecretsScope) : null;
+  // Asked once the answers are read: a run going on may just have read its first key.
+  const needsSecrets = answers ? answersNeedSecrets(runId, userId, hasSecretsScope) : null;
+  if (needsSecrets) return { needsSecrets };
   return {
     results: rows.map(r => {
       let extracted: Record<string, unknown> = {};

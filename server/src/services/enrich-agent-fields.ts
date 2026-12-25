@@ -20,7 +20,7 @@ const notFound: RunFail = { fail: 'not_found', message: 'Sheet not found' };
 
 export async function agentAddField(
   userId: string, sheetId: string,
-  a: { column?: unknown; json_path?: unknown; column_name?: unknown; row_id?: unknown },
+  a: { column?: unknown; json_path?: unknown; column_name?: unknown; row_id?: unknown }, hasSecretsScope: boolean,
 ) {
   if (!verifySheetOwnership(sheetId, userId)) return notFound;
   const stray = strayKey(a as Json, ['column', 'json_path', 'column_name', 'row_id'], '');
@@ -34,7 +34,7 @@ export async function agentAddField(
       .pluck().get(a.row_id, sheetId, userId) as number | undefined ?? null;
     if (row === null) return bad('That row isn\'t in this sheet.');
   }
-  const out = await addAnswerField(userId, sheetId, { column, jsonPath, name, row });
+  const out = await addAnswerField(userId, sheetId, { column, jsonPath, name, row }, { hasSecretsScope });
   if ('fail' in out) return out;
   return {
     ok: {

@@ -54,7 +54,7 @@ export function keysProblem(
   }
   const keys = savedKeyRefsInRun(userId, p.config);
   if (keys.length && !hasSecretsScope) return stepKeysRefusal(keys);
-  // A run that reads no saved key can never read one (a key made later included).
+  // A run that reads no saved key can never read one (a key made later included). So this is its saved_keys_used too.
   return { allowSecrets: keys.length ? 1 : 0 };
 }
 
@@ -113,9 +113,10 @@ export async function startWaterfallRun(
       if (current.size + added.length > MAX_COLUMNS_PER_SHEET) { capNeeded = added.length; return; }
       appendColumnsToOrder(sheetId, userId, p.newColumns);
       db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,
-          target_rows, allow_secrets, placeholder_work, access_token_id)
-        VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, ?, 'seeding', ?)`)
-        .run(runId, sheetId, userId, JSON.stringify(p.config), p.resultColumn, keys.allowSecrets, actorTokenId());
+          target_rows, allow_secrets, saved_keys_used, placeholder_work, access_token_id)
+        VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, ?, ?, 'seeding', ?)`)
+        .run(runId, sheetId, userId, JSON.stringify(p.config), p.resultColumn, keys.allowSecrets, keys.allowSecrets,
+          actorTokenId());
       // Every output is linked to THIS run: clearing a stopped run's ⏳ and the
       // column delete/rename guards find a run's columns through its associations.
       const assoc = db.prepare(`INSERT INTO http_column_associations

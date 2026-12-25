@@ -14,13 +14,16 @@ import { waitForRunChange } from './run-status-wait';
 import { startWaterfallDryRun } from './waterfall-dry-run';
 import { replayKeysRefusal } from './waterfall-run-start';
 import { readDryRun, type DryRunView } from './waterfall-dry-read';
+import { maskTrace } from '../lib/waterfall/agent-mask';
+import { answersNeedSecrets } from './run-saved-keys';
 import type { ServiceAnswer } from '../mcp/tool-outputs';
 
 type Json = Record<string, unknown>;
 export type WaterfallAnswer = ServiceAnswer<'waterfall_column'>;
 const ENDED = new Set(['completed', 'failed', 'cancelled', 'paused']);
 
-export function dryRunJson(v: DryRunView) {
+// masked: for a caller without 'secrets', when the run used a saved key (lib/waterfall/agent-mask.ts maskTrace).
+export function dryRunJson(v: DryRunView, masked = false) {
   const ended = ENDED.has(v.run.status) && !v.run.starting;
   return {
     dry_run: true, run_id: v.run.id, status: v.run.status, ...(v.run.message ? { message: v.run.message } : {}),
@@ -29,7 +32,7 @@ export function dryRunJson(v: DryRunView) {
       row_id: r.row_id, inputs: r.inputs, done: r.done, ...(r.gone ? { gone: true } : {}), value: r.value,
       answered_by: r.answered_by,
       cost_usd: r.cost_usd,
-      steps: r.steps.map(t => ({
+      steps: (masked ? maskTrace(r.steps) : r.steps).map(t => ({
         label: t.label, outcome: t.outcome, ...(t.value ? { value: t.value } : {}),
         ...(t.detail ? { detail: t.detail } : {}), cost_usd: t.cost_usd, ...(t.from ? { from: t.from } : {}),
         ...(t.check ? { check: t.check } : {}),
@@ -90,5 +93,6 @@ export async function answerDryRun(
   }
   const view = readDryRun(c.userId, runId);
   if (!view) return { fail: 'not_found', message: 'The dry run went missing.' };
-  return { ok: { ...dryRunJson(view), ...(replayed ? { replayed: true } : {}) }, started: !replayed };
+  const masked = answersNeedSecrets(runId, c.userId, c.scopes.has('secrets')) !== null;
+  return { ok: { ...dryRunJson(view, masked), ...(replayed ? { replayed: true } : {}) }, started: !replayed };
 }

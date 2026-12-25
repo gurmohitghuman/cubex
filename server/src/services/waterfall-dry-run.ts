@@ -121,9 +121,10 @@ export async function startWaterfallDryRun(
   if (!verifySheetOwnership(sheetId, userId)) return { fail: 'not_found', message: 'Sheet not found' };
   const runId = uuidv4();
   db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,
-      target_rows, allow_secrets, access_token_id) VALUES (?, ?, ?, ?, 'pending', ?, NULL, ?, ?, ?)`)
+      target_rows, allow_secrets, saved_keys_used, access_token_id)
+    VALUES (?, ?, ?, ?, 'pending', ?, NULL, ?, ?, ?, ?)`)
     .run(runId, sheetId, userId, JSON.stringify(config), picked.rows.length, JSON.stringify(picked.rows),
-      keys.allowSecrets, actorTokenId());
+      keys.allowSecrets, keys.allowSecrets, actorTokenId());
   await enqueueHTTPRerun(runId, picked.rows);
   return {
     ok: {

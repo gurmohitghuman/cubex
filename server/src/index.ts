@@ -52,6 +52,7 @@ import { resumeTrashRestores } from './services/trash-restore';
 import { sealLeftDeletes } from './services/trash-rows-sliced';
 import { resumeRunUndos } from './services/run-undo';
 import { resumeFieldJobs } from './services/answer-field-fill';
+import { workOutOldRuns } from './services/saved-keys-old-runs';
 import { resumeDerivedFills } from './services/derived-fill';
 import { DERIVED_KINDS } from './services/derived-kinds';
 import { resumeRunRewrites } from './services/run-config-rewrite';
@@ -271,6 +272,8 @@ createAccountFromEnv().then((result) => {
   resumeRunRewrites();
   resumeColumnPurges();
   resumeFieldJobs();
+  // Runs from before migration 082: which of them used a saved API key (services/saved-keys-old-runs.ts).
+  void workOutOldRuns();
   for (const kind of DERIVED_KINDS) resumeDerivedFills(kind);
   resumeRunCleanups();
   setInterval(() => resumeRunCleanups(RUN_CLEANUP_STALE_MINUTES), RUN_CLEANUP_SWEEP_MS).unref();

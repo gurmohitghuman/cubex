@@ -71,7 +71,8 @@ await ok('a column added from stored answers after an undo reads the run before 
   edit(sid, 1, 'F', 'mine')
   await undo('http', e2)
   await idle(sid)
-  const out = await addAnswerField(uid, sid, { column: 'F', jsonPath: '$.v', name: 'V', row: null })
+  const out = await addAnswerField(uid, sid, { column: 'F', jsonPath: '$.v', name: 'V', row: null },
+    { hasSecretsScope: true })
   assert.ok('ok' in out, JSON.stringify(out))
   await idle(sid)
   assert.deepEqual(cells(sid, 'V'), ['a0', 'b1'])

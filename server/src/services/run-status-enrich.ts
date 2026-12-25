@@ -9,7 +9,6 @@ import { enrichConcurrency, isEnrichmentConfig, type EnrichRunConfig } from '../
 import { parseStored, readStored } from '../lib/answer-store';
 import { budgetAnswer } from '../lib/answer-budget';
 import { AGENT_ANSWER_MAX_CHARS } from '../lib/constants';
-import { httpRunSecretRefsRequiringScope } from '../lib/http-secrets-scan';
 import { listProgress } from './enrich-run-status';
 import { dailyLimitOf } from './enrich-agent-shared';
 import { runProviders } from './enrich-providers';
@@ -80,17 +79,6 @@ function boundedAnswer(raw: string | null): { answer: unknown; answer_cut?: stri
   const body = readStored(parseStored(raw)).body ?? null;
   const fitted = budgetAnswer(body, AGENT_ANSWER_MAX_CHARS);
   return fitted.cut.length ? { answer: fitted.value, answer_cut: fitted.cut } : { answer: body };
-}
-
-// A run whose requests used saved API keys answered with what those keys can
-// see: its stored answers need the 'secrets' scope, as running it does.
-export function answersNeedSecrets(runId: string, userId: string, hasSecretsScope: boolean): string | null {
-  const run = db.prepare('SELECT config, allow_secrets FROM http_runs WHERE id = ? AND user_id = ?')
-    .get(runId, userId) as { config: string | null; allow_secrets: number | null } | undefined;
-  if (!run) return null;
-  const refs = httpRunSecretRefsRequiringScope(userId, run, hasSecretsScope);
-  return refs.length ? `This run's requests used saved API key(s) (${refs.join(', ')}): reading its stored `
-    + "answers needs the 'secrets' scope." : null;
 }
 
 // Per-row extras for a page of an enrichment run's results, by row index.

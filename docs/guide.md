@@ -270,7 +270,7 @@ Give each token only the scopes it needs, so an agent can be read-only:
 - `read`: list tables, read rows and check runs. It also sees your saved API keys' names and where they're used, never their values.
 - `write`: also create and change tables, sheets, columns and rows.
 - `run`: also start, pause and re-run runs, which spend your OpenRouter credits and treg balance.
-- `secrets`: also start HTTP runs that use your saved API keys.
+- `secrets`: also start HTTP runs that use your saved API keys, and read the whole answers those requests got (without it, only the cells they filled).
 
 Give a token a **spend cap** to limit what an agent can spend on AI and enrichments in all (for the token's whole life, not per month). At the cap its new runs are refused and running ones pause until you raise it. The token list shows what each one spent.
 

@@ -119,10 +119,10 @@ export const runRoutes = (): RouteDoc[] => [
     summary: "An HTTP, enrichment or waterfall run's results and errors, row by row, a page at a time.",
     query: resultsPage.extend({
       answers: z.enum(['true', 'false']).optional()
-        .describe("true adds each row's stored answer, 10 rows a page. Needs secrets when the request read a "
-          + 'saved key.'),
+        .describe("true adds each row's stored answer, 10 rows a page. Needs secrets when the request used a "
+          + 'saved key, also one renamed or deleted since.'),
     }),
-    responses: { 403: 'answers=true on a run whose request read a saved key, from a token without secrets.' },
+    responses: { 403: 'answers=true on a run whose request used a saved key, from a token without secrets.' },
   }),
   op({
     method: 'post', path: '/sheets/{id}/run-conditions/check', operationId: 'checkRunCondition', tag: 'runs',
