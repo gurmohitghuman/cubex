@@ -22,6 +22,11 @@ Each unit test file gets 300 seconds. A file still running then fails by name, a
 are stopped. On a slow machine, give more with `UNIT_FILE_TIMEOUT_S=600 npm run test:unit`, or in PowerShell
 `$env:UNIT_FILE_TIMEOUT_S='600'; npm run test:unit; Remove-Item Env:UNIT_FILE_TIMEOUT_S`.
 
+Up to 4 unit test files run at once, each printing its output when it ends. A file that measures time (it, or a helper
+file it uses, mentions a clock such as `performance` or `Date.now`) runs after them, alone on the machine, so nothing
+slows what it times. A test that must be alone for another reason says so in a comment: `unit-runner: alone`.
+`UNIT_JOBS=1 npm run test:unit` runs every file alone, in order.
+
 CI splits the unit tests over 3 runners on each platform, each taking every third file of the sorted list.
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.

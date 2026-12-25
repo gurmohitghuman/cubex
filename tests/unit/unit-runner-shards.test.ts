@@ -56,14 +56,15 @@ await test('UNIT_SHARD unset or empty means every file; k/n is read; anything el
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-shards-'))
 fs.mkdirSync(path.join(repo, 'scripts'))
 fs.mkdirSync(path.join(repo, 'tests', 'unit'), { recursive: true })
-for (const f of ['unit-tests.mjs', 'unit-shards.mjs']) {
+for (const f of ['unit-tests.mjs', 'unit-shards.mjs', 'unit-lanes.mjs']) {
   fs.copyFileSync(path.join('scripts', f), path.join(repo, 'scripts', f))
 }
 fs.writeFileSync(path.join(repo, 'package.json'), '{ "type": "module" }\n')
 const scratch = ['a', 'b', 'c', 'd', 'e']
 for (const f of scratch) fs.writeFileSync(path.join(repo, 'tests', 'unit', `${f}.test.ts`), `console.log('ran ${f}')\n`)
 const run = (shard: string | undefined, ...names: string[]) => {
-  const env: NodeJS.ProcessEnv = { ...process.env, NODE_PATH: path.resolve('node_modules') }
+  // One file at a time, so they run in the list's order (unit-runner-lanes.test.ts: several at once).
+  const env: NodeJS.ProcessEnv = { ...process.env, NODE_PATH: path.resolve('node_modules'), UNIT_JOBS: '1' }
   if (shard === undefined) delete env.UNIT_SHARD
   else env.UNIT_SHARD = shard
   const r = spawnSync(process.execPath, [path.join(repo, 'scripts', 'unit-tests.mjs'), ...names], {

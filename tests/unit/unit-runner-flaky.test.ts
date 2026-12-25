@@ -14,7 +14,7 @@ const marks = path.join(repo, 'marks')
 fs.mkdirSync(marks)
 fs.mkdirSync(path.join(repo, 'scripts'))
 fs.mkdirSync(path.join(repo, 'tests', 'unit'), { recursive: true })
-for (const f of ['unit-tests.mjs', 'unit-shards.mjs']) {
+for (const f of ['unit-tests.mjs', 'unit-shards.mjs', 'unit-lanes.mjs']) {
   fs.copyFileSync(path.join('scripts', f), path.join(repo, 'scripts', f))
 }
 fs.writeFileSync(path.join(repo, 'package.json'), '{ "type": "module" }\n')

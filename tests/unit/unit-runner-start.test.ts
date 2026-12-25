@@ -3,6 +3,7 @@
 // neither line, and a value that isn't a number of seconds is refused. A stall is stood in for by a preload that
 // sleeps 1.5 s in the test's process before the runner's note of its start. The runner runs on a scratch copy of
 // the repository's layout, finding tsx in this checkout's node_modules through NODE_PATH (as unit-runner-limit).
+// unit-runner: alone (its first case fails if a process takes over 5 s to start, as beside others it might)
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -12,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-runner-start-'))
 fs.mkdirSync(path.join(repo, 'scripts'))
 fs.mkdirSync(path.join(repo, 'tests', 'unit'), { recursive: true })
-for (const f of ['unit-tests.mjs', 'unit-shards.mjs']) {
+for (const f of ['unit-tests.mjs', 'unit-shards.mjs', 'unit-lanes.mjs']) {
   fs.copyFileSync(path.join('scripts', f), path.join(repo, 'scripts', f))
 }
 fs.writeFileSync(path.join(repo, 'package.json'), '{ "type": "module" }\n')

@@ -3,6 +3,8 @@
 // inside ONE temp folder that is deleted afterwards: a run makes over a hundred databases and nothing
 // else removes them (they once filled a disk with thousands of folders). Plain Node, no shell, so it
 // runs the same from cmd.exe, PowerShell and sh. Every test runs; the exit code is 1 if any failed.
+// Up to 4 files run at once, each printing its output when it ends; then the files that measure time run one by one,
+// alone on the machine (scripts/unit-lanes.mjs).
 // A test file still running after its time limit fails by name, and it and every process it started are
 // stopped: a file that never ended (once, after all its checks passed, inside Node's own exit) would hold
 // the run, here and in CI, until the job's own limit. The slowest file takes a little over 2 minutes in CI.
@@ -11,15 +13,18 @@
 //        UNIT_SHARD=k/n runs the k-th of n shares of those files, as CI's runners do (scripts/unit-shards.mjs)
 //        UNIT_SLOW_START_S=<seconds> changes when a file's process counts as slow to start (5 by default)
 //        UNIT_FILE_RETRIES=0 turns off the one retry below
+//        UNIT_JOBS=<number> changes how many files run at once (one per core, up to 4); 1 runs each alone, in order
 // Flaky files (Hermes Agent's policy, WORKFLOW.md 7): a file that fails runs once more in a fresh process with a
 // fresh database. Passing then, it is green but listed under FLAKY at the end (and as a warning on GitHub): a bug to
-// fix, not noise. A file stopped at its time limit is never retried: running a runaway again doubles the damage.
+// fix, not noise. A file stopped at its time limit is never retried: running a runaway again doubles the damage. One
+// that failed beside others is retried alone, after them.
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { aloneFiles, heldOutput, lanesFrom } from './unit-lanes.mjs';
 import { filesOfShard, parseShard } from './unit-shards.mjs';
 
 const PREFIX = 'cubex-unit-';
@@ -41,7 +46,11 @@ if (!Number.isFinite(SLOW_START_S) || SLOW_START_S < 0 || SLOW_START_S > MAX_LIM
   process.exit(2);
 }
 let shard = null;
-try { shard = parseShard(process.env.UNIT_SHARD); } catch (err) { console.error(err.message); process.exit(2); }
+let lanes = 1;
+try {
+  shard = parseShard(process.env.UNIT_SHARD);
+  lanes = lanesFrom(process.env.UNIT_JOBS);
+} catch (err) { console.error(err.message); process.exit(2); }
 const names = process.argv.slice(2);
 const named = fs.readdirSync(path.join(root, 'tests', 'unit'))
   .filter(f => f.endsWith('.test.ts') && (!names.length || names.some(n => f.includes(n))))
@@ -54,6 +63,13 @@ const tests = filesOfShard(named, shard);
 const ofShard = shard ? ` of shard ${shard.k}/${shard.n}` : '';
 if (shard) console.log(`[shard ${shard.k}/${shard.n}] ${tests.length} of ${named.length} unit test files`);
 if (!tests.length) { console.log(`[done] no unit tests${ofShard}`); process.exit(0); }
+let alone = lanes > 1 ? aloneFiles(path.join(root, 'tests', 'unit'), tests) : new Set(tests);
+// One file has nothing to run beside: it runs as a lone one does, its output shown as it comes.
+if (tests.length - alone.size < 2) alone = new Set(tests);
+const together = tests.filter(file => !alone.has(file));
+if (together.length) {
+  console.log(`[lanes] ${together.length} files, ${lanes} at once, then ${alone.size} that measure time, one by one`);
+}
 
 // Not realpath'd: tsx puts a socket in here and macOS caps socket paths near 104 characters.
 const base = path.resolve(os.tmpdir());
@@ -155,20 +171,26 @@ const stopLate = async (child, hasEnded) => {
   return all;
 };
 
-// A signal to the runner alone is passed on to the running test and every process it started (Ctrl+C reaches
+// A signal to the runner alone is passed on to the running tests and every process they started (Ctrl+C reaches
 // them all anyway, as one process group); start no more tests, and still clean up below.
 let interrupted = false;
-let running = null;
+const running = new Set();
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
     interrupted = true;
-    if (running && !WINDOWS) stopTree(running, signal);
+    if (!WINDOWS) for (const child of running) stopTree(child, signal);
   });
 }
 
 // A test's DB_PATH is its own; os.tmpdir() inside it is the folder above (TMPDIR on macOS and
-// Linux, TEMP/TMP on Windows), so whatever else it makes is removed with that folder too.
-const run = (file, n) => new Promise(resolve => {
+// Linux, TEMP/TMP on Windows), so whatever else it makes is removed with that folder too. Beside other files (`held`)
+// its output waits until it ends, so the files' lines never mix.
+// A file that can't even start (a full disk) fails by name: thrown, it would end the run under the files beside it.
+const run = (file, n, held = false) => runFile(file, n, held).catch(err => {
+  console.error(`[!] tests/unit/${file} could not start: ${err.message}`);
+  return 1;
+});
+const runFile = (file, n, held) => new Promise(resolve => {
   const db = path.join(fs.mkdtempSync(path.join(dir, `db${n}-`)), 'unit.db');
   const startedFile = path.join(path.dirname(db), 'started');
   const env = { ...process.env, DB_PATH: db, TMPDIR: dir, TEMP: dir, TMP: dir, NODE_OPTIONS: nodeOptions,
@@ -181,8 +203,11 @@ const run = (file, n) => new Promise(resolve => {
     if (startMs() === null) slowStart(file, `its process hasn't started after ${SLOW_START_S} s`);
   }, SLOW_START_S * 1000);
   const child = spawn(process.execPath, [tsx, path.join('tests', 'unit', file)],
-    { cwd: root, env, stdio: 'inherit' });
-  running = child;
+    { cwd: root, env, stdio: held ? ['ignore', 'pipe', 'pipe'] : 'inherit' });
+  running.add(child);
+  const output = heldOutput();
+  // A spawn that failed (too many open files) has no streams; its 'error' comes next.
+  for (const stream of held ? [child.stdout, child.stderr] : []) stream?.on('data', part => output.push(part));
   let late = null;
   let stopping = null;
   let ended = false;
@@ -191,7 +216,13 @@ const run = (file, n) => new Promise(resolve => {
   }, LIMIT_S * 1000);
   // A late test's print and stop finish before its result, and before the next test starts.
   const end = async status => {
-    ended = true; clearTimeout(timer); clearTimeout(waited); running = null;
+    ended = true; clearTimeout(timer); clearTimeout(waited); running.delete(child);
+    if (held) {
+      console.log(`[ended] tests/unit/${file}, after ${((Date.now() - spawnedAt) / 1000).toFixed(1)} s:`);
+      process.stdout.write(output.all());
+      // A process the test left running may hold these open, and the runner with them.
+      child.stdout?.destroy(); child.stderr?.destroy();
+    }
     const ms = startMs();
     if (ms !== null && ms > SLOW_START_S * 1000) {
       slowStart(file, `its process took ${(ms / 1000).toFixed(1)} s to start`);
@@ -199,7 +230,12 @@ const run = (file, n) => new Promise(resolve => {
     await stopping; resolve(late ?? status);
   };
   child.on('error', err => { console.error(err.message); end(1); });
-  child.on('exit', code => end(code ?? 1));
+  // Held output is complete at 'close'. A process the test left running can keep that from coming: a second is enough.
+  child.on('exit', code => {
+    if (!held) { end(code ?? 1); return; }
+    const last = setTimeout(() => end(code ?? 1), 1000);
+    child.on('close', () => { clearTimeout(last); if (!ended) end(code ?? 1); });
+  });
 });
 
 // The whole suite waits for another one, or for e2e:all, running on this computer (scripts/unit-e2e-turn.mjs).
@@ -213,31 +249,63 @@ const started = Date.now();
 const failed = [];
 const flaky = [];
 const RETRIES = process.env.UNIT_FILE_RETRIES === '0' ? 0 : 1;
+let begun = 0;
+const begin = file => {
+  // Each file's start and the run's time so far: a log that ends early names the files it was in.
+  console.log(`[${++begun}/${tests.length}] tests/unit/${file}, ${Math.round((Date.now() - started) / 1000)} s in`);
+  return begun - 1;
+};
+const isLate = status => status === 'late' || status === 'late-part';
+// A file's result: nothing for a pass, a line and a place in the list below for a failure.
+const settle = (file, status) => {
+  if (isLate(status)) {
+    failed.push(`${file} (did not end within ${LIMIT_S} s)`);
+    const all = status === 'late' ? ': stopped it and every process it started' : '';
+    console.error(`[x] tests/unit/${file} did not end within ${LIMIT_S} s${all}`);
+  } else if (status !== 0) {
+    failed.push(file);
+    console.error(`[x] tests/unit/${file} failed (exit ${status})`);
+  }
+};
+const retries = status => status !== 0 && !isLate(status) && RETRIES > 0 && !interrupted;
+const runAgain = async (file, n, first) => {
+  const status = await run(file, `${n}r`);
+  if (status === 0) {
+    flaky.push(`${file} (failed with exit ${first}, then passed)`);
+    if (process.env.GITHUB_ACTIONS) {
+      console.log(`::warning title=Flaky unit test::tests/unit/${file} failed, then passed on its retry`);
+    }
+  }
+  settle(file, status);
+};
 try {
-  for (const [n, file] of tests.entries()) {
+  const again = [];
+  const queue = [...together];
+  await Promise.all(Array.from({ length: Math.min(lanes, queue.length) }, async () => {
+    while (queue.length && !interrupted) {
+      const file = queue.shift();
+      const n = begin(file);
+      const status = await run(file, n, true);
+      if (retries(status)) {
+        console.error(`[!] tests/unit/${file} failed (exit ${status}) beside others; running it once more alone later`);
+        again.push([file, n, status]);
+      } else settle(file, status);
+    }
+  }));
+  for (const [file, n, first] of again) {
     if (interrupted) break;
-    // Each file's start and the run's time so far: a log that ends early names the file it was in.
-    console.log(`[${n + 1}/${tests.length}] tests/unit/${file}, ${Math.round((Date.now() - started) / 1000)} s in`);
-    let status = await run(file, n);
-    if (status !== 0 && status !== 'late' && status !== 'late-part' && RETRIES > 0 && !interrupted) {
+    console.error(`[!] tests/unit/${file} failed (exit ${first}); running it once more in a fresh process`);
+    await runAgain(file, n, first);
+  }
+  for (const file of tests) {
+    if (interrupted) break;
+    if (!alone.has(file)) continue;
+    const n = begin(file);
+    const status = await run(file, n);
+    if (retries(status)) {
       console.error(`[!] tests/unit/${file} failed (exit ${status}); running it once more in a fresh process`);
-      const first = status;
-      status = await run(file, `${n}r`);
-      if (status === 0) {
-        flaky.push(`${file} (failed with exit ${first}, then passed)`);
-        if (process.env.GITHUB_ACTIONS) {
-          console.log(`::warning title=Flaky unit test::tests/unit/${file} failed, then passed on its retry`);
-        }
-      }
-    }
-    if (status === 'late' || status === 'late-part') {
-      failed.push(`${file} (did not end within ${LIMIT_S} s)`);
-      const all = status === 'late' ? ': stopped it and every process it started' : '';
-      console.error(`[x] tests/unit/${file} did not end within ${LIMIT_S} s${all}`);
-    } else if (status !== 0) {
-      failed.push(file);
-      console.error(`[x] tests/unit/${file} failed (exit ${status})`);
-    }
+      await runAgain(file, n, status);
+    } else settle(file, status);
   }
 } finally {
   // Only ever the folder made above. The retries ride out Windows releasing a finished test's files;
@@ -254,15 +322,13 @@ try {
 const secs = Math.round((Date.now() - started) / 1000);
 if (interrupted) {
   console.error(`[stopped] interrupted after ${secs}s`);
-  process.exit(130);
-}
-if (flaky.length) {
+  process.exitCode = 130; // not exit(): output still on its way to a pipe would be cut off
+} else if (flaky.length) {
   console.error(`[!] FLAKY: ${flaky.length} unit test file(s) passed only on a retry, a bug to fix (WORKFLOW.md 7):`
     + `\n  ${flaky.join('\n  ')}`);
 }
-if (failed.length) {
+if (failed.length && !interrupted) {
   const list = failed.join('\n  ');
   console.error(`[done] ${failed.length} of ${tests.length} unit tests${ofShard} failed (${secs}s):\n  ${list}`);
-  process.exit(1);
-}
-console.log(`[done] all ${tests.length} unit tests${ofShard} passed (${secs}s)`);
+  process.exitCode = 1;
+} else if (!interrupted) console.log(`[done] all ${tests.length} unit tests${ofShard} passed (${secs}s)`);
