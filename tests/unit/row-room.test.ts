@@ -48,7 +48,7 @@ await ok('3,000 random sheets, four sizes asked on each: the same answer as a co
       for (let i = 0; i < rows; i++) { addAt.run(uuid(), sid, uid, at); at += 1 + Math.floor(random() * gap) }
       for (const wanted of [1, 2, 5, MAX]) sameAsCount(sid, wanted, `sheet ${k} (${rows} rows, gaps up to ${gap - 1})`)
     }
-  })()
+  }).immediate()
 })
 
 await ok('a sheet with wide gaps takes rows up to the limit, then says how many fit', () => {
