@@ -8,6 +8,8 @@ import { waterfallConfigOf } from '../lib/waterfall/config';
 import { waterfallStatusOf } from './waterfall-status';
 import { storedTrace } from './waterfall-trace';
 import { waterfallLeastUsd } from './waterfall-ai-out';
+import { maskTrace } from '../lib/waterfall/agent-mask';
+import { answersNeedSecrets } from './run-saved-keys';
 
 const UNFINISHED = new Set(['pending', 'running', 'paused']);
 // The summary part (none for a run that isn't a waterfall).
@@ -29,23 +31,32 @@ export function waterfallSummaryPart(
   };
 }
 
-// Per result row: the answering step's label, the row's cost and its trace.
+// The values the run wrote into a row's cells.
+function cellsOf(extracted: string | null): Set<string> {
+  try {
+    return new Set(Object.values(JSON.parse(extracted ?? '{}') as Record<string, string>));
+  } catch { return new Set(); }
+}
+
+// Per result row: the answering step's label, the row's cost and its trace. hasSecretsScope: whether the caller may
+// read what a step got with a saved key (services/run-saved-keys.ts).
 export function waterfallResultExtras(
-  rawConfig: string | null, runId: string, userId: string, rowIndexes: number[],
+  rawConfig: string | null, runId: string, userId: string, rowIndexes: number[], hasSecretsScope: boolean,
 ): Map<number, { answered_by: string | null; cost_usd: number | null; trace: unknown }> | null {
   const config = waterfallConfigOf(rawConfig);
   if (!config || rowIndexes.length === 0) return null;
   const labels = new Map(config.waterfall.steps.map(s => [s.id, s.label]));
-  const rows = db.prepare(`SELECT row_index, response_data, cost_usd FROM http_results
+  const rows = db.prepare(`SELECT row_index, response_data, extracted_fields, cost_usd FROM http_results
     WHERE run_id = ? AND user_id = ? AND row_index IN (SELECT value FROM json_each(?))`)
     .all(runId, userId, JSON.stringify(rowIndexes)) as Array<{ row_index: number; response_data: string | null;
-      cost_usd: number | null }>;
+      extracted_fields: string | null; cost_usd: number | null }>;
+  const mask = answersNeedSecrets(runId, userId, hasSecretsScope) !== null;
   const out = new Map<number, { answered_by: string | null; cost_usd: number | null; trace: unknown }>();
   for (const r of rows) {
     const trace = storedTrace(r.response_data);
     out.set(r.row_index, {
       answered_by: trace?.answered_by ? labels.get(trace.answered_by) ?? null : null, cost_usd: r.cost_usd,
-      trace: trace?.steps ?? null,
+      trace: !trace ? null : mask ? maskTrace(trace.steps, cellsOf(r.extracted_fields)) : trace.steps,
     });
   }
   return out;

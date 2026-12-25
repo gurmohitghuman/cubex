@@ -91,31 +91,36 @@ function keepColumn(t: TestRecord, column: string, fill: Fill, pairs: Pair[]): n
   const resultIn = db.prepare(`SELECT id, status FROM ${r.results} WHERE run_id = ? AND row_index = ? AND undone = 0
     ORDER BY rowid DESC LIMIT 1`);
   // The row's newest result: the one its cells hold (an undone one put them back), if a run set up so answered it.
-  const madeNow = (index: number): string | null => {
+  // keyed: that run may have used a saved API key (AI runs never do).
+  const madeNow = (index: number): { id: string; keyed: boolean } | null => {
     for (const run of runs) {
       const res = resultIn.get(run.id, index) as { id: string; status: string } | undefined;
-      if (res) return res.status === 'completed' && same.has(run.id) ? res.id : null;
+      if (!res) continue;
+      return res.status === 'completed' && same.has(run.id)
+        ? { id: res.id, keyed: kind === 'http' && run.saved_keys_used !== 0 } : null;
     }
     return null;
   };
   const kept = pairs.flatMap(p => {
-    const resultId = madeNow(p.test_index);
+    const result = madeNow(p.test_index);
     const stamp = stamper.stamp(p.live_data);
-    return resultId && sameInputs(t, column, stampOf(t, column, p), stamp.fp) ? [{ p, resultId, stamp }] : [];
+    return result && sameInputs(t, column, stampOf(t, column, p), stamp.fp) ? [{ p, result, stamp }] : [];
   });
   if (!kept.length) return 0;
   const runId = uuidv4();
   cloneRow(r.runs, fresh.id, {
     id: runId, setup_only: 0, status: 'completed', total_rows: kept.length, processed_rows: kept.length,
     target_rows: JSON.stringify(kept.map(k => k.p.live_index)), created_at: sqlNow(), updated_at: sqlNow(),
+    // The answers come along, so whether a saved key got them does too (run-saved-keys.ts; http_runs only).
+    saved_keys_used: kept.some(k => k.result.keyed) ? 1 : 0,
   });
   const writes = [column, ...fillMakes(fill, column).filter(c => c !== column)];
-  for (const { p, resultId, stamp } of kept) {
+  for (const { p, result, stamp } of kept) {
     const data = parseRowData(p.test_data);
     const cells = writes.map(c => [c, data[c] === undefined || data[c] === null ? '' : String(data[c])] as
       [string, string]);
     writeRunCells({ kind, id: runId }, t.sheet_id, t.user_id, p.live_index, cells, stamp);
-    cloneRow(r.results, resultId, { id: uuidv4(), run_id: runId, row_index: p.live_index, cost_usd: 0,
+    cloneRow(r.results, result.id, { id: uuidv4(), run_id: runId, row_index: p.live_index, cost_usd: 0,
       ...(kind === 'ai' ? { provider_cost_usd: 0 } : {}) });
   }
   // It ran nothing: usage lists what ran (the copy's runs, which paid).

@@ -27,6 +27,7 @@ import type { RunFormulas } from './waterfall-formulas';
 import type { RunLookups } from './waterfall-step-lookup';
 import { keptBody, writeWaterfallRow, type AnswerOf } from './waterfall-row-write';
 import type { HTTPRunRow } from './http-runner-status';
+import { keysOfKeptAnswer } from './run-saved-keys';
 
 export interface WaterfallRowCtx {
   run: HTTPRunRow;
@@ -90,7 +91,6 @@ function traceOf(step: WaterfallStep, r: StepRun, ms: number): TraceStep {
   };
 }
 
-
 // Returns whether the row's result was written.
 // ring: its run's ring of waits fails the row (services/run-input-gate.ts): no step is asked, and only its
 // failed cells and result are written (the answers it kept and the run's tallies are left as they are).
@@ -134,7 +134,7 @@ export async function processWaterfallRow(c: WaterfallRowCtx, row: RunRow, ring?
       if (kept) r = { ...kept.run, from: 'dry_run', costUsd: 0, aiProviderUsd: 0, body: undefined };
     }
     const paid = step.choices.kind === 'enrichment' || step.choices.kind === 'ai';
-    let since: string | undefined;
+    let since: string | undefined, keptBy = own?.runId;
     if (!r && retryFailed && (paid || step.check?.built.kind === 'verify')) {
       // A paid miss, or a value its check rejected or couldn't run on: the check runs again
       // below (a verify from its kept verdict, at $0).
@@ -147,8 +147,11 @@ export async function processWaterfallRow(c: WaterfallRowCtx, row: RunRow, ring?
         };
         if (k.verdict && k.value) verdicts.set(k.value.toLowerCase(), k.verdict);
         since = last.since;
+        keptBy = last.runId;
       }
     }
+    // What another run got with a saved key stays behind the 'secrets' scope in this one.
+    if (keptBy && step.choices.kind === 'http') keysOfKeptAnswer(c.run.id, userId, keptBy);
     if (!r) {
       const res = await callStep(c, step, row, inputs);
       if (res === STOP) return false;

@@ -14,18 +14,27 @@ import { waitForRunChange } from './run-status-wait';
 import { startWaterfallDryRun } from './waterfall-dry-run';
 import { replayKeysRefusal } from './waterfall-run-start';
 import { readDryRun, type DryRunView } from './waterfall-dry-read';
+import { maskTrace } from '../lib/waterfall/agent-mask';
+import { answersNeedSecrets } from './run-saved-keys';
 import type { ServiceAnswer } from '../mcp/tool-outputs';
 
 type Json = Record<string, unknown>;
 export type WaterfallAnswer = ServiceAnswer<'waterfall_column'>;
 const ENDED = new Set(['completed', 'failed', 'cancelled', 'paused']);
 
-export function dryRunJson(v: DryRunView) {
+// masked: for a caller without 'secrets', when the run used a saved key: a dry run writes no cell, so nothing an
+// HTTP step got is shown, the row's answer included (lib/waterfall/agent-mask.ts maskTrace).
+const NO_CELLS: ReadonlySet<string> = new Set();
+export function dryRunJson(v: DryRunView, masked = false) {
   const ended = ENDED.has(v.run.status) && !v.run.starting;
+  const rows = masked ? v.rows.map(r => {
+    const steps = maskTrace(r.steps, NO_CELLS);
+    return { ...r, steps, value: steps.find(s => s.outcome === 'answered')?.value ?? '' };
+  }) : v.rows;
   return {
     dry_run: true, run_id: v.run.id, status: v.run.status, ...(v.run.message ? { message: v.run.message } : {}),
     column: v.column, ...(v.only ? { test_step: v.only.label } : {}), spent_usd: v.run.spent.total_usd,
-    rows: v.rows.map(r => ({
+    rows: rows.map(r => ({
       row_id: r.row_id, inputs: r.inputs, done: r.done, ...(r.gone ? { gone: true } : {}), value: r.value,
       answered_by: r.answered_by,
       cost_usd: r.cost_usd,
@@ -90,5 +99,6 @@ export async function answerDryRun(
   }
   const view = readDryRun(c.userId, runId);
   if (!view) return { fail: 'not_found', message: 'The dry run went missing.' };
-  return { ok: { ...dryRunJson(view), ...(replayed ? { replayed: true } : {}) }, started: !replayed };
+  const masked = answersNeedSecrets(runId, c.userId, c.scopes.has('secrets')) !== null;
+  return { ok: { ...dryRunJson(view, masked), ...(replayed ? { replayed: true } : {}) }, started: !replayed };
 }

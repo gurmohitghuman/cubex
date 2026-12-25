@@ -87,7 +87,10 @@ export const fillRoutes = (): RouteDoc[] => [
     method: 'post', path: '/sheets/{id}/enrichment-fields', operationId: 'addEnrichmentField', tag: 'enrich',
     scope: 'write', summary: "Add a column from an enrichment's stored answers. It fills in the background.",
     body: actionBody('stored_answers', ADD_COLUMN_INPUT, { omit: ['sheet_id'], strict: true }),
-    responses: { 202: 'The column is filling.' },
+    responses: {
+      202: 'The column is filling.',
+      403: "A column whose requests used a saved key, from a token without secrets.",
+    },
   }),
   op({
     method: 'get', path: '/sheets/{id}/enrichment-list-fields', operationId: 'getListFields', tag: 'enrich',

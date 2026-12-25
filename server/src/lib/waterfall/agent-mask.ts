@@ -6,6 +6,7 @@
 // masked value never goes to a request the caller chose.
 import { maskUrlSecrets } from '../column-details';
 import type { HttpChoices } from './config';
+import { stepCell, type TraceStep } from './trace';
 
 type Json = Record<string, unknown>;
 export const MASKED = '…';
@@ -16,6 +17,26 @@ export function maskHttpStep(c: HttpChoices): { url: string; headers: Record<str
     headers: Object.fromEntries(Object.keys(c.headers).map(k => [k, MASKED])),
     body: c.body === null || c.body === '' ? c.body : MASKED,
   };
+}
+
+// A trace as such a caller reads it when the run used a saved key: an HTTP step's value only as one of the row's
+// cells the run wrote (cells; a dry run writes none). Anything else is here alone, so it is left out, with what a
+// check made of it, and the step says why: a value that wasn't an answer, one its check couldn't run on (the cell
+// says so instead), one whose column is gone. An error's reason stays: it is the row's error message too.
+// The run is what keeps that a key was used, so all its HTTP steps are read this way.
+export const HIDDEN_DETAIL = "What came back isn't shown: this run used a saved API key, so reading it needs the "
+  + "'secrets' scope.";
+export function maskTrace(steps: TraceStep[], cells: ReadonlySet<string>): TraceStep[] {
+  return steps.map(step => {
+    if (step.kind !== 'http' || step.value === undefined) return step;
+    const { value: _value, check, detail, ...rest } = step;
+    const cell = step.outcome === 'answered' || step.outcome === 'rejected' ? stepCell(step) : '';
+    if (cell !== '' && cells.has(cell)) return { ...step, value: cell };
+    return {
+      ...rest, detail: step.outcome === 'error' && detail ? `${detail} ${HIDDEN_DETAIL}` : HIDDEN_DETAIL,
+      ...(check ? { check: { outcome: check.outcome, cost_usd: check.cost_usd } } : {}),
+    };
+  });
 }
 
 const hasMask = (v: unknown): boolean => typeof v === 'string' && v.includes(MASKED);

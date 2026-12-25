@@ -67,7 +67,8 @@ export const ENRICH_GUIDES: Record<string, ToolGuide> = {
         + 'the fields) skips a result whose value matches a row added before. The column keeps these fields, so '
         + 'control_run rerun mode "empty" then runs the rest of the rows. Adding them costs nothing here, but '
         + 'auto-runs on the destination sheet fill new rows there: auto_run lists them, as for append_rows.',
-      'Both need the write scope.',
+      'Both need the write scope. add_column needs the secrets scope too when the column\'s requests used a saved API '
+        + 'key.',
     ],
   },
   set_auto_run: {

@@ -25,6 +25,7 @@ import { columnRunActive } from './autorun-entry';
 import { runFieldJob } from './answer-field-fill';
 import { FIELD_FILLING } from '../lib/field-fill-columns';
 import type { RunFail } from './run-shared';
+import { columnAnswersNeedSecrets } from './run-saved-keys';
 import { isWaterfallConfig } from '../lib/waterfall/config';
 import { logSheetChange } from '../lib/change-log';
 
@@ -86,8 +87,9 @@ function addToNewestRun(run: RunDetail, userId: string, name: string, path: stri
   db.prepare('UPDATE http_runs SET config = ? WHERE id = ? AND user_id = ?').run(JSON.stringify(next), run.id, userId);
 }
 
+// caller: a token without 'secrets' can't make cells of what a request with a saved key got (run-saved-keys.ts).
 export async function addAnswerField(
-  userId: string, sheetId: string, input: AddFieldInput,
+  userId: string, sheetId: string, input: AddFieldInput, caller: { hasSecretsScope: boolean },
 ): Promise<AddFieldOutcome> {
   const busy = sheetBusyWith(sheetId);
   if (busy) return { fail: 'conflict', message: busyMessage(busy) };
@@ -96,6 +98,8 @@ export async function addAnswerField(
   if (!path.ok) return bad(path.reason ?? 'That path is not valid.');
   const owner = columnRuns(sheetId, userId, input.column);
   if (!owner) return bad(`"${input.column}" isn't an enrichment or HTTP API column.`);
+  const needsSecrets = columnAnswersNeedSecrets(sheetId, userId, owner.statusColumn, caller.hasSecretsScope);
+  if (needsSecrets) return { fail: 'forbidden', message: needsSecrets };
   const runs = statusColumnRuns(sheetId, userId, owner.statusColumn);
   const newest = runs.length ? runDetail(runs[0].id, userId) : null;
   if (!newest) return bad(`"${input.column}" isn't an enrichment or HTTP API column.`);

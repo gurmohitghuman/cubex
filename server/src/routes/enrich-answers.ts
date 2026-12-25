@@ -49,7 +49,7 @@ router.post('/sheets/:id/fields', async (req: AuthRequest, res) => {
     if (b.row !== undefined && b.row !== null && row === null) {
       return res.status(400).json({ error: 'row is not valid' });
     }
-    const out = await addAnswerField(req.userId!, id, { column, jsonPath, name, row });
+    const out = await addAnswerField(req.userId!, id, { column, jsonPath, name, row }, { hasSecretsScope: true });
     if ('fail' in out) return res.status(runFailHttpStatus(out)).json({ error: out.message });
     res.json(out.ok);
   } catch (error) {

@@ -7,10 +7,11 @@
 // one synchronous step, so nothing moves under it; the step must be idempotent.
 // A walk that writes (the prunes) gives its slices to a bulk writer: each is
 // one transaction, its WAL copied back on the checkpoint worker's thread
-// (lib/bulk-slices.ts). One that only reads (the size) yields between them.
+// (lib/bulk-slices.ts). One that only reads yields between them; one that only needs the rows to hold still (sheet:
+// 'still') goes on while the sheet is tried on a copy, which can stay so for days.
 import { db } from '../lib/db';
 import { ANSWER_PRUNE_SLICE } from '../lib/constants';
-import { sheetBusyWith } from '../lib/sheet-busy';
+import { rowsMovingOn, sheetBusyWith } from '../lib/sheet-busy';
 import { yieldToRequests } from '../lib/slices';
 import type { BulkWriter } from '../lib/bulk-slices';
 
@@ -27,6 +28,7 @@ export interface RunWalk {
   restarted?: () => void;
   // A walk that writes: each slice one transaction of this bulk writer (`step` writes flat in it).
   bulk?: BulkWriter;
+  sheet?: 'still';
 }
 
 const generationOf = (sheetId: string, userId: string): number | null =>
@@ -41,7 +43,7 @@ export async function walkRunResults(w: RunWalk): Promise<'done' | 'busy'> {
   let pos = w.from;
   // One slice: how the walk ends, or null while more are left.
   const slice = (): 'done' | 'busy' | null => {
-    if (sheetBusyWith(w.sheetId)) return 'busy';
+    if (w.sheet === 'still' ? rowsMovingOn(w.sheetId) : sheetBusyWith(w.sheetId)) return 'busy';
     const generation = generationOf(w.sheetId, w.userId);
     if (generation === null) return 'done';   // the sheet is gone, and its runs with it
     const moved = pos.generation !== generation && pos.cursor > -1;

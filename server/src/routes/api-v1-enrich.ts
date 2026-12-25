@@ -74,7 +74,7 @@ router.post('/sheets/:id/enrichment-runs', requireScope('run'), handle('start th
 
 // POST /v1/sheets/:id/enrichment-fields {column, json_path, column_name, row_id?}
 router.post('/sheets/:id/enrichment-fields', requireScope('write'), handle('add the column', async (req, res) => {
-  const out = await agentAddField(req.userId!, req.params.id, body(req));
+  const out = await agentAddField(req.userId!, req.params.id, body(req), req.tokenScopes?.has('secrets') === true);
   return 'ok' in out ? res.status(202).json(out.ok) : fail(res, out);
 }));
 

@@ -98,7 +98,7 @@ export function registerEnrichManageTools(server: McpServer, ctx: McpAuthCtx) {
     if (action === 'add_column') {
       const { json_path, column_name, row_id } = a;
       const out = await agentAddField(ctx.userId, sheet_id,
-        { column, json_path: json_path!, column_name: column_name!, row_id });
+        { column, json_path: json_path!, column_name: column_name!, row_id }, ctx.scopes.has('secrets'));
       if (!('ok' in out)) return err(out.message);
       return ok({ ...out.ok, changed: changedOf(ctx.userId, [{ sheetId: sheet_id, columns: [out.ok.column],
         moreComing: true }]) });

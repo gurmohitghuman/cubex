@@ -28,6 +28,7 @@ import { httpRerunChecks } from './http-rerun-checks';
 import { NO_TARGET_ROWS, type RerunScope } from './rerun-targets';
 import { resolveRerunTargets, type RerunMode } from './ai-rerun-modes';
 import { logRunStarted } from '../lib/change-log';
+import { savedKeysAtStart } from './run-saved-keys';
 import { actorTokenId } from '../lib/actor';
 
 // rowIndices: an explicit subset, which wins over mode; firstRows / withinRows
@@ -95,11 +96,12 @@ export async function rerunHttpColumn(userId: string, p: HttpRerunParams): Promi
         : (latestRun.allow_secrets ?? 1);
       db.prepare(`
         INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name, target_rows,
-          allow_secrets, placeholder_work, access_token_id)
-        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, 'seeding', ?)
+          allow_secrets, saved_keys_used, placeholder_work, access_token_id)
+        VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, 'seeding', ?)
       `).run(
         newRunId, p.sheetId, userId, JSON.stringify(config), targets.length,
         cleanMaster, JSON.stringify(targets), cloneAllowSecrets,
+        savedKeysAtStart(userId, config, cloneAllowSecrets),
         // A rerun is done for whoever asks for it (lib/actor.ts), not the run it repeats.
         actorTokenId(),
       );

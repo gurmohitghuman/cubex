@@ -86,8 +86,8 @@ export async function startEnrichmentRun(
         appendColumnsToOrder(sheetId, userId, runColumns);
         // allow_secrets 0: an enrichment never reads saved API keys.
         db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,
-            target_rows, allow_secrets, placeholder_work, dest_sheet_id, access_token_id)
-          VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, 0, 'seeding', ?, ?)`)
+            target_rows, allow_secrets, saved_keys_used, placeholder_work, dest_sheet_id, access_token_id)
+          VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, 0, 0, 'seeding', ?, ?)`)
           .run(runId, sheetId, userId, JSON.stringify(config), statusColumn, destSheetId, actorTokenId());
         // Every output is linked to THIS run, also on a column a run already made:
         // clearing a stopped run's ⏳ and the column delete/rename guards find a

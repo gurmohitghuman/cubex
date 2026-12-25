@@ -54,7 +54,7 @@ export function keysProblem(
   }
   const keys = savedKeyRefsInRun(userId, p.config);
   if (keys.length && !hasSecretsScope) return stepKeysRefusal(keys);
-  // A run that reads no saved key can never read one (a key made later included).
+  // A run that reads no saved key can never read one (a key made later included). So this is its saved_keys_used too.
   return { allowSecrets: keys.length ? 1 : 0 };
 }
 
@@ -65,7 +65,9 @@ const stepKeysRefusal = (keys: string[]): RunFail => ({
 
 // A replay answers only a token the start would accept for its scopes: without 'secrets', a run whose HTTP steps
 // read a saved key gets keysProblem's refusal, by the same test on the setup that run was started with (it may
-// come from the column's earlier run, so the arguments alone can't tell). Writes nothing.
+// come from the column's earlier run, so the arguments alone can't tell). Writes nothing. The keys' names now
+// decide, as docs/mcp.md says: a start answers ids and limits only, and a dry run's answer leaves out by itself what
+// a key since renamed or deleted got (waterfall-token-dry.ts).
 export function replayKeysRefusal(userId: string, runId: string, hasSecretsScope: boolean): RunFail | null {
   if (hasSecretsScope) return null;
   const stored = db.prepare('SELECT config FROM http_runs WHERE id = ? AND user_id = ?').pluck()
@@ -113,9 +115,10 @@ export async function startWaterfallRun(
       if (current.size + added.length > MAX_COLUMNS_PER_SHEET) { capNeeded = added.length; return; }
       appendColumnsToOrder(sheetId, userId, p.newColumns);
       db.prepare(`INSERT INTO http_runs (id, sheet_id, user_id, config, status, total_rows, master_column_name,
-          target_rows, allow_secrets, placeholder_work, access_token_id)
-        VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, ?, 'seeding', ?)`)
-        .run(runId, sheetId, userId, JSON.stringify(p.config), p.resultColumn, keys.allowSecrets, actorTokenId());
+          target_rows, allow_secrets, saved_keys_used, placeholder_work, access_token_id)
+        VALUES (?, ?, ?, ?, 'pending', 0, ?, NULL, ?, ?, 'seeding', ?)`)
+        .run(runId, sheetId, userId, JSON.stringify(p.config), p.resultColumn, keys.allowSecrets, keys.allowSecrets,
+          actorTokenId());
       // Every output is linked to THIS run: clearing a stopped run's ⏳ and the
       // column delete/rename guards find a run's columns through its associations.
       const assoc = db.prepare(`INSERT INTO http_column_associations

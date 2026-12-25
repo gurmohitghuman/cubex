@@ -16,7 +16,11 @@ const SCOPE_OPTIONS: Array<{ scope: AccessTokenScope; label: string; hint: strin
     hint: "Read tables, sheets, and rows; see saved API key names and where they're used, never their values" },
   { scope: 'write', label: 'Write', hint: 'Create and edit tables, columns, and rows' },
   { scope: 'run', label: 'Run', hint: 'Start and control AI and HTTP enrichment runs' },
-  { scope: 'secrets', label: 'Use saved API keys', hint: 'Let runs started with this token reference your saved API keys (/key_name)' },
+  {
+    scope: 'secrets',
+    label: 'Use saved API keys',
+    hint: 'Start runs that use your saved API keys (/key_name), and read the whole answers those requests got',
+  },
 ]
 
 const EXPIRY_OPTIONS = [
