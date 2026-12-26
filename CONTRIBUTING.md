@@ -31,13 +31,14 @@ CI splits the unit tests over 3 runners on each platform, each taking every thir
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.
 
+To show that a test catches what it is for, `node scripts/unit-faults.mjs faults.json <test name>` puts one fault at a
+time into a copy of your checkout, 4 copies at once, and says for each whether the test caught it, missed it, or shows
+nothing (`BROKEN`: the changed file can't even be read). For a test that measures time, set `FAULTS_JOBS=1`. The
+script's first lines say what goes in `faults.json`.
+
 The end-to-end runner builds only what changed: the server or the client is kept when its sources and built files are
 exactly those of its last build. After editing a package in `node_modules` by hand, delete `client/dist` or
 `server/dist`: that change isn't seen. `npm run e2e -- --no-build` skips even that check.
-
-To show that a test catches what it is for, `node scripts/unit-faults.mjs faults.json <test name>` puts one fault at a
-time into a copy of your checkout and says which ones the test caught, 4 copies at once. The script's first lines say
-what goes in `faults.json`.
 
 The end-to-end suite needs Playwright: run `npm install --no-save @playwright/test`, then `npx playwright install chromium`.
 
