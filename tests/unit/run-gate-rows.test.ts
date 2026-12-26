@@ -144,8 +144,11 @@ await ok('the run\'s own brake ends the wait: the rows that waited send nothing 
     const going = processHTTPRun(id, 0)
     while (arrived < before + 5) await sleep(5)
     const h = await hold(sid, 8)
-    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('the run never paused')), 4_000))
-    await Promise.race([going, timeout])
+    let late: NodeJS.Timeout | undefined
+    const timeout = new Promise((_, reject) => {
+      late = setTimeout(() => reject(new Error('the run never paused')), 4_000)
+    })
+    await Promise.race([going, timeout]).finally(() => clearTimeout(late))
     assert.deepEqual(httpRun(id).status, 'paused')
     assert.equal(httpRun(id).pause_reason, 'provider_errors')
     h.finish(i => `New ${i}`)

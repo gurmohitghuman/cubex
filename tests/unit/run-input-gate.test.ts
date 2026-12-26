@@ -16,12 +16,15 @@ import { v4 as uuid } from 'uuid'
 if (!process.env.DB_PATH) { console.error('Refusing to run without a throwaway DB_PATH set.'); process.exit(1) }
 // A run that parks is picked up again soon (lib/run-park.ts): read before the server's modules load.
 process.env.RUN_PARK_MS = '200'
+// A row that waits looks again this often (1 s for a server).
+const LOOK_MS = 100
+process.env.RUN_INPUT_WAIT_POLL_MS = String(LOOK_MS)
 process.env.SIDEQUEST_POLL_MS = '50'
 
-// The stand-in: the API keeps each request's body and answers {"ok": "yes"} after `delayMs`; OpenRouter lists one
-// model and keeps each prompt.
+// The stand-in: the API keeps each request's body and answers {"ok": "yes"}, once `answerWhen` is over; OpenRouter
+// lists one model and keeps each prompt.
 const sent: string[] = []
-let delayMs = 0, arrived = 0
+let answerWhen = Promise.resolve(), arrived = 0
 const MODEL = 'test/model'
 const stand = http.createServer((req, res) => {
   const chunks: Buffer[] = []
@@ -42,7 +45,7 @@ const stand = http.createServer((req, res) => {
       return
     }
     arrived++
-    setTimeout(() => { sent.push(body); res.end('{"ok":"yes"}') }, delayMs)
+    void answerWhen.then(() => { sent.push(body); res.end('{"ok":"yes"}') })
   })
 })
 await new Promise<void>(r => stand.listen(0, '127.0.0.1', r))
@@ -108,15 +111,23 @@ const statusOf = (id: string) => db.prepare('SELECT status FROM http_runs WHERE 
 const errors = (id: string) => db.prepare('SELECT error_message FROM http_results WHERE run_id = ? ORDER BY row_index')
   .pluck().all(id)
 const body = (answer: string, name: string) => JSON.stringify({ answer, name })
-// The first row goes out (slowly), Answer is taken meanwhile: the rows read with it are already in memory.
+// Until the run's rows wait for the run holding a column they read (its waiting_on says so), then for some more looks.
+async function rowsWait(table: 'http_runs' | 'ai_runs', id: string) {
+  const waits = () => db.prepare(`SELECT waiting_on FROM ${table} WHERE id = ?`).pluck().get(id) !== null
+  for (let i = 0; !waits() && i < 2_000; i++) await sleep(5)
+  assert.ok(waits(), 'its rows never waited')
+  await sleep(5 * LOOK_MS)
+}
+// The first row goes out, and Answer is taken before it is answered: the rows read with it are already in memory.
 async function midRun(sid: string, id: string) {
-  delayMs = 400
+  let answer!: () => void
+  answerWhen = new Promise<void>(r => { answer = r })
   const from = sent.length, before = arrived
   const going = processHTTPRun(id, 0)
   while (arrived === before) await sleep(5)
   const h = await hold(sid)
-  await sleep(1600)
-  delayMs = 0
+  answer()
+  await rowsWait('http_runs', id)
   assert.deepEqual(sent.slice(from), [body('Old A', 'ada')], 'only the row sent before the hold')
   assert.deepEqual(cells(sid, 'Ask').slice(1), [PLACEHOLDER, PLACEHOLDER], 'the rest wait, ⏳')
   assert.equal(statusOf(id), 'running')
@@ -141,7 +152,7 @@ await ok('a column a stopped run is still putting back: the rows wait for the cl
     const id = await askRun(sid)
     const { h, going, from } = await midRun(sid, id)
     h.stop()
-    await sleep(1200)
+    await sleep(5 * LOOK_MS)
     assert.deepEqual(sent.slice(from), [body('Old A', 'ada')], 'still waiting while the clear goes on')
     await h.back()
     assert.deepEqual(cells(sid, 'Answer'), ['Old A', 'Old B', 'Old C'])
@@ -194,14 +205,17 @@ await ok('two running HTTP API runs whose requests read each other\'s columns: b
       VALUES (?,?,?,?,'pending','Answer',3)`).run(other, sid, uid, JSON.stringify(reads))
     await seed(sid, 'http', other, ['Answer'])
     const from = sent.length
-    const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('the runs never ended')), 15_000))
+    let late: NodeJS.Timeout | undefined
+    const timeout = new Promise((_, reject) => {
+      late = setTimeout(() => reject(new Error('the runs never ended')), 15_000)
+    })
     // A run that parks is run again after its delay, as its snoozed job would be.
     const toEnd = async (id: string) => {
       for (let parked = await processHTTPRun(id, 0); parked; parked = await processHTTPRun(id, 0)) {
         await sleep(parked.parkMs)
       }
     }
-    await Promise.race([Promise.all([toEnd(ask), toEnd(other)]), timeout])
+    await Promise.race([Promise.all([toEnd(ask), toEnd(other)]), timeout]).finally(() => clearTimeout(late))
     assert.ok(!['pending', 'running'].includes(statusOf(ask) as string), `Ask is ${statusOf(ask)}`)
     assert.ok(!['pending', 'running'].includes(statusOf(other) as string), `the other is ${statusOf(other)}`)
     assert.ok(sent.slice(from).every(b => !b.includes('⏳')), JSON.stringify(sent.slice(from)))
@@ -218,7 +232,7 @@ await ok('a running AI run whose prompt reads a column a later run fills: its ro
   const h = await hold(sid)
   const from = sent.length
   const going = processAIRun(ai, 0)
-  await sleep(1600)
+  await rowsWait('ai_runs', ai)
   assert.deepEqual(sent.slice(from), [], 'no call while Answer is held')
   assert.deepEqual(cells(sid, 'Hi'), [PLACEHOLDER, PLACEHOLDER])
   h.finish(['New A', 'New B'])

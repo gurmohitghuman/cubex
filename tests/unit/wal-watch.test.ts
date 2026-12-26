@@ -78,33 +78,54 @@ await ok('started: SQLite\'s own checkpoint waits for the room here and on a con
   assert.equal(theirs, room)
 })
 
-// Commits of one 3 KB row (about 3 frames each), `gapMs` after every 25 (0: a yield only, so the watch's timer
-// still fires), until `frames` frames are written. What the probe saw and the worker did.
-async function writeHere(frames: number, gapMs: number) {
+// A writer with gaps writes a little every 40 ms, about 1,500 frames a second, still far more than autosaves and
+// webhooks write, until the worker has started the WAL over once under those writes. Then, to be done sooner, as fast
+// as it can: each time the WAL holds a burst (past the watch's mark, well under the room) it writes nothing until the
+// worker has started it over. One not started over in a minute fails the test (a checkpoint on Windows has taken 30 s).
+const GAP_MS = 40
+const BURST_FRAMES = 2 * DB_AUTO_CHECKPOINT_FRAMES
+const STARTED_OVER_MS = 60_000
+// Commits of one 3 KB row (about 3 frames each), a pause after every 25 (with no gaps a yield only, so the watch's
+// timer still fires), until `frames` frames are written. What the probe saw and the worker did.
+async function writeHere(frames: number, gaps: boolean) {
   await settled()
   probe.reset()
-  let written = 0
+  let written = 0, light = gaps
+  const k = takeWalCheckpointerStats()
+  // What the worker did since the last look, added up. Its own start-overs are counted, not a WAL found shorter: SQLite
+  // starts one over itself, in a commit here, once every frame is copied.
+  const count = () => {
+    const more = takeWalCheckpointerStats()
+    for (const what of Object.keys(k) as Array<keyof typeof k>) k[what] += more[what]
+  }
   for (let i = 0; written < frames; i++) {
     const before = walState()!.log
     db.transaction(() => { insert.run(big) }).immediate()
     const after = walState()!.log
     written += after > before ? after - before : after
-    if (i % 25 === 24) await sleep(gapMs)
+    if (i % 25 !== 24) continue
+    await sleep(light ? GAP_MS : 0)
+    if (light) { count(); light = k.restarts === 0 }
+    if (!gaps || light || walState()!.log < BURST_FRAMES) continue
+    for (const end = Date.now() + STARTED_OVER_MS; walState()!.log >= DB_AUTO_CHECKPOINT_FRAMES;) {
+      assert.ok(Date.now() < end, `the WAL was not started over: ${JSON.stringify(walState())}`)
+      await sleep(10)
+    }
   }
   await sleep(WAL_WATCH_MS + 100)
   await walCheckpointerIdle()
   const w = probe.read()
-  const k = takeWalCheckpointerStats()
+  count()
   console.log(`      ${w.transactions} commits, ${written} frames, WAL peak ${w.mostWalFrames} frames; worker: `
     + `${k.checkpoints} checkpoints, ${k.restarts} start-overs`)
   return { w, k }
 }
 
-// About 1,500 frames a second, still far more than autosaves and webhooks write; past the room in all, so SQLite's
-// own checkpoint here would have run if the worker hadn't started the WAL over on the way.
+// Past the room in all, so SQLite's own checkpoint here would have run if the worker hadn't started the WAL over on the
+// way.
 await ok('light writes here, with gaps: the worker copies them back and starts the WAL over; nothing here',
   async () => {
-    const { w, k } = await writeHere(room + 3000, 40)
+    const { w, k } = await writeHere(room + 3000, true)
     assert.ok(k.checkpoints >= 1 && k.restarts >= 1 && k.onThisThread === 0, JSON.stringify(k))
     assert.equal(w.checkpoints, 0, 'checkpoints run on this connection')
     assert.equal(w.ownCheckpoints, 0, 'commits here that ran SQLite\'s own checkpoint')
@@ -118,7 +139,7 @@ await ok('light writes here, with gaps: the worker copies them back and starts t
 // started over on the worker.
 await ok('a stream with no gap: copied back on the worker, started over there once it ends, nothing on this thread',
   async () => {
-    const { w, k } = await writeHere(room + 3000, 0)
+    const { w, k } = await writeHere(room + 3000, false)
     // How many checkpoints depends on the disk: one can be all, when the stream reaches the room and SQLite's own
     // checkpoint there (the backstop) does the rest, and the worker starts the WAL over once the stream ends.
     assert.ok(k.checkpoints >= 1 && k.onThisThread === 0, JSON.stringify(k))
@@ -129,21 +150,29 @@ await ok('a stream with no gap: copied back on the worker, started over there on
 
 // Its connection's WAL size read after each of its commits: SQLite's own checkpoint runs only in a commit that
 // leaves the WAL at its mark or past it, so a most under the room means none ran on that thread. It writes past the
-// room in all (6,000 rows, with gaps as a run's results come), so that holds only if the watch had the worker start
-// the WAL over on the way.
+// room in all (6,000 rows, with gaps as above), so that holds only if the watch had the worker start the WAL over on
+// the way.
 await ok('a writer on another thread: never at its own mark, what it wrote copied back on the worker', async () => {
   await settled()
   const theirs = await onAThread<{ auto: number; most: number; frames: number }>(`
     const ins = db.prepare('INSERT INTO watch_rows (v) VALUES (?)');
     const state = () => db.pragma('wal_checkpoint(NOOP)')[0];
-    let most = 0, frames = 0;
+    let most = 0, frames = 0, last = 0, light = true;
     for (let i = 0; i < 6000; i++) {
       const before = state().log;
       ins.run(${JSON.stringify(big)});
       const after = state().log;
       most = Math.max(most, after);
       frames += after > before ? after - before : after;
-      if (i % 25 === 24) await new Promise(r => setTimeout(r, 40));
+      if (after < last) light = false;
+      last = after;
+      if (i % 25 !== 24) continue;
+      await new Promise(r => setTimeout(r, light ? ${GAP_MS} : 0));
+      if (light || state().log < ${BURST_FRAMES}) continue;
+      for (const end = Date.now() + ${STARTED_OVER_MS}; state().log >= ${DB_AUTO_CHECKPOINT_FRAMES};) {
+        if (Date.now() > end) throw new Error('the WAL was not started over: ' + JSON.stringify(state()));
+        await new Promise(r => setTimeout(r, 10));
+      }
     }
     send({ auto: db.pragma('wal_autocheckpoint', { simple: true }), most, frames });`)
   await sleep(WAL_WATCH_MS + 100)

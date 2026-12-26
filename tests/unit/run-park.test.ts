@@ -187,8 +187,10 @@ await ok('a parked run acts as a queued one: a pause holds it and its snoozed jo
   const sid = await scene()
   const r = await reader(sid, 'Parked')
   await rerunFit(sid)
-  const stuck = new Promise((_, reject) => setTimeout(() => reject(new Error('it never parked')), 5_000))
-  const parked = await Promise.race([new HTTPRunJob().run(r, 0), stuck]) as { type?: string } | undefined
+  let late: NodeJS.Timeout | undefined
+  const stuck = new Promise((_, reject) => { late = setTimeout(() => reject(new Error('it never parked')), 5_000) })
+  const parked = await Promise.race([new HTTPRunJob().run(r, 0), stuck])
+    .finally(() => clearTimeout(late)) as { type?: string } | undefined
   assert.equal(parked?.type, 'snooze')
   assert.equal(statusOf(r), 'pending')
   assert.deepEqual(pauseRun('http', r, uid), { ok: true })
