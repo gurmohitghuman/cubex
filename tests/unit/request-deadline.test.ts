@@ -85,25 +85,30 @@ await new Promise(r => server.once('listening', r))
 const port = (server.address() as AddressInfo).port
 const cookie = `cubex_session=${signToken({ userId: uid, sessionEpoch: 0 })}`
 
-// How late this process's timers have run in all: a busy machine holds the server's deadline, which is one of them, and
-// what follows it back as long, so a hang-up is allowed that much more.
+// How long this process was held in all: a busy machine holds the server's deadline, one of its timers, and what
+// follows it back as long, so a hang-up is allowed that much more. Only beats over 20 ms late count: Windows' clock
+// makes every timer up to 16 ms late, which would add up here to seconds, while a deadline is late by it only once.
 let late = 0
 let beat = Date.now()
-setInterval(() => { late += Math.max(0, Date.now() - beat - 50); beat = Date.now() }, 50).unref()
+setInterval(() => {
+  const by = Date.now() - beat - 50
+  if (by > 20) late += by
+  beat = Date.now()
+}, 50).unref()
 
 // A request on a raw socket, its body sent `chunk` bytes every `everyMs`. Unless `close`, it asks to keep the
 // connection open, so it ends only when the server hangs up. With `lingerMs`, it goes on sending that long after
 // the answer comes, server hung up or not, then ends its side. status: the answer's (0 if none); ms: from the
-// headers to the hang-up (the test gives up at 8 s); late: how late timers ran meanwhile; reset: the server reset the
-// connection.
-type Sent = { status: number; ms: number; late: number; sent: number; body: string; reset: boolean }
+// headers to the hang-up; gaveUp: the server hadn't hung up after 8 s, so the test did; late: how long the process was
+// held meanwhile; reset: the server reset the connection.
+type Sent = { status: number; ms: number; gaveUp: boolean; late: number; sent: number; body: string; reset: boolean }
 function send(method: string, path: string, body: Buffer, o: { chunk: number; everyMs: number; close?: boolean;
   headers?: Record<string, string>; lingerMs?: number }): Promise<Sent> {
   return new Promise(resolve => {
     const sock = net.connect({ port, host: '127.0.0.1', allowHalfOpen: o.lingerMs !== undefined })
     const head = [`${method} ${path} HTTP/1.1`, 'Host: 127.0.0.1', `Content-Length: ${body.length}`,
       ...(o.close ? ['Connection: close'] : []), ...Object.entries(o.headers ?? {}).map(([k, v]) => `${k}: ${v}`)]
-    let text = '', sent = 0, reset = false, answered = false
+    let text = '', sent = 0, reset = false, answered = false, gaveUp = false
     sock.write(head.join('\r\n') + '\r\n\r\n')
     const started = Date.now(), lateBefore = late
     const drip = setInterval(() => {
@@ -115,7 +120,7 @@ function send(method: string, path: string, body: Buffer, o: { chunk: number; ev
       if (due > sent) sock.write(body.subarray(sent, due))
       sent = Math.max(sent, due)
     }, o.everyMs)
-    const giveUp = setTimeout(() => sock.destroy(), 8000)
+    const giveUp = setTimeout(() => { gaveUp = true; sock.destroy() }, 8000)
     sock.on('data', d => {
       text += d.toString()
       if (o.lingerMs === undefined || answered || !text.includes('\r\n\r\n')) return
@@ -127,13 +132,13 @@ function send(method: string, path: string, body: Buffer, o: { chunk: number; ev
       clearInterval(drip)
       clearTimeout(giveUp)
       const status = Number(/^HTTP\/1\.1 (\d{3})/.exec(text)?.[1] ?? 0)
-      resolve({ status, ms: Date.now() - started, late: late - lateBefore, sent,
+      resolve({ status, ms: Date.now() - started, gaveUp, late: late - lateBefore, sent,
         body: text.slice(text.indexOf('\r\n\r\n') + 4), reset })
     })
   })
 }
 const json = { 'Content-Type': 'application/json' }
-const near = (r: Sent, ms: number) => r.ms >= ms - 100 && r.ms < ms + 700 + r.late
+const near = (r: Sent, ms: number) => !r.gaveUp && r.ms >= ms - 100 && r.ms < ms + 700 + r.late
 const csv = (n: number) => Buffer.from('email,note\n'
   + Array.from({ length: n }, (_, i) => `p${i}@x.com,${'n'.repeat(40)}`).join('\n') + '\n')
 const file = csv(2000) // about 100 KB: an upload's deadline is 1 s + 2 s

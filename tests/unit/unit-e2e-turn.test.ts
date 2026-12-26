@@ -61,7 +61,10 @@ function place() {
 }
 const cases: Promise<void>[] = []
 const test = (name: string, fn: (p: ReturnType<typeof place>) => Promise<void>) => {
-  cases.push(fn(place()).then(() => console.log(`  ok - ${name}`)))
+  cases.push(fn(place()).then(() => console.log(`  ok - ${name}`), err => {
+    console.error(`  FAIL - ${name}:`, err)
+    throw err
+  }))
 }
 
 try {
@@ -205,9 +208,9 @@ try {
     }
     assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), other, 'the turn is still the other run\'s')
   })
-  // Every case ends before a failed one is reported.
+  // Every case ends before the test does, each failed one named above.
   const failed = (await Promise.allSettled(cases)).filter(c => c.status === 'rejected')
-  if (failed.length) throw failed[0].reason
+  assert.equal(failed.length, 0, `${failed.length} of ${cases.length} cases failed`)
 } finally {
   for (const child of children) if (child.exitCode === null) child.kill('SIGKILL')
   fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })

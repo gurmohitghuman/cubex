@@ -43,11 +43,40 @@ const status = async (id: string, wait: number) => {
 }
 
 try {
-  // The first call also builds the server's tools: made here, so no case below times it.
+  // The first call of the process, not timed: the ones below are.
   newRun('r0')
   set('r0', "status = 'completed'")
   assert.equal((await status('r0', 3)).run.status, 'completed')
-  // Nine waits in all, of the account's ten: they run side by side, each on its own run.
+  // These three measure how soon a wait ends, so each runs with nothing beside it: /mcp builds a server for every
+  // call, on this thread, and calls made together would count each other's builds.
+  await check('a finish ends the wait at once', async () => {
+    newRun('r2')
+    setTimeout(() => set('r2', "status = 'completed', processed_rows = 100"), 300)
+    const { run, ms } = await status('r2', 3)
+    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+    assert.equal(run.status, 'completed')
+    assert.equal(run.processed_rows, 100)
+  })
+  await check('a pause ends the wait at once, even while rows still move', async () => {
+    newRun('r3')
+    const stop = steady('r3')
+    setTimeout(() => set('r3', "status = 'paused'"), 300)
+    const { run, ms } = await status('r3', 3)
+    stop()
+    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+    assert.equal(run.status, 'paused')
+  })
+  await check('the waterfall dry run\'s wait (no statusOnly) still ends on progress', async () => {
+    newRun('r4')
+    setTimeout(() => set('r4', 'processed_rows = 10'), 300)
+    const started = performance.now()
+    const { run, noSlot } = await waitForRunChange('ai', 'r4', u, 3)
+    const ms = performance.now() - started
+    assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
+    assert.equal(run?.processed_rows, 10)
+    assert.equal(noSlot, undefined)
+  })
+  // These wait the whole 3 s, so they do it side by side: six waits in all, of the account's ten.
   await Promise.all([
     check('a steady run keeps get_run_status waiting the whole time, then answers its progress', async () => {
       newRun('r1')
@@ -57,33 +86,6 @@ try {
       assert.ok(ms >= 2900, `answered after ${ms.toFixed(0)} ms`)
       assert.equal(run.status, 'running')
       assert.ok(run.processed_rows >= 50, `progress ${run.processed_rows}`)
-    }),
-    check('a finish ends the wait at once', async () => {
-      newRun('r2')
-      setTimeout(() => set('r2', "status = 'completed', processed_rows = 100"), 300)
-      const { run, ms } = await status('r2', 3)
-      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-      assert.equal(run.status, 'completed')
-      assert.equal(run.processed_rows, 100)
-    }),
-    check('a pause ends the wait at once, even while rows still move', async () => {
-      newRun('r3')
-      const stop = steady('r3')
-      setTimeout(() => set('r3', "status = 'paused'"), 300)
-      const { run, ms } = await status('r3', 3)
-      stop()
-      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-      assert.equal(run.status, 'paused')
-    }),
-    check('the waterfall dry run\'s wait (no statusOnly) still ends on progress', async () => {
-      newRun('r4')
-      setTimeout(() => set('r4', 'processed_rows = 10'), 300)
-      const started = performance.now()
-      const { run, noSlot } = await waitForRunChange('ai', 'r4', u, 3)
-      const ms = performance.now() - started
-      assert.ok(ms < 1600, `answered after ${ms.toFixed(0)} ms`)
-      assert.equal(run?.processed_rows, 10)
-      assert.equal(noSlot, undefined)
     }),
     check('two open tabs and five waits: every wait waits, and the tabs still get their six slots', async () => {
       const tabs = [acquireLongPollHold(u), acquireLongPollHold(u)]

@@ -105,6 +105,12 @@ async function idsOnceStarted(name: string): Promise<number[] | null> {
   return null
 }
 
+// The same once the runner has ended: a file it stopped before it could start wrote none.
+function idsAfter(name: string, r: { out: string; err: string }): number[] {
+  assert.ok(fs.existsSync(pidsOf(name)), `the file never started: ${r.out}\n${r.err}`)
+  return JSON.parse(fs.readFileSync(pidsOf(name), 'utf8')) as number[]
+}
+
 // The scratch runner on a-never-ends, leading its own process group as a terminal's job does, once that file
 // has written its process ids: the runner, how it ended and what it wrote to stderr, and those ids.
 async function startNeverEnding(name: string) {
@@ -127,13 +133,16 @@ const within20s = (ended: Promise<string>) => new Promise<string>(resolve => {
 })
 
 async function test(name: string, fn: () => Promise<void> | void): Promise<void> {
-  await fn()
+  try { await fn() } catch (err) {
+    console.error(`  FAIL - ${name}:`, err)
+    throw err
+  }
   console.log(`  ok - ${name}`)
 }
 
 async function neverEnds() {
   const r = await run({ UNIT_FILE_TIMEOUT_S: '10', PIDS_FILE: pidsOf('limit') }, 'a-never-ends', 'b-ends')
-  const pids = JSON.parse(fs.readFileSync(pidsOf('limit'), 'utf8')) as number[]
+  const pids = idsAfter('limit', r)
   const left = await leftOver(pids)
   await test('a file that never ends fails by name, and the run goes on and exits 1', () => {
     assert.ok(r.ended, `the run itself never ended: ${r.err}`)
@@ -161,7 +170,7 @@ async function neverEnds() {
 const endsLate = () => test('a file that ends by itself just past its limit is stopped with every process it started',
   async () => {
     const r = await run({ UNIT_FILE_TIMEOUT_S: '10', PIDS_FILE: pidsOf('late') }, 'c-ends-late')
-    const pids = JSON.parse(fs.readFileSync(pidsOf('late'), 'utf8')) as number[]
+    const pids = idsAfter('late', r)
     const left = await leftOver(pids)
     assert.equal(r.status, 1, r.err)
     assert.match(r.err,
@@ -221,11 +230,11 @@ async function limits() {
   })
 }
 
-// Every case ends, its processes stopped, before a failed one is reported.
+// Every case ends, its processes stopped, before the test does; each failed one is named above.
 const waiting = Promise.allSettled([neverEnds(), endsLate()])
-await Promise.all([idsOnceStarted('limit'), idsOnceStarted('late')])
+await Promise.race([waiting, Promise.all([idsOnceStarted('limit'), idsOnceStarted('late')])])
 const others = Promise.allSettled([signals(), limits()])
 const failed = [...await waiting, ...await others].filter(c => c.status === 'rejected')
 fs.rmSync(repo, { recursive: true, force: true })
-if (failed.length) throw failed[0].reason
+assert.equal(failed.length, 0, `${failed.length} of 4 groups of cases failed`)
 console.log('unit-runner-limit: all passed')
