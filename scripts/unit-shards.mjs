@@ -1,14 +1,15 @@
 // Splits test files between CI runners so that the runners end at about the same time: people wait for the last one.
 // The files known to be slow (tests/times.json) are dealt first, each to the share with the least to do so far,
-// then the rest, taken as equal. So every file is on exactly one share, whatever the times say: a wrong time makes a
-// share longer, never a file missing. Each runner works its share out by itself, so nothing here may depend on the
-// machine it runs on, apart from its platform. Used by unit-tests.mjs and e2e-harness.mjs. Plain Node, as they are.
+// then the rest, taken as equal. So every file is on exactly one share: a wrong time makes a share longer, never a file
+// missing, and a time that isn't a number stops the run. Each runner works its share out by itself, so nothing here may
+// depend on the machine it runs on, apart from its platform. Used by unit-tests.mjs and e2e-harness.mjs. Plain Node, as
+// they are.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { aloneFiles, MOST_LANES } from './unit-lanes.mjs';
 
-const TIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'times.json');
+export const TIMES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'tests', 'times.json');
 
 // The share asked for: null when it's unset or empty (every file), or { k, n }. Anything else throws.
 export function parseShard(text, name = 'UNIT_SHARD') {
@@ -26,6 +27,9 @@ export function parseShard(text, name = 'UNIT_SHARD') {
 export function filesOfShard(files, shard, cost = () => 1) {
   if (!shard) return files;
   const costs = new Map(files.map(file => [file, cost(file)]));
+  for (const [file, s] of costs) {
+    if (!Number.isFinite(s) || s < 0) throw new Error(`the time of ${file} must be a number of seconds, not '${s}'`);
+  }
   const load = Array(shard.n).fill(0);
   const mine = new Set();
   // Longest first; the same order everywhere, so files of equal cost go by name.
@@ -56,4 +60,13 @@ export function unitCost(dir, files, times = readTimes(), platform = process.pla
 }
 
 const UNLISTED_SPEC = 1.5;
-export const specCost = (times = readTimes()) => file => times.e2e[path.basename(file)] ?? UNLISTED_SPEC;
+export const specCost = (times = readTimes()) => file => times.e2e[file] ?? UNLISTED_SPEC;
+
+// The browser tests under a folder, by Playwright's own rule for what is a test file, so also one in a folder below it
+// or with another ending: a spec left out here would run on no share, with every share passing.
+export const specFiles = dir => fs.readdirSync(dir, { recursive: true }).map(f => f.split(path.sep).join('/'))
+  .filter(f => /\.(spec|test)\.[cm]?[jt]sx?$/i.test(f)).sort();
+
+// Playwright takes the names it is given as patterns, and says nothing of one that matches no file: this pattern
+// matches that file, whatever characters are in its name, and no other.
+export const specPattern = file => `/${file.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')}$`;

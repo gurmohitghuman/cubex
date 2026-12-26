@@ -27,7 +27,7 @@ import { fileURLToPath } from 'node:url';
 import { buildChanged } from './e2e-build.mjs';
 import { testEnv } from './e2e-env.mjs';
 import { listening, npmRun, removeDir, sleep, start, stop, tail, waitUntilUp } from './e2e-procs.mjs';
-import { filesOfShard, parseShard, specCost } from './unit-shards.mjs';
+import { filesOfShard, parseShard, specCost, specFiles, specPattern } from './unit-shards.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 process.chdir(ROOT);
@@ -163,11 +163,14 @@ async function main() {
 
   let specs = [SPEC];
   if (SHARD_ARG) {
-    const all = fs.readdirSync(SPEC).filter(f => f.endsWith('.spec.ts')).sort().map(f => `${SPEC}/${f}`);
-    specs = filesOfShard(all, parseShard(SHARD_ARG.slice('--shard='.length), '--shard'), specCost());
+    const asked = SHARD_ARG.slice('--shard='.length);
+    if (!asked) fail('--shard must be k/n (2/4: the second of 4 parts)');
+    const all = specFiles(SPEC);
+    const part = filesOfShard(all, parseShard(asked, '--shard'), specCost());
     // Playwright runs every spec when it's given none.
-    if (!specs.length) { console.log('[done] no specs in this part'); return 0; }
-    console.log(`[part] ${SHARD_ARG.slice('--shard='.length)}: ${specs.length} of ${all.length} spec files`);
+    if (!part.length) { console.log('[done] no specs in this part'); return 0; }
+    console.log(`[part] ${asked}: ${part.length} of ${all.length} spec files`);
+    specs = part.map(file => specPattern(`${SPEC}/${file}`));
   }
   console.log(`[test] ${SPEC} ...`);
   const playwright = track(start(process.execPath, [playwrightCli, 'test', ...specs, REPORTER, ...PW_ARGS], {

@@ -1,9 +1,11 @@
 // Writes tests/times.json, the times of the slow test files that scripts/unit-shards.mjs splits CI's runners by, from
 // runs on GitHub. Run it now and then, when CI's parts end far apart. Needs gh, signed in.
 // Usage: node scripts/unit-times.mjs <run id>...   (CI and E2E runs, both kinds in one call; several give the median)
+// A run with a part that failed or was cancelled is refused: its files would be missing, or timed from half a log.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { TIMES } from './unit-shards.mjs';
 
 const LISTED_FROM_S = 3;
 const median = list => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
@@ -37,7 +39,30 @@ export function specTimes(log) {
   return times;
 }
 
+// Whose times a job's log holds, by the job's name as CI, a release's run or a Windows pass has it; null for others.
+export function kindOf(name) {
+  if (/(^|\/ )E2E \d+\/\d+$/.test(name)) return 'e2e';
+  const m = /(?:^|\/ )(Linux|Windows|Pass \d+) \/ Unit tests \d+\/\d+$/.exec(name);
+  return m && (m[1] === 'Linux' ? 'linux' : 'windows');
+}
+
+// The table for tests/times.json, from { linux, windows, e2e: { <file>: [seconds in each run] } }. A file timed on one
+// platform only counts as much on the other: 0 there would put every such file on one share.
+export function tableOf(seen) {
+  const unit = {}, e2e = {};
+  const time = (kind, file) => seen[kind][file] && Math.round(median(seen[kind][file]));
+  for (const file of Object.keys({ ...seen.linux, ...seen.windows }).sort()) {
+    const [linux, windows] = [time('linux', file), time('windows', file)];
+    if (Math.max(linux ?? 0, windows ?? 0) >= LISTED_FROM_S) unit[file] = [linux ?? windows, windows ?? linux];
+  }
+  for (const file of Object.keys(seen.e2e).sort()) {
+    if (time('e2e', file) >= LISTED_FROM_S) e2e[file] = time('e2e', file);
+  }
+  return { unit, e2e };
+}
+
 function main(ids) {
+  const refuse = message => { console.error(`[x] ${message}`); process.exit(1); };
   const gh = path => execFileSync('gh', ['api', `repos/gurmohitghuman/cubex/actions/${path}`],
     { encoding: 'utf8', maxBuffer: 2 ** 28 });
   const seen = { linux: {}, windows: {}, e2e: {} };
@@ -46,27 +71,20 @@ function main(ids) {
   };
   for (const id of ids) {
     for (const job of JSON.parse(gh(`runs/${id}/jobs?per_page=100`)).jobs) {
-      if (job.conclusion !== 'success') continue;
-      if (/Unit tests \d+\/\d+$/.test(job.name)) {
-        add(/^Linux/.test(job.name) ? 'linux' : 'windows', unitTimes(gh(`jobs/${job.id}/logs`)));
-      } else if (/^E2E \d+\/\d+$/.test(job.name)) add('e2e', specTimes(gh(`jobs/${job.id}/logs`)));
+      const kind = kindOf(job.name);
+      if (!kind) continue;
+      if (job.conclusion !== 'success') refuse(`run ${id}: ${job.name} is ${job.conclusion ?? 'not finished'}`);
+      const log = gh(`jobs/${job.id}/logs`);
+      add(kind, kind === 'e2e' ? specTimes(log) : unitTimes(log));
     }
   }
-  const unit = {}, e2e = {};
-  for (const file of Object.keys({ ...seen.linux, ...seen.windows }).sort()) {
-    const pair = ['linux', 'windows'].map(kind => Math.round(median(seen[kind][file] ?? [0])));
-    if (Math.max(...pair) >= LISTED_FROM_S) unit[file] = pair;
+  for (const [kind, what] of [['linux', 'unit tests on Linux'], ['windows', 'unit tests on Windows'],
+    ['e2e', 'browser tests']]) {
+    if (!Object.keys(seen[kind]).length) refuse(`no times of the ${what}: give a CI run and an E2E run that ran them`);
   }
-  for (const file of Object.keys(seen.e2e).sort()) {
-    const s = Math.round(median(seen.e2e[file]));
-    if (s >= LISTED_FROM_S) e2e[file] = s;
-  }
-  if (!Object.keys(unit).length || !Object.keys(e2e).length) {
-    console.error('need at least one finished CI run and one E2E run that ran the suite');
-    process.exit(1);
-  }
+  const { unit, e2e } = tableOf(seen);
   const lines = part => Object.entries(part).map(([file, s]) => `    ${JSON.stringify(file)}: ${JSON.stringify(s)}`);
-  fs.writeFileSync('tests/times.json', `{\n  "unit": {\n${lines(unit).join(',\n')}\n  },\n  "e2e": {\n`
+  fs.writeFileSync(TIMES, `{\n  "unit": {\n${lines(unit).join(',\n')}\n  },\n  "e2e": {\n`
     + `${lines(e2e).join(',\n')}\n  }\n}\n`);
   console.log(`tests/times.json: ${Object.keys(unit).length} unit test files and ${Object.keys(e2e).length} specs`);
 }
