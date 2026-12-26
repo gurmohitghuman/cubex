@@ -13,6 +13,8 @@
 import assert from 'node:assert/strict'
 import { v4 as uuid } from 'uuid'
 import { tregKit } from './token-replay-treg-kit'
+// A run's watch looks this often whether it is over (2 s for a server): read before the server's modules load.
+process.env.HIRING_CHECK_POLL_MS = '200'
 const kit = await tregKit('open-roles-watch')
 const { db, uid, ok, done } = kit
 const { parseOpenRoles } = await import('../../server/src/lib/hiring/open-roles-input')
@@ -41,7 +43,7 @@ const markOld = () => db.prepare(`UPDATE lookup_columns SET updated_at = ? WHERE
 const over = (runId: string, added = 1) => db.prepare(`UPDATE http_runs SET status = 'completed',
   placeholder_work = NULL, list_rows_added = ? WHERE id = ?`).run(added, runId)
 async function until(what: string, test: () => boolean, ms = 30_000) {
-  for (const end = Date.now() + ms; !test(); await new Promise(r => setTimeout(r, 100))) {
+  for (const end = Date.now() + ms; !test(); await new Promise(r => setTimeout(r, 20))) {
     assert.ok(Date.now() < end, `no ${what}`)
     await kit.idle(sid)
   }
@@ -222,7 +224,7 @@ await ok('a column named like the domain column\'s token form ("website_domain")
   assert.ok('ok' in s && 'started' in s.ok, JSON.stringify(s))
   const domain = () => db.prepare(`SELECT column_name FROM clean_columns WHERE sheet_id = ? AND cleaner = 'domain'`)
     .pluck().get(other) as string | undefined
-  for (const end = Date.now() + 30_000; !domain(); await new Promise(r => setTimeout(r, 100))) {
+  for (const end = Date.now() + 30_000; !domain(); await new Promise(r => setTimeout(r, 20))) {
     assert.ok(Date.now() < end, 'no domain column')
     await kit.idle(other)
   }

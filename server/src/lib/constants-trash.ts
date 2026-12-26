@@ -1,5 +1,6 @@
 // The trash (services/trash-*.ts, migration 036) and the sheet change log
 // (services/sheet-history.ts, migration 037). Re-exported from constants.ts.
+import { envMs } from './env-int';
 
 // How many days deleted rows, columns, sheets and tables are kept (Settings); 0 deletes them at once.
 export const TRASH_DAYS_DEFAULT = 30;
@@ -27,7 +28,7 @@ export const COLUMN_TRASH_SLICE_ROWS = 1_000;
 // are still moving ("state": "moving"); the move goes on in the background and boot finishes one a restart
 // cut. The app's requests give up at 30 s and an MCP client's at 60 s by default; at 1,000,000 rows of wide
 // cells the move takes over a minute.
-export const COLUMN_DELETE_WAIT_MS = 5_000;
+export const COLUMN_DELETE_WAIT_MS = envMs('COLUMN_DELETE_WAIT_MS', 5_000);
 // A batch's own rows go for good in their order (no random index): more at a time.
 export const TRASH_PURGE_BATCH_ROWS = 2_000;
 // The app's grid sends a big delete in calls of this many rows (one batch in

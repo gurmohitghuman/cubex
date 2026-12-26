@@ -6,6 +6,7 @@
 // into the restored sheet whose fill failed while it was in the trash fills
 // again, two on one sheet one after another. A lookup reading a formula column
 // that the same restore resumes waits for it, then fills.
+import './heavy-job-retry-soon'
 import assert from 'node:assert/strict'
 import { IN_TRASH } from './trash-refill-kit'
 import { lookupWaitKit } from './lookup-wait-kit'
