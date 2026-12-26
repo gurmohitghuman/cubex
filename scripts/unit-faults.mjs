@@ -5,8 +5,10 @@
 //   "find" must be in the file exactly once.
 //   FAULTS_JOBS=1 runs one at a time, for tests that measure time.
 // Says for each: caught; MISSED (the tests pass with it); or BROKEN, which shows nothing: the file can't be read any
-// more, a module isn't found, or the tests were stopped. Each fault gets one run, so a test that fails now and then can
-// look like a catch: read why it failed. Ends with 0 when the tests pass without a fault and every fault is caught.
+// more, a module isn't found, or the test was killed, as when memory runs out (on Windows that looks like any failure).
+// A test that runs into its time limit counts as caught: it fails in the suite too. Each fault gets one run, so a test
+// that fails now and then can look like a catch: read why it failed. Ends with 0 when the tests pass without a fault
+// and every fault is caught.
 //
 // Everything is copied once, at the start, your uncommitted and new files too, so you can go on working. Only files git
 // lists can be changed, never one it ignores: node_modules is a link to yours in each copy, and a fault in it would
@@ -69,11 +71,13 @@ const stop = child => {
   if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
   else child.kill('SIGTERM');
 };
-const cleanUp = () => {
+// However it ends: done, a signal, an error, or nobody reading what it prints any more (`| head -1`).
+process.on('exit', () => {
   for (const child of children) stop(child);
   fs.rmSync(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-};
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => { cleanUp(); process.exit(130); });
+});
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, () => process.exit(130));
+for (const stream of [process.stdout, process.stderr]) stream.on('error', () => process.exit(1));
 
 // A clone of each file where the disk can make one: no time and no space.
 const snapshot = path.join(base, 'as-is');
@@ -112,6 +116,9 @@ let shown = 0;
 let clean = null; // the lines printed without a fault: it runs beside the others, and nothing counts unless they pass
 // As Node reports it, at a line's start: a failed test may quote the same words.
 const NOT_FOUND = /^Error( \[\w+\])?: Cannot find (module|package) /;
+// As the runner reports it: a test ended by a signal exits with 128 and the signal's number.
+const KILLED = /^\[x\] tests\/unit\/\S+ failed \(exit 1(29|[3-5]\d)\)$/;
+const FAILED = /^\[x\] tests\/unit\/\S+ (failed|did not end) /;
 function judge({ code, out }) {
   if (code === 0) return ['MISSED'];
   if (code !== 1) return ['BROKEN', `the tests were stopped (${code === null ? 'killed' : `exit ${code}`})`];
@@ -119,6 +126,8 @@ function judge({ code, out }) {
   const lines = out.split(/\r?\n/).map(line => line.trim()).filter(line => line && !clean.has(line));
   const missing = lines.find(line => NOT_FOUND.test(line));
   if (missing) return ['BROKEN', missing];
+  const failed = lines.filter(line => FAILED.test(line));
+  if (failed.length && failed.every(line => KILLED.test(line))) return ['BROKEN', `a test was killed: ${failed[0]}`];
   return ['caught', lines.find(line => /^(FAIL|not ok)\b/.test(line)) ?? lines.find(line => /^\w*Error\b/.test(line))
     ?? lines.findLast(line => /Error\b/.test(line)) ?? lines.findLast(line => line.startsWith('[x]')) ?? 'exit 1'];
 }
@@ -126,36 +135,34 @@ const report = (fault, [how, why]) => {
   if (how === 'caught') shown++;
   console.log(`[${how}] ${fault.name}${why ? `: ${why.slice(0, 140)}` : ''}`);
 };
-try {
-  takeSnapshot();
-  const queue = [[0, null]];
-  for (const [n, fault] of faults.entries()) {
-    const why = unreadable(fault);
-    if (why) report(fault, ['BROKEN', why]); else queue.push([n + 1, fault]);
-  }
-  const early = []; // ended before the tests without a fault did
-  await Promise.all(Array.from({ length: Math.min(Number(jobsText), queue.length) }, async () => {
-    for (let next = queue.shift(); next; next = queue.shift()) {
-      const [n, fault] = next;
-      const result = await tryOut(n, fault);
-      if (fault) {
-        if (clean) report(fault, judge(result)); else early.push([fault, result]);
-        continue;
-      }
-      if (result.code !== 0 || !/^\[done\] all [1-9]\d* unit tests passed/m.test(result.out)) {
-        queue.length = 0;
-        for (const child of children) stop(child);
-        console.error(`${result.out}\n[x] the tests fail without any fault: nothing to show`);
-        process.exitCode = 1;
-        return;
-      }
-      clean = new Set(result.out.split(/\r?\n/).map(line => line.trim()));
-      console.log('[ok] the tests pass without a fault');
-      for (const [one, its] of early) report(one, judge(its));
+takeSnapshot();
+const queue = [[0, null]];
+for (const [n, fault] of faults.entries()) {
+  const why = unreadable(fault);
+  if (why) report(fault, ['BROKEN', why]); else queue.push([n + 1, fault]);
+}
+const early = []; // ended before the tests without a fault did
+await Promise.all(Array.from({ length: Math.min(Number(jobsText), queue.length) }, async () => {
+  for (let next = queue.shift(); next; next = queue.shift()) {
+    const [n, fault] = next;
+    const result = await tryOut(n, fault);
+    if (fault) {
+      if (clean) report(fault, judge(result)); else early.push([fault, result]);
+      continue;
     }
-  }));
-  if (clean) {
-    console.log(`[done] ${shown} of ${faults.length} faults caught (${Math.round((Date.now() - started) / 1000)}s)`);
-    if (shown < faults.length) process.exitCode = 1;
+    if (result.code !== 0 || !/^\[done\] all [1-9]\d* unit tests passed/m.test(result.out)) {
+      queue.length = 0;
+      for (const child of children) stop(child);
+      console.error(`${result.out}\n[x] the tests fail without any fault: nothing to show`);
+      process.exitCode = 1;
+      return;
+    }
+    clean = new Set(result.out.split(/\r?\n/).map(line => line.trim()));
+    console.log('[ok] the tests pass without a fault');
+    for (const [one, its] of early) report(one, judge(its));
   }
-} finally { cleanUp(); }
+}));
+if (clean) {
+  console.log(`[done] ${shown} of ${faults.length} faults caught (${Math.round((Date.now() - started) / 1000)}s)`);
+  if (shown < faults.length) process.exitCode = 1;
+}
