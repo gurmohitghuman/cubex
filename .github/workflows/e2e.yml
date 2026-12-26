@@ -2,9 +2,9 @@ name: E2E
 
 # The Playwright e2e suite (tests/e2e) on Linux, on every pull request that changes what ships or the e2e tests
 # themselves: the production build and the stand-in providers as `npm run e2e:all` runs them locally
-# (scripts/e2e-harness.mjs), split over 4 runners by spec file (Playwright --shard). Each runner still runs its
-# specs one at a time against its own server, as a part of e2e:all does. One result, "E2E", is the check to
-# require: it passes when every part passed, or when the pull request changes none of those paths.
+# (scripts/e2e-harness.mjs), split over 4 runners by spec file, evenly by time (scripts/unit-shards.mjs). Each runner
+# still runs its specs one at a time against its own server, as a part of e2e:all does. One result, "E2E", is the
+# check to require: it passes when every part passed, or when the pull request changes none of those paths.
 
 on:
   pull_request:
@@ -40,7 +40,8 @@ jobs:
           echo "$changed"
           # Docs, unit tests, other workflows and notes alone don't change what the suite tests. sidequest.jobs.cjs is
           # read by the server at run time (every AI and HTTP run's worker finds its jobs there); .npmrc by the install.
-          ships='^(client/|server/|scripts/|tests/e2e/|tests/mock-treg/|package(-lock)?\.json$'
+          # tests/times.json decides which specs run beside which.
+          ships='^(client/|server/|scripts/|tests/e2e/|tests/mock-treg/|tests/times\.json$|package(-lock)?\.json$'
           ships="$ships|playwright\.config\.ts$|\.github/workflows/e2e\.yml$|sidequest\.jobs\.cjs$|\.npmrc$)"
           if echo "$changed" | grep -qE "$ships"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
