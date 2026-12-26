@@ -33,7 +33,8 @@ test('auto-dedupe from the Remove duplicates dialog, a key typed into a new row'
   // The dialog looks again every 2 s while the keys are built.
   const status = page.getByTestId('auto-dedupe-status')
   await passPageTime(page, async () =>
-    (await status.innerText()).includes('3 rows already in the sheet share a key with an older row'), 20_000)
+    (await status.innerText()).includes('3 rows already in the sheet share a key with an older row'),
+  { timeoutMs: 20_000 })
   await expect(page.getByTestId('dedupe-tab-auto')).toContainText('On')
   await page.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByTestId('auto-dedupe-chip')).toBeVisible()
@@ -66,7 +67,8 @@ test('auto-dedupe from the Remove duplicates dialog, a key typed into a new row'
   await expect(page.getByText('10 rows')).toBeVisible({ timeout: 15_000 })
   // The delete's toast would lie over the dialog's tabs until it goes, after 10 s.
   await expect(page.getByTestId('deleted-toast')).toBeVisible()
-  await passPageTime(page, async () => (await page.getByTestId('deleted-toast').count()) === 0)
+  await passPageTime(page, async () => (await page.getByTestId('deleted-toast').count()) === 0,
+    { pageMs: 11_000 })
   await openDataMenu(page, 'Remove duplicates')
   await page.getByTestId('dedupe-tab-auto').click()
   await expect(status).toContainText('2 rows removed so far')

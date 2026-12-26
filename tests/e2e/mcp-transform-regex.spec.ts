@@ -63,6 +63,7 @@ for (const [label, size, count, pattern, found] of [
     })
     console.log(`${label}: ${updated} rows in ${calls} calls; GET /api/tables took at most ${slowest} ms`)
     expect(updated).toBe(count)
+    if (size === 10_000) expect(calls, 'the slowest cells take more than one call').toBeGreaterThan(1)
     const named = (await rows({ where: [{ column: 'S', operator: 'contains', value: '@' }] })).rows
     expect(named.map((r: any) => r.data.Out)).toEqual([found])
     expect(slowest).toBeLessThan(250)

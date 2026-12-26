@@ -116,7 +116,7 @@ test('the drawer counts reused rows before the run, the run says how many, the p
     // The drawer looks at its run every 1.5 s: those pass on the page's clock.
     await page.clock.install()
     const showsIn = (id: string, words: string) => passPageTime(page,
-      async () => (await drawer(page).getByTestId(id).allInnerTexts()).join().includes(words), 30_000)
+      async () => (await drawer(page).getByTestId(id).allInnerTexts()).join().includes(words), { timeoutMs: 30_000 })
     await page.goto(`${BASE}/table/${tableId}`)
     await expect(page.locator('.ag-row[row-index="0"]').first()).toBeVisible({ timeout: 15_000 })
     const runAll = async (count: string) => {

@@ -188,22 +188,24 @@ test('offline: only the running version and no error on the card; Check now says
 // A stand-in for the installer's `cubex update` (bin/cubex-update-run.sh runs it outside the server): told to go on
 // (goOn('install')), it writes the new version, or fails as an update that rolled back does. `held`: it ends only
 // once told again (goOn('end')), after the new version answers, as the installer does while it waits for it to be
-// healthy. On its own it goes on after a minute, so a test that failed leaves none running.
-const goOn = (step: 'install' | 'end') => fs.writeFileSync(path.join(HOME, `go-${step}`), '')
+// healthy. Each one listens for itself only, and one never told gives up, writing nothing, once this spec's folder is
+// gone or after a minute: a test that failed leaves none behind to answer for its retry's.
+let standIns = 0
+const goFile = (step: 'install' | 'end') => path.join(HOME, `go-${step}-${process.pid}-${standIns}`)
+const goOn = (step: 'install' | 'end') => fs.writeFileSync(goFile(step), '')
 function standIn(code: number, held = false): void {
+  standIns++
   const bin = path.join(HOME, 'app', 'bin')
   fs.mkdirSync(bin, { recursive: true })
   fs.copyFileSync(path.resolve('bin', 'cubex-update-run.sh'), path.join(bin, 'cubex-update-run.sh'))
   const done = code === 0 ? `printf 'v0.8.10 e2e0002\\n' > '${VERSION_FILE}'`
     : "echo \"The new version didn't start, so the previous one is back.\""
-  const until = (step: string) =>
-    `i=0; while [ ! -e '${path.join(HOME, `go-${step}`)}' ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done`
+  const until = (step: 'install' | 'end') => `i=0; while [ ! -e '${goFile(step)}' ]; do `
+    + `[ -d '${HOME}' ] && [ $i -lt 600 ] || exit 3; sleep 0.1; i=$((i+1)); done`
   fs.writeFileSync(path.join(bin, 'cubex'), ['#!/bin/sh', "echo 'Downloading v0.8.10'", until('install'), done,
     ...(held ? [until('end')] : []), `exit ${code}`, ''].join('\n'))
   fs.chmodSync(path.join(bin, 'cubex'), 0o755)
-  for (const f of ['update.lock', 'update-status.json', 'update.log', 'go-install', 'go-end']) {
-    fs.rmSync(path.join(HOME, f), { force: true })
-  }
+  for (const f of ['update.lock', 'update-status.json', 'update.log']) fs.rmSync(path.join(HOME, f), { force: true })
 }
 
 test('Update now: asked first, then the page follows the update and reloads once it ends, on the new version',
@@ -226,12 +228,13 @@ test('Update now: asked first, then the page follows the update and reloads once
   // The new version answers while the update still runs: shown, with no reload yet.
   goOn('install')
   const running = page.getByTestId('version-running')
-  await passPageTime(page, async () => (await running.textContent()) === 'Running: v0.8.10 e2e0002', 30_000)
+  await passPageTime(page, async () => (await running.textContent()) === 'Running: v0.8.10 e2e0002',
+    { timeoutMs: 30_000 })
   await expect(page.getByTestId('version-updating')).toBeVisible()
   expect(await unloaded()).toBe(true)
   // Then it ends: one reload, onto the new version's page.
   goOn('end')
-  await passPageTime(page, () => page.getByTestId('version-updated').isVisible(), 30_000)
+  await passPageTime(page, () => page.getByTestId('version-updated').isVisible(), { timeoutMs: 30_000 })
   await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.')
   expect(await unloaded()).toBe(false)
   // Several polls' worth of the page's time later it hasn't asked again, so nothing reloads it once more: the page
@@ -260,7 +263,7 @@ test('Update now that fails: the version before stays, with what the update said
   await expect(page.getByTestId('version-updating')).toBeVisible()
   goOn('install')
   const failed = page.getByTestId('version-update-failed')
-  await passPageTime(page, () => failed.isVisible(), 30_000)
+  await passPageTime(page, () => failed.isVisible(), { timeoutMs: 30_000 })
   await expect(failed).toContainText("The update to v0.8.10 didn't finish. v0.8.9 is still running")
   await failed.getByText('What the update said').click()
   await expect(failed).toContainText("The new version didn't start, so the previous one is back.")
