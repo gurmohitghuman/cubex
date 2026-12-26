@@ -103,11 +103,12 @@ await ok('SQLITE_BUSY while a row asks for room: it waits and asks again, and th
     other.prepare('BEGIN IMMEDIATE').run()
     return new Promise<void>(resolve => setTimeout(() => { other.prepare('COMMIT').run(); resolve() }, 1_500))
   }
-  await endsWithin(processAIRun(runId, 0), 40_000, pauseByHand(runId))
-  other.close()
-  db.pragma(`busy_timeout = ${wait}`)
-  stand.answer = () => 'ok'
-  stand.costUsd = cost
+  try { await endsWithin(processAIRun(runId, 0), 40_000, pauseByHand(runId)) } finally {
+    other.close()
+    db.pragma(`busy_timeout = ${wait}`)
+    stand.answer = () => 'ok'
+    stand.costUsd = cost
+  }
   const r = runRow(runId)
   assert.equal(r.status, 'completed', `${r.status}: ${r.error_message}`)
   assert.deepEqual(cells(sid), ['Hello', 'Hello'])

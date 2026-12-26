@@ -18,6 +18,7 @@ import { Worker } from 'node:worker_threads'
 import { v4 as uuid } from 'uuid'
 import dbMod from '../../server/src/lib/db'
 import migMod from '../../server/src/db/migrate'
+import apiConstMod from '../../server/src/lib/api-v1-constants'
 import transformMod from '../../server/src/services/column-transform'
 import sortMod from '../../server/src/services/sheet-sort'
 import { transformPageFault } from './transform-page-fault'
@@ -30,6 +31,7 @@ import { passed } from './ends-on-its-own'
 const { db } = dbMod as typeof import('../../server/src/lib/db')
 const tries = busyFreeTries(db)
 const { runMigrations } = migMod as typeof import('../../server/src/db/migrate')
+const { TRANSFORM_MAX_CALL_MS } = apiConstMod as typeof import('../../server/src/lib/api-v1-constants')
 const { transformColumn } = transformMod as typeof import('../../server/src/services/column-transform')
 const { physicalSortSheet } = sortMod as typeof import('../../server/src/services/sheet-sort')
 
@@ -79,7 +81,7 @@ const stoppedOn = async (id: string) => {
 }
 
 // Another connection, in a thread of its own: it opens the database and says it is ready, then once told
-// (flag 0) it takes the write lock, says so (flag 1) and holds it until told to let go (10 s at most). Ready before
+// (flag 0) it takes the write lock, says so (flag 1) and holds it until told to let go (30 s at most). Ready before
 // the call starts, so telling it waits only for the lock.
 // That wait used to cover the thread starting and loading SQLite too, the test's own wait counted as the event
 // loop held: 31 to 38 ms of the 36 to 41 ms measured on Linux; the Windows runner once measured 489 ms in all.
@@ -93,7 +95,7 @@ async function lockHolder() {
     Atomics.wait(f, 0, 0);
     db.exec('BEGIN IMMEDIATE');
     Atomics.store(f, 1, 1); Atomics.notify(f, 1);
-    Atomics.wait(f, 0, 1, 10_000);
+    Atomics.wait(f, 0, 1, 30_000);
     db.exec('ROLLBACK'); db.close();`, { eval: true, workerData: { flags,
     sqlite: requireHere.resolve('better-sqlite3'), dbPath: process.env.DB_PATH } })
   const exited = new Promise((resolve, reject) => { worker.on('exit', resolve); worker.on('error', reject) })
@@ -127,15 +129,19 @@ async function lockedAfterFirstPage(holder: Awaited<ReturnType<typeof lockHolder
   try { return await transformColumn(uid, again(id)) } finally { db.pragma = pragma; db.prepare = prepare }
 }
 
+// How often the data_version write is refused before the lock is let go: every half second, so over 3 s.
+const REFUSALS = 7
+
 async function main() {
   await check('a second page that waits out busy_timeout on another connection\'s lock: next_cursor and '
     + 'rows_done, in words naming SQLITE_BUSY; data_version moved; going on changes every row once', async () => {
     const holder = await lockHolder()
     const before = dataVersion(busy)
     const t0 = Date.now()
-    // The page waits this long for the lock (5 s for a server), which is let go once the call has answered.
+    // The page waits this long for the lock, which is let go once the call has answered: less than a server's 5 s,
+    // but past the call's own 2 s too (TRANSFORM_MAX_CALL_MS), so the answer is the lock's, not the limit's.
     const wait = db.pragma('busy_timeout', { simple: true })
-    db.pragma('busy_timeout = 200')
+    db.pragma(`busy_timeout = ${TRANSFORM_MAX_CALL_MS + 200}`)
     let out: Awaited<ReturnType<typeof transformColumn>>
     try { out = await lockedAfterFirstPage(holder, busy) } finally {
       db.pragma(`busy_timeout = ${wait}`)
@@ -177,7 +183,7 @@ async function main() {
   await check('the data_version write meeting a lock held on and on never holds the event loop: it is tried '
     + 'again, and moves once the lock is let go', async () => {
     // The call's one page commits, then the other connection takes the lock and holds it past the call's answer, until
-    // the write has been refused twice.
+    // the write has been refused 7 times, over 3 s: it goes on trying (for a minute: TRANSFORM_SETTLE_TRIES).
     const holder = await lockHolder()
     const before = dataVersion(late)
     const triesBefore = tries.count()
@@ -190,7 +196,7 @@ async function main() {
       const out = await lockedAfterFirstPage(holder, late)
       assert.deepEqual(out, { ok: { updated: 100, created_column: null } })
       assert.equal(dataVersion(late), before, 'not yet: the lock is still held')
-      for (const end = Date.now() + 8_000; tries.count() - triesBefore < 2 && Date.now() < end;) {
+      for (const end = Date.now() + 20_000; tries.count() - triesBefore < REFUSALS && Date.now() < end;) {
         await new Promise(r => setTimeout(r, 10))
       }
       holder.letGo()
@@ -206,7 +212,7 @@ async function main() {
       if (watched.ownMs >= 50) console.log(`      in it: ${watched.inside.map(transactionLine).join(' | ') || 'none'}`)
     }
     assert.equal(grown(probe.records()), '', 'writes that grew the -wal file')
-    assert.ok(refused >= 1, `tries with the busy wait off while the lock was held: ${refused}`)
+    assert.ok(refused >= REFUSALS, `tries with the busy wait off while the lock was held: ${refused}`)
   })
 }
 
