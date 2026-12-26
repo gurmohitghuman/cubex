@@ -84,8 +84,8 @@ test('AI visibility check again clears formulas, clean and lookup while engines 
       r => r[0]['Answer lower'] === firstAnswer.toLowerCase() && r[0]['Answer tag'] === 'matched-old',
       'clean and lookup filled')
 
-    // Slow down mock treg so engines stay ⏳ Processing... while derived readers catch up.
-    await mockTreg.set({ delayMs: 10_000, aiAlsoNames: { gemini: 'Acme CRM' } })
+    // Mock treg keeps its answers back, so engines stay ⏳ Processing... while derived readers catch up.
+    await mockTreg.set({ hold: true, aiAlsoNames: { gemini: 'Acme CRM' } })
     try {
       const checkRes = await api.post(`/api/ai-visibility/${v.id}/check`, { data: {} })
       expect(checkRes.ok(), await checkRes.text()).toBeTruthy()
@@ -101,7 +101,7 @@ test('AI visibility check again clears formulas, clean and lookup while engines 
         'derived columns cleared while engines still running', 15_000)
       expect(mid.every(r => r['ChatGPT answer'] === '⏳ Processing...')).toBe(true)
 
-      await mockTreg.set({ delayMs: 0 })
+      await mockTreg.set({ hold: false })
       for (const r of check.runs) await waitRun(api, r.runId, ['completed'])
       await until(async () => unfollowed(v.questionsSheetId), n => n === 0, 'derived columns after completion')
       const after = await rowsOf(api, v.questionsSheetId)
@@ -110,7 +110,7 @@ test('AI visibility check again clears formulas, clean and lookup while engines 
       expect(after[0]['Answer lower']).toBe(String(after[0]['ChatGPT answer']).toLowerCase())
       expect(after[0]['Answer tag']).toBe('matched-old')
     } finally {
-      await mockTreg.set({ delayMs: 0 })
+      await mockTreg.set({ hold: false })
       await api.dispose()
     }
   })

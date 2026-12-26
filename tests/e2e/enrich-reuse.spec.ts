@@ -3,6 +3,7 @@ import { authedApi, BASE, importCsv, makeAccessToken } from './helpers'
 import { mockTreg } from './helpers-treg'
 import { freshTreg, ledger, resultsOf, rowsOf, seedLeadRows } from './helpers-enrich'
 import { openColumnType } from './helpers-ui'
+import { passPageTime } from './helpers-clock'
 
 // Found answers are reused across runs and sheets: a second sheet's rows whose
 // lookup the first sheet's run found fill from those answers with no call, no
@@ -112,6 +113,10 @@ test('the drawer counts reused rows before the run, the run says how many, the p
     await reuseDays(api, 30)
     const { tableId } = await twoSheets(api)
     await context.addCookies((await api.storageState()).cookies)
+    // The drawer looks at its run every 1.5 s: those pass on the page's clock.
+    await page.clock.install()
+    const showsIn = (id: string, words: string) => passPageTime(page,
+      async () => (await drawer(page).getByTestId(id).allInnerTexts()).join().includes(words), { timeoutMs: 30_000 })
     await page.goto(`${BASE}/table/${tableId}`)
     await expect(page.locator('.ag-row[row-index="0"]').first()).toBeVisible({ timeout: 15_000 })
     const runAll = async (count: string) => {
@@ -124,7 +129,7 @@ test('the drawer counts reused rows before the run, the run says how many, the p
     await drawer(page).getByTestId('enrich-run-all').click()
     await page.getByRole('dialog').filter({ hasText: 'Run the enrichment' })
       .getByRole('button', { name: 'Run' }).click()
-    await expect(drawer(page).getByTestId('enrich-run-headline')).toContainText('Ran', { timeout: 30_000 })
+    await showsIn('enrich-run-headline', 'Ran')
     await drawer(page).getByTestId('enrich-view-results').click()
 
     await page.getByRole('button', { name: 'Second', exact: true }).click()
@@ -141,9 +146,9 @@ test('the drawer counts reused rows before the run, the run says how many, the p
     await expect(confirm).toContainText('2 rows reuse earlier answers at no cost.')
     const before = await allCalls()
     await confirm.getByRole('button', { name: 'Run' }).click()
-    await expect(drawer(page).getByTestId('enrich-run-reused')).toHaveText('2 rows reused earlier answers, at no cost.',
-      { timeout: 30_000 })
-    await expect(drawer(page).getByTestId('enrich-run-headline')).toContainText('Ran', { timeout: 30_000 })
+    await showsIn('enrich-run-reused', '2 rows')
+    await expect(drawer(page).getByTestId('enrich-run-reused')).toHaveText('2 rows reused earlier answers, at no cost.')
+    await showsIn('enrich-run-headline', 'Ran')
     expect(await callsAbout('ada', before) + await callsAbout('grace', before)).toBe(0)
     expect(await callsAbout('lin', before)).toBeGreaterThan(0)
 
@@ -180,8 +185,8 @@ test('the drawer counts reused rows before the run, the run says how many, the p
     await expect(free).not.toContainText('The run stops at $0.00')
     const beforeFree = await allCalls()
     await free.getByRole('button', { name: 'Run' }).click()
-    await expect(drawer(page).getByTestId('enrich-run-reused')).toHaveText('2 rows reused earlier answers, at no cost.',
-      { timeout: 30_000 })
+    await showsIn('enrich-run-reused', '2 rows')
+    await expect(drawer(page).getByTestId('enrich-run-reused')).toHaveText('2 rows reused earlier answers, at no cost.')
     expect(await allCalls()).toBe(beforeFree)
   })
 

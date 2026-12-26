@@ -13,6 +13,7 @@ import {
 
 const COL = 'Find email'
 callEveryRow()
+test.afterEach(() => mockTreg.set({ hold: false }))
 const LEADS = [
   { Name: 'Ada One', Website: 'good1.example' }, { Name: 'Bo Two', Website: 'bad.example' },
   { Name: 'Cy Three', Website: 'good3.example' }, { Name: 'Di Four', Website: 'gone.example' },
@@ -129,8 +130,8 @@ test('the column menu runs, retries, edits and stops an enrichment column', asyn
   await page.keyboard.press('Escape')
 
   // A slow run: the menu offers View Run and Stop instead of new runs.
-  // One batch of 5 rows, each answer 5 s away: time to edit and stop it.
-  await mockTreg.set({ delayMs: 5000 })
+  // One batch of 5 rows, each answer kept back until it has been edited and stopped.
+  await mockTreg.set({ hold: true })
   before = runIdsOf(sheetId).length
   dialog = await menuRun(page, /Force run all 5 rows/, 'Force run all rows', 'all 5 rows again')
   await dialog.getByRole('button', { name: 'Run', exact: true }).click()
@@ -151,6 +152,7 @@ test('the column menu runs, retries, edits and stops an enrichment column', asyn
   const waiting = async () => (await rowsOf(api, sheetId)).filter(r => Object.values(r).some(v => v.includes('⏳')))
   await expect.poll(async () => (await waiting()).length, { timeout: 15_000 }).toBe(0)
   // Its calls in flight still finish and reach the ledger (before the next spec).
+  await mockTreg.set({ hold: false })
   await expectSettledBilledOnce(runIdsOf(sheetId))
   await api.dispose()
 })

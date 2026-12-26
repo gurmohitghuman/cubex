@@ -1,5 +1,6 @@
 import { test, expect, request as pwRequest, APIRequestContext } from '@playwright/test'
 import { authedApi, seedSheet, BASE, makeAccessToken } from './helpers'
+import { passPageTime } from './helpers-clock'
 
 // Slice 2c: an OPEN BROWSER TAB picks up /api/v1 writes live via the
 // generalized change poll — silent reload for data-only changes (append,
@@ -83,6 +84,8 @@ test('open tab follows sheets created, renamed and deleted over the API', async 
   const tabs = () => page.locator('button[aria-label^="Sheet options for "]')
     .evaluateAll(els => els.map(e => e.getAttribute('aria-label')!.replace('Sheet options for ', '')))
 
+  // A tab whose sheet went away hears nothing changed, and asks again 4 s later: those pass on the page's clock.
+  await page.clock.install()
   await page.goto(`${BASE}/table/${tableId}`)
   await expect(page.locator(DATA_CELL(0)).first()).toHaveText('v0', { timeout: 15_000 })
 
@@ -93,13 +96,13 @@ test('open tab follows sheets created, renamed and deleted over the API', async 
 
   // Deleting the open sheet: a toast, and the tab moves to the survivor.
   expect((await v1.delete(`/api/v1/tables/${tableId}/sheets/${sheetId}`)).status()).toBe(200)
-  await expect(page.getByText('The sheet "Renamed" was deleted somewhere else.')).toBeVisible({ timeout: 15_000 })
+  await passPageTime(page, () => page.getByText('The sheet "Renamed" was deleted somewhere else.').isVisible())
   await expect.poll(tabs).toEqual(['Second'])
   await expect(page).not.toHaveURL(new RegExp(sheetId))
 
   // Deleting the table: back to the dashboard.
   expect((await v1.delete(`/api/v1/tables/${tableId}`)).status()).toBe(200)
-  await expect(page).toHaveURL(/\/dashboard$/, { timeout: 15_000 })
+  await passPageTime(page, () => /\/dashboard$/.test(page.url()))
   await v1.dispose()
 })
 

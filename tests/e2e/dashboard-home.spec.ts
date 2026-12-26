@@ -278,13 +278,15 @@ test('a hidden home lets its Runs wait go, and asks again at once when shown', a
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') })
     document.dispatchEvent(new Event('visibilitychange'))
   }, hidden)
+  await page.clock.install()
   await page.goto(`${BASE}/`)
   // The first ask answers at once; the next carries its key and is held.
   await expect.poll(() => asks.filter(u => u.includes('since=')).length, { timeout: 10_000 }).toBeGreaterThan(0)
   await show(true)
   await expect.poll(() => dropped.length, { timeout: 5_000 }).toBeGreaterThan(0)
   const whileHidden = asks.length
-  await page.waitForTimeout(1_500)
+  await page.clock.runFor(30_000)
+  await page.evaluate(() => fetch('/api/health').then(r => r.status))   // anything asked before this is counted now
   expect(asks.length, 'nothing asked while hidden').toBe(whileHidden)
   await show(false)
   await expect.poll(() => asks.length, { timeout: 5_000 }).toBeGreaterThan(whileHidden)

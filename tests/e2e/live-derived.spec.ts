@@ -42,12 +42,14 @@ async function shouts(n: number): Promise<string[]> {
   return ((await res.json()).data.rows as Array<{ data: Record<string, string> }>).map(r => r.data.Shout)
 }
 
+const cell = (page: Page, row: number) =>
+  page.locator(`.ag-center-cols-container .ag-row[row-index="${row}"]`)
+
 async function openGrid(page: Page) {
   await page.context().addCookies((await api.storageState()).cookies)
   await page.goto(`${BASE}/table/${tableId}`)
   // Row 10's Id: the tests before may have written its Name.
-  await expect(page.locator('.ag-center-cols-container .ag-row[row-index="9"]')).toContainText('10',
-    { timeout: 30_000 })
+  await expect(cell(page, 9)).toContainText('10', { timeout: 30_000 })
 }
 
 // Writes row i's Name over /api/v1, then times, on one clock, when the API has its Shout and when the grid shows
@@ -83,7 +85,10 @@ test('a derived cell shows within seconds of the API having it, write after writ
   for (const ms of delays) expect(ms).toBeLessThan(SHOWN_WITHIN_MS)
 })
 
-test('a writer once a second for 30 s: the tab\'s reloads never overlap, at most one a second', async ({ page }) => {
+// 40 writes, four a second: faster than the tab may reload, so its pace holds it back, not the writer's.
+const WRITES = 40
+const WRITE_EVERY_MS = 250
+test('a writer four times a second: the tab\'s reloads never overlap, at most one a second', async ({ page }) => {
   test.setTimeout(150_000)
   await openGrid(page)
   // The tab's reads of the sheet's rows (GET /api/sheets/:id), from here on.
@@ -105,10 +110,10 @@ test('a writer once a second for 30 s: the tab\'s reloads never overlap, at most
   page.on('requestfailed', done)
 
   const started = Date.now()
-  for (let s = 0; s < 30; s++) {
+  for (let s = 0; s < WRITES; s++) {
     const res = await v1.patch(`/api/v1/rows/${rowIds[s % 10]}`, { data: { data: { Name: `burst ${s}` } } })
     expect(res.status()).toBe(200)
-    await new Promise(r => setTimeout(r, Math.max(0, started + (s + 1) * 1_000 - Date.now())))
+    await new Promise(r => setTimeout(r, Math.max(0, started + (s + 1) * WRITE_EVERY_MS - Date.now())))
   }
   // The last write shows within seconds.
   const last = await writeAndTime(page, 9, 'last write')
@@ -117,6 +122,8 @@ test('a writer once a second for 30 s: the tab\'s reloads never overlap, at most
     + `at most ${most} at once, each ${took[0]} to ${took[took.length - 1]} ms; `
     + `the last write shown ${last.grid - last.api} ms after the API had it`)
   expect(most).toBe(1)
+  // At least the first write's reload and the last one's, so there is a gap to check.
+  expect(reads.length).toBeGreaterThanOrEqual(2)
   // One page of rows per reload here (the tab holds the first 300): at most one a second.
   expect(reads.length).toBeLessThanOrEqual(Math.ceil((Date.now() - started) / 1_000) + 1)
   for (let i = 1; i < reads.length; i++) expect(reads[i].start - reads[i - 1].start).toBeGreaterThanOrEqual(900)
@@ -124,9 +131,11 @@ test('a writer once a second for 30 s: the tab\'s reloads never overlap, at most
 })
 
 // A read in a reload that never answers: the client gives it up after its time limit (30 s), the reload ends, and
-// the next writes show. Held here: a reload's second read of the HTTP runs (its reconnect to running runs).
+// the next writes show. Held here: a reload's second read of the HTTP runs (its reconnect to running runs). The limit
+// (axios keeps it with a timer) and the rest after it are the page's own timers, so they pass on the page's clock.
 test('a reload read that never answers holds the writes after it 30 s and a rest, no longer', async ({ page }) => {
-  test.setTimeout(150_000)
+  test.setTimeout(60_000)
+  await page.clock.install()
   await openGrid(page)
   let seen = 0
   let release: () => void = () => {}
@@ -135,17 +144,31 @@ test('a reload read that never answers holds the writes after it 30 s and a rest
     if (++seen === 2) { await released; await route.abort().catch(() => {}); return }
     await route.continue()
   })
+  let givenUp = 0
+  page.on('requestfailed', r => { if (/\/api\/http\/runs\?/.test(r.url())) givenUp++ })
   try {
-    const first = await writeAndTime(page, 0, 'before the held read')
+    await writeAndTime(page, 0, 'before the held read')
     await expect.poll(() => seen, { timeout: 10_000 }).toBeGreaterThanOrEqual(2)
-    const heldAt = Date.now()
-    const next = await writeAndTime(page, 1, 'after the held read')
-    console.log(`[live-derived] held read: the write before it shown ${first.grid - first.api} ms after the API `
-      + `had it; the next ${Math.round((next.grid - heldAt) / 1000)} s after the read was held`)
-    // The client's 30 s limit, then a rest of at most 15 s.
-    expect(next.grid - heldAt).toBeLessThan(50_000)
+    // The tab learns of this one from its change poll: answered once it is written, and taken in by the time the tab
+    // polls again. (Before the clock moves: the 30 s would end an open poll too.)
+    const isPoll = (r: { url: () => string }) => r.url().includes(`/api/sheets/${sheetId}/changes`)
+    let polls = 0
+    let pollsAtAnswer: number | null = null
+    page.on('request', r => { if (isPoll(r)) polls++ })
+    page.on('response', r => { if (isPoll(r)) pollsAtAnswer ??= polls })
+    const after = await v1.patch(`/api/v1/rows/${rowIds[1]}`, { data: { data: { Name: 'after the held read' } } })
+    expect(after.status()).toBe(200)
+    await expect.poll(async () => (await shouts(2))[1]).toBe('AFTER THE HELD READ')
+    await expect.poll(() => pollsAtAnswer !== null && polls > pollsAtAnswer, { timeout: 10_000 }).toBe(true)
+    await expect(cell(page, 1)).not.toContainText('AFTER THE HELD READ')
+    expect(givenUp).toBe(0)
+    // The client's 30 s limit ends the read, then a rest of at most 15 s: the next reload shows the write.
+    await page.clock.fastForward(30_000)
+    await expect.poll(() => givenUp).toBe(1)
+    await page.clock.fastForward(15_000)
+    await expect(cell(page, 1)).toContainText('AFTER THE HELD READ', { timeout: SHOWN_WITHIN_MS })
   } finally {
     release()
-    await page.unroute(/\/api\/http\/runs\?/)
+    await page.unrouteAll({ behavior: 'wait' })
   }
 })

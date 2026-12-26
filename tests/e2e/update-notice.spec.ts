@@ -58,12 +58,12 @@ test('a tab open across an update says so once; Later puts it away; Reload loads
 
   // Reload loads the app the server serves: the page's build is the one every
   // answer names, so it has nothing to say.
-  await page.unroute('**/api/**')
+  await page.unrouteAll({ behavior: 'wait' })
   await page.reload()
   await serveAnotherBuild(page)
   await page.getByRole('link', { name: 'Account' }).click()
   await expect(page.getByText(NOTICE)).toBeVisible({ timeout: 10_000 })
-  await page.unroute('**/api/**')
+  await page.unrouteAll({ behavior: 'wait' })
   await Promise.all([page.waitForEvent('load'), page.getByRole('button', { name: 'Reload' }).click()])
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible()
   const after = page.waitForResponse(r => r.url().includes('/api/'))
