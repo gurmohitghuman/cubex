@@ -72,14 +72,18 @@ await ok("a cut-off call's most settle() couldn't save stays held, counts, and c
     const gate = (await openSpendGate(runById(runId) as never, 0, ['name']))!
     const first = gate.admit({ rowIndex: 0, data: { name: 'N0' } } as never)
     assert.deepEqual(first, { start: most })
-    // Another connection holds the write lock past busy_timeout (5 s): the settle's transaction fails.
+    // Another connection holds the write lock past busy_timeout (5 s for a server, less here): the settle's
+    // transaction fails.
     const other = new Database(process.env.DB_PATH!)
+    const wait = db.pragma('busy_timeout', { simple: true })
+    db.pragma('busy_timeout = 100')
     other.prepare('BEGIN IMMEDIATE').run()
     try {
       gate.settle(most, { kind: 'failed', message: 'cut off', provider: false, maybeBilled: true })
     } finally {
       other.prepare('COMMIT').run()
       other.close()
+      db.pragma(`busy_timeout = ${wait}`)
     }
     assert.equal(cutOff(runId), 0, 'nothing reached the run')
     assert.equal(held(runId), most, "the worker's hold still keeps it")
