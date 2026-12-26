@@ -95,12 +95,15 @@ test.describe('UI', () => {
     await page.keyboard.press('Enter')
 
     // Immediately select + delete row 1 while that PUT is still in flight.
+    const saved = page.waitForResponse(
+      r => /\/api\/sheets\/[^/]+\/data$/.test(r.url()) && r.request().method() === 'PUT')
+    const deleted = page.waitForResponse(r => r.url().endsWith('/rows/bulk-delete'))
     await page.locator(`.ag-row[row-index="1"] [col-id="ag-Grid-SelectionColumn"] input`).check()
     await page.getByRole('button', { name: /delete \(\d+\)/i }).click()
     await page.getByRole('button', { name: 'Delete', exact: true }).click() // confirm dialog
 
-    // Let the throttled PUT + delete + any late upsert fully settle.
-    await page.waitForTimeout(3000)
+    // The throttled PUT and the delete have both answered, whichever went first: a late upsert is in by now.
+    await Promise.all([saved, deleted])
     await page.reload()
     await expect(page.locator(DATA_CELL(0)).first()).toBeVisible({ timeout: 15_000 })
 

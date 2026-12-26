@@ -2,7 +2,7 @@ import { test, expect, Page } from '@playwright/test'
 import { authedApi, BASE, makeAccessToken } from './helpers'
 import { mockTreg } from './helpers-treg'
 import { freshTreg, rowsOf, startRun, verifiedEmailRun, waitRun } from './helpers-enrich'
-import { autorunOf, seedViaWebhook } from './helpers-autorun'
+import { autorunOf, byName, seedViaWebhook, waitRow } from './helpers-autorun'
 import { openDataMenu } from './helpers-ui'
 
 // Auto-run in the grid (plan U6, U10; Verification 33): the column menu turns
@@ -63,8 +63,9 @@ test('turn on auto-run from the column menu; ⚡, tooltip, chip and the import n
   await expect(page.getByTestId('autorun-resume-choices')).toContainText('Keep existing results')
   await page.getByRole('button', { name: /Continue without running them/ }).click()
   await expect(page.getByTestId('autorun-chip')).toHaveText('Auto-run on', { timeout: 15_000 })
-  // Auto-run looks every half second here: a few looks later the row is still not run.
-  await page.waitForTimeout(3_000)
+  // Auto-run has looked and run a row that came in since, and this one is still not run.
+  await deliver({ Name: 'Zoe Later', Website: 'figma.com' })
+  await waitRow(api, sheetId, byName('Zoe Later'), r => (r[COL] ?? '').startsWith('✅'))
   expect((await rowsOf(api, sheetId)).find(r => r.Name === 'Ada Pause')?.[COL] ?? '').toBe('')
 
   // The CSV import says what new rows set off, with the pause toggle.

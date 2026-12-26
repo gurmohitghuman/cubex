@@ -19,7 +19,8 @@ let api: APIRequestContext
 let v1: APIRequestContext
 const OK = { status: 200, body: '{"ok":"up"}' }
 // A server that's down: rows fail in a row and the brake pauses the run (here without the waits a run sits out
-// first in production: scripts/e2e-env.mjs). A 401 would pause it after one row (a refused key).
+// first in production: scripts/e2e-env.mjs). A 401 would pause it after one row (a refused key). Each of those rows is
+// tried again three times first, which takes the run about 3 s: the first test runs so, the others with no retries.
 const DOWN = { status: 503, body: '{"error":"down"}' }
 const BRAKE = /5 rows in a row failed on the provider's side, so the run paused\. Resume once it works again/
 
@@ -37,10 +38,10 @@ async function sheetOf(rows: number): Promise<{ tableId: string; sheetId: string
   expect((await importCsv(api, s.sheetId, csv, { replaceData: true })).ok()).toBeTruthy()
   return s
 }
-async function run(sheetId: string, path: string, column: string): Promise<string> {
+async function run(sheetId: string, path: string, column: string, retries?: number): Promise<string> {
   const res = await v1.post(`/api/v1/sheets/${sheetId}/http-runs`, { data: {
     // One row at a time: the brake's fifth failure leaves rows still to run, so the run pauses.
-    url: rx.url(`${path}?n={{Name}}`), master_column_name: column, batch_size: 1,
+    url: rx.url(`${path}?n={{Name}}`), master_column_name: column, batch_size: 1, retries,
     response_mapping: [{ json_path: '$.ok', column_name: `${column} OK` }],
   } })
   expect(res.status(), await res.text()).toBe(202)
@@ -55,9 +56,9 @@ const control = async (runId: string, action: 'pause' | 'resume' | 'cancel') =>
   expect((await api.post(`/api/http/jobs/${runId}/control`, { data: { action } })).ok()).toBeTruthy()
 
 // A run whose path refuses every call (401 counts as the provider's side), paused by its brake.
-async function braked(sheetId: string, path: string, column: string): Promise<string> {
+async function braked(sheetId: string, path: string, column: string, retries: number | 'default' = 0) {
   rx.on(path, DOWN)
-  const runId = await run(sheetId, path, column)
+  const runId = await run(sheetId, path, column, retries === 'default' ? undefined : retries)
   await expect.poll(() => statusOf(sheetId, runId), { timeout: 30_000 }).toBe('paused/provider_errors')
   return runId
 }
@@ -78,7 +79,7 @@ test('provider_errors: the line says rows kept failing; once it answers, its Res
   page, context,
 }) => {
   const { tableId, sheetId } = await sheetOf(12)
-  const runId = await braked(sheetId, '/p-down', 'Down')
+  const runId = await braked(sheetId, '/p-down', 'Down', 'default')
   expect((await listed(api, 'http', sheetId, runId))!.pause_message).toMatch(BRAKE)
   await openSheet(page, context, api, tableId)
   await expectLine(page, runId, 'Down', BRAKE)

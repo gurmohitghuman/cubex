@@ -19,9 +19,11 @@ const defaults = () => ({
   // true: drop every non-mock connection, as an unreachable treg would.
   down: false,
   // Tool calls (calls.mjs, answers.mjs): a failure for the next calls, a delay
-  // before each answer, and how finders and checkers answer.
+  // before each answer, every answer kept back until it is false again, and how
+  // finders and checkers answer.
   scenario: null,
   delayMs: 0,
+  hold: false,
   findMisses: {},
   sameEmail: [],
   verifiedDomains: [],

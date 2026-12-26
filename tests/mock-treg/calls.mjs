@@ -9,6 +9,7 @@
 //     insufficient (402 balance), saturated (503), in_progress (409),
 //     daily_cap (429), unreachable (500, no call id), firewall (403, no call id)
 //   delayMs: every call waits this long first; balanceMicro: what's left;
+//   hold: every call, one already waiting too, answers only once it is false again (or a reset);
 //   badDomains: requests mentioning one answer 400 catalog_parameter_invalid.
 import crypto from 'node:crypto'
 import { fixture, hasFixture, state, billing } from './state.mjs'
@@ -168,6 +169,7 @@ export async function callRoute(req, url, rawBody) {
   state.inFlightCount = (state.inFlightCount ?? 0) + 1
   try {
     if (state.delayMs > 0) await new Promise(resolve => setTimeout(resolve, state.delayMs))
+    while (state.hold) await new Promise(resolve => setTimeout(resolve, 25))
     const out = scenarioAnswer() ?? answer(toolId, { method: req.method, headers: req.headers, query: url.search, body: rawBody })
     if (out.cost) billing.push({ key: key ?? null, toolId, costMicro: out.cost })
     // A 409 means "still running": nothing is kept for it.
