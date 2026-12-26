@@ -2,9 +2,10 @@
 // data_version and rows; split, each part would build them again.
 // transform_column stopped on an error, further cases (services/column-transform.ts, column-transform-passes.ts).
 // Another connection takes the write lock after the first page and holds it past busy_timeout: the second page fails
-// with SQLITE_BUSY, the call answers next_cursor and rows_done in words naming it, data_version moves once the lock is
-// let go (tried again on a timer, never waiting on the event loop), and going on with the cursor changes every row
-// once. A sort marks the record: the same call is refused, without its cursor or with it, writing nothing, until
+// with SQLITE_BUSY after one such wait (a longer one would get the lock), the call answers next_cursor and rows_done
+// in words naming it, data_version moves once the lock is let go (tried again on a timer, never waiting on the event
+// loop), and going on with the cursor changes every row once. A sort marks the record: the same call is refused,
+// without its cursor or with it, writing nothing, until
 // restart: true starts over. When the data_version write itself meets the lock (held on and on), it never waits on
 // the event loop: tried with SQLite's busy wait off, refused at once and tried again on a timer (busy-free-tries.ts),
 // the call answering while the lock is still held, and it moves once the lock is let go, with no other call. The loop's
@@ -83,20 +84,26 @@ const stoppedOn = async (id: string) => {
 // Another connection, in a thread of its own: it opens the database and says it is ready, then once told
 // (flag 0) it takes the write lock, says so (flag 1) and holds it until told to let go (30 s at most). Ready before
 // the call starts, so telling it waits only for the lock.
+// With `waitMs` it lets go by itself too: a second connection of its own waits for the lock as long as the call's page
+// may, from the same moment, and half as long again after that one gave up the lock is free. So a page that waits
+// longer than it may gets the lock, on a slow machine as on a fast one.
 // That wait used to cover the thread starting and loading SQLite too, the test's own wait counted as the event
 // loop held: 31 to 38 ms of the 36 to 41 ms measured on Linux; the Windows runner once measured 489 ms in all.
-async function lockHolder() {
+async function lockHolder(waitMs = 0) {
   const flags = new Int32Array(new SharedArrayBuffer(8))
   const worker = new Worker(`const { workerData, parentPort } = require('node:worker_threads');
     const Database = require(workerData.sqlite);
     const f = new Int32Array(workerData.flags.buffer);
     const db = new Database(workerData.dbPath);
+    const second = new Database(workerData.dbPath, { timeout: workerData.waitMs });
     parentPort.postMessage('ready');
     Atomics.wait(f, 0, 0);
     db.exec('BEGIN IMMEDIATE');
     Atomics.store(f, 1, 1); Atomics.notify(f, 1);
-    Atomics.wait(f, 0, 1, 30_000);
-    db.exec('ROLLBACK'); db.close();`, { eval: true, workerData: { flags,
+    const t0 = performance.now();
+    if (workerData.waitMs) try { second.exec('BEGIN IMMEDIATE') } catch { /* it gave up */ }
+    Atomics.wait(f, 0, 1, workerData.waitMs ? (performance.now() - t0) / 2 : 30_000);
+    db.exec('ROLLBACK'); db.close(); second.close();`, { eval: true, workerData: { flags, waitMs,
     sqlite: requireHere.resolve('better-sqlite3'), dbPath: process.env.DB_PATH } })
   const exited = new Promise((resolve, reject) => { worker.on('exit', resolve); worker.on('error', reject) })
   await new Promise((resolve, reject) => { worker.once('message', resolve); worker.once('error', reject) })
@@ -135,13 +142,14 @@ const REFUSALS = 7
 async function main() {
   await check('a second page that waits out busy_timeout on another connection\'s lock: next_cursor and '
     + 'rows_done, in words naming SQLITE_BUSY; data_version moved; going on changes every row once', async () => {
-    const holder = await lockHolder()
+    // The page waits this long for the lock: less than a server's 5 s, but past the call's own 2 s too
+    // (TRANSFORM_MAX_CALL_MS), so the answer is the lock's, not the limit's.
+    const waitMs = TRANSFORM_MAX_CALL_MS + 200
+    const holder = await lockHolder(waitMs)
     const before = dataVersion(busy)
     const t0 = Date.now()
-    // The page waits this long for the lock, which is let go once the call has answered: less than a server's 5 s,
-    // but past the call's own 2 s too (TRANSFORM_MAX_CALL_MS), so the answer is the lock's, not the limit's.
     const wait = db.pragma('busy_timeout', { simple: true })
-    db.pragma(`busy_timeout = ${TRANSFORM_MAX_CALL_MS + 200}`)
+    db.pragma(`busy_timeout = ${waitMs}`)
     let out: Awaited<ReturnType<typeof transformColumn>>
     try { out = await lockedAfterFirstPage(holder, busy) } finally {
       db.pragma(`busy_timeout = ${wait}`)
