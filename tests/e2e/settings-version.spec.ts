@@ -229,12 +229,12 @@ test('Update now: asked first, then the page follows the update and reloads once
   goOn('install')
   const running = page.getByTestId('version-running')
   await passPageTime(page, async () => (await running.textContent()) === 'Running: v0.8.10 e2e0002',
-    { timeoutMs: 30_000 })
+    { skipMs: 8_000, limitMs: 30_000 })
   await expect(page.getByTestId('version-updating')).toBeVisible()
   expect(await unloaded()).toBe(true)
   // Then it ends: one reload, onto the new version's page.
   goOn('end')
-  await passPageTime(page, () => page.getByTestId('version-updated').isVisible(), { timeoutMs: 30_000 })
+  await passPageTime(page, () => page.getByTestId('version-updated').isVisible(), { skipMs: 8_000, limitMs: 30_000 })
   await expect(page.getByTestId('version-updated')).toHaveText('Updated from v0.8.9 to v0.8.10.')
   expect(await unloaded()).toBe(false)
   // Several polls' worth of the page's time later it hasn't asked again, so nothing reloads it once more: the page
@@ -263,7 +263,7 @@ test('Update now that fails: the version before stays, with what the update said
   await expect(page.getByTestId('version-updating')).toBeVisible()
   goOn('install')
   const failed = page.getByTestId('version-update-failed')
-  await passPageTime(page, () => failed.isVisible(), { timeoutMs: 30_000 })
+  await passPageTime(page, () => failed.isVisible(), { skipMs: 8_000, limitMs: 30_000 })
   await expect(failed).toContainText("The update to v0.8.10 didn't finish. v0.8.9 is still running")
   await failed.getByText('What the update said').click()
   await expect(failed).toContainText("The new version didn't start, so the previous one is back.")

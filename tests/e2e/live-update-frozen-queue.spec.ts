@@ -67,7 +67,7 @@ test('frozen autosave queue is dropped (not mis-flushed) when a sort moves row_g
   // The queue exhausts its retries (backoff 500ms + 1000ms) and freezes in the
   // 'error' state — surfaced as a "Save failed · Retry" pill. Wait for it, so we
   // KNOW the queue is frozen (not merely slow) before we sort.
-  await passPageTime(page, () => page.getByText('Save failed').isVisible())
+  await passPageTime(page, () => page.getByText('Save failed').isVisible(), { skipMs: 3_000 })
 
   // Sort DESC via /api/v1 → row_generation moves → the open tab's change poll
   // fires the structural path. v3 > v2 > v1 > v0 (and 'STALE' is only local,
@@ -77,7 +77,8 @@ test('frozen autosave queue is dropped (not mis-flushed) when a sort moves row_g
 
   // The tab loud-reloads to the sorted order. Row 0 becomes v3 — NOT 'STALE'.
   // This reseeds rowGenerationRef to the NEW generation.
-  await passPageTime(page, async () => (await cell0.textContent()) === 'v3')
+  // The save barrier gives up after 5 s.
+  await passPageTime(page, async () => (await cell0.textContent()) === 'v3', { skipMs: 6_000 })
 
   // Now the critical step: unblock saves and RETRY the frozen edit. Under the
   // bug, the stale old-index edit flushes under the NEW generation (the server
@@ -139,7 +140,7 @@ test('frozen queue + a data-only silent reload during the barrier does not leave
   await cell0.dblclick()
   await page.keyboard.type('STALE')
   await page.keyboard.press('Enter')
-  await passPageTime(page, () => page.getByText('Save failed').isVisible())
+  await passPageTime(page, () => page.getByText('Save failed').isVisible(), { skipMs: 3_000 })
 
   // Structural bump (sort desc) → starts the barrier. Then, WHILE the barrier is
   // waiting out its timeout, a data-only bump (v1 append) fires a silent reload
@@ -152,7 +153,8 @@ test('frozen queue + a data-only silent reload during the barrier does not leave
   // After the fix: the loud reload runs unconditionally on drop, so the grid
   // shows the true sorted+appended state with NO stale overlay. Row 0 = v3, and
   // the appended row is present.
-  await passPageTime(page, async () => (await cell0.textContent()) === 'v3')
+  // The save barrier gives up after 5 s.
+  await passPageTime(page, async () => (await cell0.textContent()) === 'v3', { skipMs: 6_000 })
   await expect(page.locator(DATA_CELL(4)).first()).toHaveText('APPENDED', { timeout: 15_000 })
 
   blockSaves = false

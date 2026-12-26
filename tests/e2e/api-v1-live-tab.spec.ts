@@ -94,15 +94,25 @@ test('open tab follows sheets created, renamed and deleted over the API', async 
   expect((await v1.patch(`/api/v1/tables/${tableId}/sheets/${sheetId}`, { data: { name: 'Renamed' } })).status()).toBe(200)
   await expect.poll(tabs, { timeout: 15_000 }).toEqual(['Renamed', 'Second'])
 
+  // The open poll ends about a second after a delete, and the tab asks again 4 s later: it pauses so long after a short
+  // poll only, by its own clock, so that moves once the poll has ended.
+  const pollEnds = () => page.waitForResponse(async r => /\/api\/sheets\/[^/]+\/changes/.test(r.url())
+    && (r.status() === 404 || (await r.json()).changed === false), { timeout: 15_000 })
+
   // Deleting the open sheet: a toast, and the tab moves to the survivor.
+  let ended = pollEnds()
   expect((await v1.delete(`/api/v1/tables/${tableId}/sheets/${sheetId}`)).status()).toBe(200)
-  await passPageTime(page, () => page.getByText('The sheet "Renamed" was deleted somewhere else.').isVisible())
+  await ended
+  await passPageTime(page, () => page.getByText('The sheet "Renamed" was deleted somewhere else.').isVisible(),
+    { skipMs: 6_000 })
   await expect.poll(tabs).toEqual(['Second'])
   await expect(page).not.toHaveURL(new RegExp(sheetId))
 
   // Deleting the table: back to the dashboard.
+  ended = pollEnds()
   expect((await v1.delete(`/api/v1/tables/${tableId}`)).status()).toBe(200)
-  await passPageTime(page, () => /\/dashboard$/.test(page.url()))
+  await ended
+  await passPageTime(page, () => /\/dashboard$/.test(page.url()), { skipMs: 6_000 })
   await v1.dispose()
 })
 
