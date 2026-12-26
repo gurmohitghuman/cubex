@@ -50,7 +50,10 @@ const stopsAt = (sql: string, at: number, what: string, pause = 0, fails = false
     const { restoreFromTrash } = require(${mod('../../server/src/services/trash-actions')});
     setTimeout(() => process.exit(3), 30000);
     (async () => { ${what}; process.exit(4); })().catch(e => { console.error(e); process.exit(5); });`
-  const child = spawn(process.execPath, ['-e', code], { env: process.env, stdio: ['ignore', 'pipe', 'pipe'] })
+  // One whose slice fails must answer without waiting for its retry 2 s later: there the delete's own wait is a
+  // server's 5 s, so that it can't be what answers first.
+  const env = fails ? { ...process.env, COLUMN_DELETE_WAIT_MS: '5000' } : process.env
+  const child = spawn(process.execPath, ['-e', code], { env, stdio: ['ignore', 'pipe', 'pipe'] })
   let out = '', err = ''
   child.stdout.on('data', chunk => { out += chunk })
   child.stderr.on('data', chunk => { err += chunk })

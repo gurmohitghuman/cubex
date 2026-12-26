@@ -18,6 +18,7 @@ import columnsMod from '../../server/src/lib/sheet-columns'
 import sheetsMod from '../../server/src/services/trash-sheets'
 import constMod from '../../server/src/lib/constants'
 import walMod from '../../server/src/lib/wal-checkpointer'
+import busyMod from '../../server/src/lib/sheet-busy'
 import { columnTrashKit } from './column-trash-kit'
 import { heldText, loopWatch } from './bulk-wal-kit'
 import { sqliteWriteProbe, transactionLine } from './sqlite-write-probe'
@@ -28,6 +29,7 @@ const { writeLookupSetup } = writeMod as typeof import('../../server/src/service
 const { appendColumnsToOrder } = columnsMod as typeof import('../../server/src/lib/sheet-columns')
 const { trashSheet } = sheetsMod as typeof import('../../server/src/services/trash-sheets')
 const { COLUMN_DELETE_WAIT_MS, TRASH_RESTORE_WAIT_ROWS } = constMod as typeof import('../../server/src/lib/constants')
+const { sheetBusyWith } = busyMod as typeof import('../../server/src/lib/sheet-busy')
 const { checkpointAsked, takeWalCheckpointerStats } = walMod as typeof import('../../server/src/lib/wal-checkpointer')
 const k = columnTrashKit('column-trash-moving')
 const { db, uid, tid, ok, done, idle, sheet, order, cells, item, stored, del, restoreOne, history } = k
@@ -156,6 +158,7 @@ await ok('over MCP, a delete past its wait says so, and list_trash and the chang
       const out = await api.call('manage_column', { action: 'delete', sheet_id: sid, column: 'Big' })
       const id = out.body.trash.trash_id
       assert.deepEqual([out.isError, out.body.deleted, out.body.trash.state], [false, true, 'moving'])
+      assert.ok(sheetBusyWith(sid), 'the sheet stays busy while the move goes on')
       assert.equal(out.body.trash.note, 'Its cells are still going to the trash, in the background: the column is '
         + `gone from the sheet already. list_trash with trash_id ${id} shows state "moving" until they are all in; a `
         + 'restore before then is refused, so try again in a moment.')
