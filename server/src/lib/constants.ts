@@ -153,7 +153,7 @@ export const PLACEHOLDER_CLEAR_BACK_ROWS = 7_000;
 // A journaled heavy job (a sort, a CSV import's clean-up) that fails half-way
 // keeps its sheet busy and is retried in the background, waiting this long
 // before the first retry and doubling up to the cap (lib/sheet-busy.ts).
-export const HEAVY_JOB_RETRY_MS = 2_000;
+export const HEAVY_JOB_RETRY_MS = envMs('HEAVY_JOB_RETRY_MS', 2_000);
 export const HEAVY_JOB_RETRY_MAX_MS = 60_000;
 // Copying a sheet's values (services/sheet-copy-job.ts): a slice also ends at
 // this much row data read, and a slice failing this many times in a row ends the copy.

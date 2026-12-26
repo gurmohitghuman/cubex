@@ -11,6 +11,9 @@
 // Over 200 lines: one table's checks in order, each step on the state the one before left.
 import assert from 'node:assert/strict'
 import { tregKit, sleep } from './token-replay-treg-kit'
+// How often a check looks at its search (2 s for a server): read before the server's modules load.
+const LOOK_MS = 100
+process.env.HIRING_CHECK_POLL_MS = String(LOOK_MS)
 const kit = await tregKit('hiring-check')
 const { db, uid, ok, done } = kit
 const { parseHiringInput } = await import('../../server/src/lib/hiring/input')
@@ -30,7 +33,7 @@ const runs = (sheetId: string) => db.prepare('SELECT COUNT(*) FROM http_runs WHE
   .pluck().get(sheetId) as number
 const checks = () => db.prepare('SELECT COUNT(*) FROM hiring_checks').pluck().get() as number
 async function until(what: string, cond: () => boolean, ms = 8_000) {
-  for (const end = Date.now() + ms; !cond(); await sleep(100)) if (Date.now() > end) throw new Error(`no ${what}`)
+  for (const end = Date.now() + ms; !cond(); await sleep(20)) if (Date.now() > end) throw new Error(`no ${what}`)
 }
 
 const input = parseHiringInput({ roles: ['SDR', 'BDR'], country: 'US', postedWithinDays: 14 })
@@ -166,7 +169,7 @@ await ok('a restart while the search runs only waits for it, then sums up', asyn
   const before = runs(t.searchesSheetId)
   await resetCalls()
   resumeHiringChecks()
-  await sleep(2_500)
+  await sleep(5 * LOOK_MS)
   assert.equal(loadHiringCheck(uid, id)!.stage, 'searching')
   assert.equal(runs(t.searchesSheetId), before, 'no run started')
   assert.deepEqual(await calls(), [], 'nothing called')
