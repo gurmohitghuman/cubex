@@ -1,5 +1,5 @@
 // The deadline on an answer whose client stopped reading it (lib/answer-stall.ts), for a client that reads slowly
-// but steadily: a 3 MB CSV export read at about 400 KB/s, slower than one of its 1 MB writes per deadline (1 s),
+// but steadily: a 3 MB CSV export read at about 700 KB/s, slower than one of its 1 MB writes per deadline (1 s),
 // still arrives whole. So progress inside a write counts from where the write starts, though res.write hands it to
 // the system only on the next tick. On Windows, which shows no progress inside a write, the write in flight gets
 // one more second per 128 KB of it (8 s for 1 MB), more than this reader needs.
@@ -73,8 +73,8 @@ function read(per: number): Promise<{ body: string; whole: boolean; ms: number }
 const fast = await read(0)
 check(`the export read as it comes: ${fast.body.length} bytes`, fast.whole && fast.body.length > 3_000_000
   && fast.body.split('\r\n').length >= 3001, { whole: fast.whole, bytes: fast.body.length })
-const slow = await read(8192)
-check(`the export read 8 KB every 20 ms arrives whole over ${slow.ms} ms, slower than 1 MB per deadline`,
+const slow = await read(14_000)
+check(`the export read 14 KB every 20 ms arrives whole over ${slow.ms} ms, slower than 1 MB per deadline`,
   slow.whole && slow.body === fast.body && slow.ms > 3 * STALL,
   { whole: slow.whole, bytes: slow.body.length, ms: slow.ms })
 

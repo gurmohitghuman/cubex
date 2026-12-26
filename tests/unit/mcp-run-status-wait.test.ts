@@ -43,15 +43,12 @@ const status = async (id: string, wait: number) => {
 }
 
 try {
-  await check('a steady run keeps get_run_status waiting the whole time, then answers its progress', async () => {
-    newRun('r1')
-    const stop = steady('r1')
-    const { run, ms } = await status('r1', 3)
-    stop()
-    assert.ok(ms >= 2900, `answered after ${ms.toFixed(0)} ms`)
-    assert.equal(run.status, 'running')
-    assert.ok(run.processed_rows >= 50, `progress ${run.processed_rows}`)
-  })
+  // The first call of the process, not timed: the ones below are.
+  newRun('r0')
+  set('r0', "status = 'completed'")
+  assert.equal((await status('r0', 3)).run.status, 'completed')
+  // These three measure how soon a wait ends, so each runs with nothing beside it: /mcp builds a server for every
+  // call, on this thread, and calls made together would count each other's builds.
   await check('a finish ends the wait at once', async () => {
     newRun('r2')
     setTimeout(() => set('r2', "status = 'completed', processed_rows = 100"), 300)
@@ -79,24 +76,36 @@ try {
     assert.equal(run?.processed_rows, 10)
     assert.equal(noSlot, undefined)
   })
-  await check('two open tabs and five waits: every wait waits, and the tabs still get their six slots', async () => {
-    const tabs = [acquireLongPollHold(u), acquireLongPollHold(u)]
-    const ids = ['w1', 'w2', 'w3', 'w4', 'w5']
-    ids.forEach(newRun)
-    const follows = Promise.all(ids.map(id => status(id, 3)))
-    await new Promise(resolve => setTimeout(resolve, 500))
-    for (let i = 0; i < 4; i++) tabs.push(acquireLongPollHold(u))
-    const seventh = acquireLongPollHold(u)
-    const answers = await follows
-    tabs.filter(Boolean).forEach(() => releaseLongPollHold(u))
-    if (seventh) releaseLongPollHold(u)
-    assert.deepEqual(tabs, [true, true, true, true, true, true])
-    assert.equal(seventh, false, 'a seventh tab got a slot')
-    for (const { run, ms } of answers) {
-      assert.ok(ms >= 2900, `a wait answered after ${ms.toFixed(0)} ms`)
-      assert.equal(run.waited, undefined)
-    }
-  })
+  // These wait the whole 3 s, so they do it side by side: six waits in all, of the account's ten.
+  await Promise.all([
+    check('a steady run keeps get_run_status waiting the whole time, then answers its progress', async () => {
+      newRun('r1')
+      const stop = steady('r1')
+      const { run, ms } = await status('r1', 3)
+      stop()
+      assert.ok(ms >= 2900, `answered after ${ms.toFixed(0)} ms`)
+      assert.equal(run.status, 'running')
+      assert.ok(run.processed_rows >= 50, `progress ${run.processed_rows}`)
+    }),
+    check('two open tabs and five waits: every wait waits, and the tabs still get their six slots', async () => {
+      const tabs = [acquireLongPollHold(u), acquireLongPollHold(u)]
+      const ids = ['w1', 'w2', 'w3', 'w4', 'w5']
+      ids.forEach(newRun)
+      const follows = Promise.all(ids.map(id => status(id, 3)))
+      await new Promise(resolve => setTimeout(resolve, 500))
+      for (let i = 0; i < 4; i++) tabs.push(acquireLongPollHold(u))
+      const seventh = acquireLongPollHold(u)
+      const answers = await follows
+      tabs.filter(Boolean).forEach(() => releaseLongPollHold(u))
+      if (seventh) releaseLongPollHold(u)
+      assert.deepEqual(tabs, [true, true, true, true, true, true])
+      assert.equal(seventh, false, 'a seventh tab got a slot')
+      for (const { run, ms } of answers) {
+        assert.ok(ms >= 2900, `a wait answered after ${ms.toFixed(0)} ms`)
+        assert.equal(run.waited, undefined)
+      }
+    }),
+  ])
   await check(`with ${MAX_RUN_WAITS_PER_USER} waits open, a call answers at once with waited false and when to call`
     + ' again', async () => {
     newRun('r5')

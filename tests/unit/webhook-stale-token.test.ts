@@ -150,18 +150,18 @@ function within<T>(p: Promise<T>, ms: number) {
 // (the requests ask to be kept open, so only the server can close them).
 {
   const before = rows()
+  // Both wait for their own deadline, side by side.
   const silent = await held(secret, '{"mail":"e@x.com"}', { keepAlive: true })
-  const quiet = await within(silent.answer, 5000)
-  const waited = quiet.at - silent.started
-  check('a body that never comes: 408 about 1.5 s after the headers, and hung up', quiet.status === 408
-    && waited >= 1400
-    && waited < 3000, { status: quiet.status, waited })
   const body = '{"mail":"f@x.com","pad":"' + 'x'.repeat(40) + '"}'
   const slow = await held(secret, body, { keepAlive: true })
   let at = 0
   const drip = setInterval(() => { if (at < body.length) slow.send(body[at++]) }, 100)
-  const trickle = await within(slow.answer, 8000)
+  const [quiet, trickle] = await Promise.all([within(silent.answer, 5000), within(slow.answer, 8000)])
   clearInterval(drip)
+  const waited = quiet.at - silent.started
+  check('a body that never comes: 408 about 1.5 s after the headers, and hung up', quiet.status === 408
+    && waited >= 1400
+    && waited < 3000, { status: quiet.status, waited })
   const took = trickle.at - slow.started
   check('a body trickling in a byte at a time: still 408 and hung up at the deadline (bytes don\'t extend it)',
     trickle.status === 408 && took >= 1400 && took < 3000, { status: trickle.status, took, sent: at })

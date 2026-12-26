@@ -5,6 +5,7 @@
 // file still reaches a steady reader and is cut for a stalled one; one 16 MB write still reaches a steady reader,
 // and a stalled one is cut once its 8 s more have passed. What piles up after data last moved adds nothing: a stream
 // still writing is cut all the same. A CSV export goes out in writes of at most 1 MB, its bytes whole.
+// Each client has a connection of its own and mostly waits, so they run side by side.
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -57,20 +58,24 @@ const closeServer = await listen(app)
 }
 
 // A file goes out in writes of 64 KB: their progress shows, whatever the system.
-{
+async function steadyFile() {
   const r = await steady('/big.bin', PACE)
   check(`a steady reader of a file gets all of it over ${r.ms} ms`, r.got[0]?.bytes === BIG
     && r.got[0].length === BIG && r.ms > 2 * STALL, r)
+}
+async function stalledFile() {
   const cut = await stalled('/big.bin')
   check(`a file to a client that stopped reading: cut after ${cut} ms`, cut >= STALL - 100 && cut < 3 * STALL + 500,
     cut)
 }
 
 // One large write shows nothing until all of it is out: it gets its size's time.
-{
+async function steadyWrite() {
   const r = await steady('/one', PACE)
   check(`a steady reader of one 16 MB write gets all of it over ${r.ms} ms`, r.got[0]?.bytes === BIG
     && r.got[0].length === BIG && r.ms > 2 * STALL, r)
+}
+async function stalledWrite() {
   const more = (BIG / RATE) * 1000
   const cut = await stalled('/one', {}, undefined, STALL + more + 5000)
   check(`one 16 MB write to a client that stopped reading: cut after ${cut} ms, ${more} ms past the deadline`,
@@ -78,11 +83,12 @@ const closeServer = await listen(app)
 }
 
 // What piles up after data last moved adds no time: a stream still writing is cut all the same.
-{
+async function stalledStream() {
   const cut = await stalled('/events', {}, undefined, 15_000)
   check(`a stream still writing to a client that stopped reading: cut after ${cut} ms`, cut >= STALL && cut < 8000,
     cut)
 }
+await Promise.all([steadyFile(), stalledFile(), steadyWrite(), stalledWrite(), stalledStream()])
 
 // A CSV export's page goes out in writes of at most 1 MB, every byte in order.
 {
