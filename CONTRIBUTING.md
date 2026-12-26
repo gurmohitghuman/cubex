@@ -27,7 +27,8 @@ file it uses, mentions a clock such as `performance` or `Date.now`) runs after t
 slows what it times. A test that must be alone for another reason says so in a comment: `unit-runner: alone`.
 `UNIT_JOBS=1 npm run test:unit` runs every file alone, in order.
 
-CI splits the unit tests over 3 runners on each platform, each taking every third file of the sorted list.
+CI splits the unit tests over 3 runners on each platform and the end-to-end tests over 4, evenly by the times in
+`tests/times.json`. When the parts end far apart, `node scripts/unit-times.mjs <CI run> <E2E run>` writes it again.
 `UNIT_SHARD=2/3 npm run test:unit` runs the same files as the second runner, or in PowerShell
 `$env:UNIT_SHARD='2/3'; npm run test:unit; Remove-Item Env:UNIT_SHARD`.
 

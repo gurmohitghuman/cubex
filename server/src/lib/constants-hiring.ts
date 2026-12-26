@@ -1,4 +1,6 @@
 // Hiring tables (services/hiring-*.ts, lib/hiring/): companies hiring for chosen roles.
+import { envMs } from './env-int';
+
 // A new table starts with at most this many role titles (one search each; more rows can come later).
 export const HIRING_MAX_ROLES = 20;
 export const HIRING_MAX_ROLE_CHARS = 100;
@@ -23,7 +25,7 @@ export const HIRING_NEW_TITLES_SHOWN = 3;
 export const HIRING_COUNT_MAX_SEARCHES = 20;
 export const HIRING_COUNT_TIMEOUT_MS = 5_000;
 // A check waits for its search's run and that run's rows: how often it looks.
-export const HIRING_CHECK_POLL_MS = 2_000;
+export const HIRING_CHECK_POLL_MS = envMs('HIRING_CHECK_POLL_MS', 2_000);
 // Open roles on a person's sheet (services/open-roles-lookups.ts) adds its lookup once its run's start has set up
 // the sheet's rows, in the background as soon as the sheet is free, within this wait (else after the run); the
 // counts are checked and looked up again after a run within it too (services/open-roles-watch.ts).

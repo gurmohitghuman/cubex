@@ -6,6 +6,8 @@
 // keep and records how many they kept off, which get answers for a table made with them.
 import assert from 'node:assert/strict'
 import { tregKit, sleep } from './token-replay-treg-kit'
+// A check looks at its search this often (2 s for a server): read before the server's modules load.
+process.env.HIRING_CHECK_POLL_MS = '100'
 const kit = await tregKit('hiring-company-filters-check')
 const { db, uid, ok, done } = kit
 const { agentCreateHiring, agentGetHiring, agentCheckHiring } = await import('../../server/src/services/hiring-agent')
@@ -20,7 +22,7 @@ const requests = async () => ((await (await fetch(`${TREG}/__mock/requests`)).js
   .filter(r => r.path.startsWith('/call/'))
 const reset = () => fetch(`${TREG}/__mock/reset`, { method: 'POST' })
 async function until(what: string, cond: () => boolean, ms = 8_000) {
-  for (const end = Date.now() + ms; !cond(); await sleep(100)) if (Date.now() > end) throw new Error(`no ${what}`)
+  for (const end = Date.now() + ms; !cond(); await sleep(20)) if (Date.now() > end) throw new Error(`no ${what}`)
 }
 
 const made = await agentCreateHiring(uid, { roles: ['SDR'], country: 'US', min_roles: '2',

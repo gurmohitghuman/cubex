@@ -8,6 +8,7 @@
 // off at its own deadline, leaving nothing behind. An answer that takes longer than the deadline, once the request
 // is all in, isn't cut off. A request pipelined behind another's answer, its body never sent, is hung up at its
 // deadline without a 408 landing inside that answer. Node's requestTimeout is the backstop past the longest deadline.
+// Each client has a connection of its own and mostly waits, so the parts run side by side.
 import type { AddressInfo } from 'node:net'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -84,27 +85,42 @@ await new Promise(r => server.once('listening', r))
 const port = (server.address() as AddressInfo).port
 const cookie = `cubex_session=${signToken({ userId: uid, sessionEpoch: 0 })}`
 
+// How long this process was held in all: a busy machine holds the server's deadline, one of its timers, and what
+// follows it back as long, so a hang-up is allowed that much more. Only beats over 20 ms late count: Windows' clock
+// makes every timer up to 16 ms late, which would add up here to seconds, while a deadline is late by it only once.
+let late = 0
+let beat = Date.now()
+setInterval(() => {
+  const by = Date.now() - beat - 50
+  if (by > 20) late += by
+  beat = Date.now()
+}, 50).unref()
+
 // A request on a raw socket, its body sent `chunk` bytes every `everyMs`. Unless `close`, it asks to keep the
 // connection open, so it ends only when the server hangs up. With `lingerMs`, it goes on sending that long after
 // the answer comes, server hung up or not, then ends its side. status: the answer's (0 if none); ms: from the
-// headers to the hang-up (the test gives up at 8 s); reset: the server reset the connection.
-type Sent = { status: number; ms: number; sent: number; body: string; reset: boolean }
+// headers to the hang-up; gaveUp: the server hadn't hung up after 8 s, so the test did; late: how long the process was
+// held meanwhile; reset: the server reset the connection.
+type Sent = { status: number; ms: number; gaveUp: boolean; late: number; sent: number; body: string; reset: boolean }
 function send(method: string, path: string, body: Buffer, o: { chunk: number; everyMs: number; close?: boolean;
   headers?: Record<string, string>; lingerMs?: number }): Promise<Sent> {
   return new Promise(resolve => {
     const sock = net.connect({ port, host: '127.0.0.1', allowHalfOpen: o.lingerMs !== undefined })
     const head = [`${method} ${path} HTTP/1.1`, 'Host: 127.0.0.1', `Content-Length: ${body.length}`,
       ...(o.close ? ['Connection: close'] : []), ...Object.entries(o.headers ?? {}).map(([k, v]) => `${k}: ${v}`)]
-    let text = '', sent = 0, reset = false
+    let text = '', sent = 0, reset = false, answered = false, gaveUp = false
     sock.write(head.join('\r\n') + '\r\n\r\n')
-    const started = Date.now()
+    const started = Date.now(), lateBefore = late
     const drip = setInterval(() => {
       if (sent >= body.length || sock.destroyed) return
-      sock.write(body.subarray(sent, sent + o.chunk))
-      sent = Math.min(body.length, sent + o.chunk)
+      // What is due by now, so a late timer doesn't slow the client down; one that goes on after its 408 sends its
+      // last byte only then.
+      const most = o.lingerMs === undefined || answered ? body.length : body.length - 1
+      const due = Math.min(most, Math.floor((Date.now() - started) / o.everyMs) * o.chunk)
+      if (due > sent) sock.write(body.subarray(sent, due))
+      sent = Math.max(sent, due)
     }, o.everyMs)
-    const giveUp = setTimeout(() => sock.destroy(), 8000)
-    let answered = false
+    const giveUp = setTimeout(() => { gaveUp = true; sock.destroy() }, 8000)
     sock.on('data', d => {
       text += d.toString()
       if (o.lingerMs === undefined || answered || !text.includes('\r\n\r\n')) return
@@ -116,44 +132,42 @@ function send(method: string, path: string, body: Buffer, o: { chunk: number; ev
       clearInterval(drip)
       clearTimeout(giveUp)
       const status = Number(/^HTTP\/1\.1 (\d{3})/.exec(text)?.[1] ?? 0)
-      resolve({ status, ms: Date.now() - started, sent, body: text.slice(text.indexOf('\r\n\r\n') + 4), reset })
+      resolve({ status, ms: Date.now() - started, gaveUp, late: late - lateBefore, sent,
+        body: text.slice(text.indexOf('\r\n\r\n') + 4), reset })
     })
   })
 }
 const json = { 'Content-Type': 'application/json' }
-const near = (r: Sent, ms: number) => r.ms >= ms - 100 && r.ms < ms + 700
+const near = (r: Sent, ms: number) => !r.gaveUp && r.ms >= ms - 100 && r.ms < ms + 700 + r.late
 const csv = (n: number) => Buffer.from('email,note\n'
   + Array.from({ length: n }, (_, i) => `p${i}@x.com,${'n'.repeat(40)}`).join('\n') + '\n')
 const file = csv(2000) // about 100 KB: an upload's deadline is 1 s + 2 s
 const uploadMs = uploadDeadlineMs(file.length)
 
 // Slow bodies: sign-in needs no account; the app's JSON routes read a body only when signed in.
-{
-  const login = await send('POST', '/api/auth/login', Buffer.from(JSON.stringify({ password: 'p'.repeat(60) })),
-    { chunk: 1, everyMs: 100, headers: json })
+async function slowBodies() {
+  const password = Buffer.from(JSON.stringify({ password: 'p'.repeat(60) }))
+  const [login, big, early, going, late, endless] = await Promise.all([
+    send('POST', '/api/auth/login', password, { chunk: 1, everyMs: 100, headers: json }),
+    send('POST', '/api/tables', Buffer.alloc(100 * 1024, 32), { chunk: 1024, everyMs: 100,
+      headers: { ...json, Cookie: cookie } }),
+    send('PUT', '/api/files/upload/not-a-link', file, { chunk: 1024, everyMs: 100 }),
+    send('POST', '/api/auth/login', password, { chunk: 1, everyMs: 100, headers: json, lingerMs: 300 }),
+    send('POST', '/api/late', Buffer.from(`{"name":"late"${' '.repeat(1000)}}`), { chunk: 100, everyMs: 100,
+      headers: { ...json, Cookie: cookie }, lingerMs: 500 }),
+    send('POST', '/api/auth/login', password, { chunk: 1, everyMs: 100, headers: json, lingerMs: 7000 }),
+  ])
   check('a sign-in sent slowly: 408 and the server hangs up at the deadline', login.status === 408
     && near(login, 1000), login)
-  const big = await send('POST', '/api/tables', Buffer.alloc(100 * 1024, 32), { chunk: 1024, everyMs: 100,
-    headers: { ...json, Cookie: cookie } })
   check('signed in, a JSON body with a large declared size gets the same deadline (only an upload gets more)',
     big.status === 408 && near(big, 1000), { status: big.status, ms: big.ms })
-  const early = await send('PUT', '/api/files/upload/not-a-link', file, { chunk: 1024, everyMs: 100 })
   check('a route that answered before reading the body: the server hangs up at the deadline', early.status === 404
     && near(early, 1000), { status: early.status, ms: early.ms })
   // A client on Windows drops what it hadn't read yet when the connection is reset, the 408 with it.
-  const going = await send('POST', '/api/auth/login', Buffer.from(JSON.stringify({ password: 'p'.repeat(60) })),
-    { chunk: 1, everyMs: 100, headers: json, lingerMs: 300 })
   check('a client still sending when its 408 comes reads it, is not reset, and the connection closes when it stops',
     going.status === 408 && !going.reset && near(going, 1300), going)
   // What it sends after its 408 never reaches the route, even the rest of its body; one that never stops is hung up
   // 5 s after its 408.
-  const [late, endless] = await Promise.all([
-    send('POST', '/api/late', Buffer.from(`{"name":"late"${' '.repeat(1000)}}`), { chunk: 100, everyMs: 100,
-      headers: { ...json, Cookie: cookie }, lingerMs: 500 }),
-    send('POST', '/api/auth/login', Buffer.from(JSON.stringify({ password: 'p'.repeat(60) })),
-      { chunk: 1, everyMs: 100, headers: json, lingerMs: 7000 }),
-  ])
-  await new Promise(r => setTimeout(r, 200))
   check('a body finished after its 408 never reaches its route', late.status === 408 && late.sent > 1000
     && reached.length === 0, { ...late, reached })
   check('a client that never stops sending after its 408 is hung up 5 s later', endless.status === 408
@@ -161,54 +175,50 @@ const uploadMs = uploadDeadlineMs(file.length)
 }
 
 // Uploads get longer, by their size.
-{
+async function uploads() {
   check('an upload of about 100 KB gets 3 s at 50 KB/s', uploadMs > 2900 && uploadMs < 3200, uploadMs)
-  const s1 = sheet()
-  const link = await send('PUT', `/api/files/upload/${uploadLink(s1)}`, file,
-    { chunk: 10_240, everyMs: 150, close: true })
-  check('through an upload link, sent over 1.5 s (past the 1 s deadline): imported', link.status === 201
-    && rows(s1) === 2000, { status: link.status, ms: link.ms, rows: rows(s1), body: link.body.slice(0, 200) })
-  const s2 = sheet()
-  const slow = await send('PUT', `/api/files/upload/${uploadLink(s2)}`, file, { chunk: 1024, everyMs: 100 })
-  await new Promise(r => setTimeout(r, 200))
-  check('sent slower than 50 KB/s: 408 and hung up at its own deadline, nothing imported, no file left',
-    slow.status === 408 && near(slow, uploadMs) && rows(s2) === 0 && leftovers() === 0,
-    { status: slow.status, ms: slow.ms, rows: rows(s2), leftovers: leftovers() })
-
   const boundary = `b${crypto.randomBytes(8).toString('hex')}`
   const form = Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; `
     + 'filename="leads.csv"\r\nContent-Type: text/csv\r\n\r\n'), file, Buffer.from(`\r\n--${boundary}--\r\n`)])
   const formHeaders = { 'Content-Type': `multipart/form-data; boundary=${boundary}`, Cookie: cookie }
-  const s3 = sheet()
-  const inApp = await send('POST', `/api/sheets/${s3}/import`, form,
-    { chunk: 10_240, everyMs: 150, close: true, headers: formHeaders })
+  const s1 = sheet(), s2 = sheet(), s3 = sheet(), s4 = sheet()
+  const [link, slow, inApp, slowApp] = await Promise.all([
+    send('PUT', `/api/files/upload/${uploadLink(s1)}`, file, { chunk: 10_240, everyMs: 150, close: true }),
+    send('PUT', `/api/files/upload/${uploadLink(s2)}`, file, { chunk: 1024, everyMs: 100 }),
+    send('POST', `/api/sheets/${s3}/import`, form, { chunk: 10_240, everyMs: 150, close: true,
+      headers: formHeaders }),
+    send('POST', `/api/sheets/${s4}/import`, form, { chunk: 1024, everyMs: 100, headers: formHeaders }),
+  ])
+  await new Promise(r => setTimeout(r, 200))
+  check('through an upload link, sent over 1.5 s (past the 1 s deadline): imported', link.status === 201
+    && rows(s1) === 2000, { status: link.status, ms: link.ms, rows: rows(s1), body: link.body.slice(0, 200) })
+  check('sent slower than 50 KB/s: 408 and hung up at its own deadline, nothing imported',
+    slow.status === 408 && near(slow, uploadMs) && rows(s2) === 0,
+    { status: slow.status, ms: slow.ms, rows: rows(s2) })
   check('in the app, signed in, sent over 1.5 s: imported', inApp.status === 200 && rows(s3) === 2000,
     { status: inApp.status, ms: inApp.ms, rows: rows(s3), body: inApp.body.slice(0, 200) })
-  const s4 = sheet()
-  const slowApp = await send('POST', `/api/sheets/${s4}/import`, form,
-    { chunk: 1024, everyMs: 100, headers: formHeaders })
   check('in the app, sent slower: 408 and hung up at its own deadline, nothing imported',
     slowApp.status === 408 && near(slowApp, uploadDeadlineMs(form.length)) && rows(s4) === 0,
     { status: slowApp.status, ms: slowApp.ms, rows: rows(s4) })
+  check('no upload, cut off or imported, leaves a file', leftovers() === 0, { leftovers: leftovers() })
 }
 
-// Once a request is all in, its answer isn't timed; and the server is fine after the cut-offs.
-{
-  for (const [path, label] of [['/api/slow-answer', 'its body read'], ['/api/files/slow-answer', 'its body unread']]) {
-    const answer = await send('POST', path, Buffer.from('{"a":1}'), { chunk: 100, everyMs: 10, close: true,
-      headers: { ...json, Cookie: cookie } })
-    check(`an answer that takes 1.5 s, longer than the deadline, comes whole (${label})`, answer.status === 200
-      && answer.body === '[1' + ',1'.repeat(14) + ']' && answer.ms >= 1400, { status: answer.status, ms: answer.ms })
-  }
-  const after = await fetch(`http://127.0.0.1:${port}/api/auth/login`, { method: 'POST', headers: json,
-    body: JSON.stringify({ password: 'p' }) })
-  check('the server still answers at once after the cut-offs', after.status > 0 && after.status !== 408,
-    after.status)
+// Once a request is all in, its answer isn't timed.
+async function slowAnswers() {
+  await Promise.all([['/api/slow-answer', 'its body read'], ['/api/files/slow-answer', 'its body unread']].map(
+    async ([path, label]) => {
+      const answer = await send('POST', path, Buffer.from('{"a":1}'), { chunk: 100, everyMs: 10, close: true,
+        headers: { ...json, Cookie: cookie } })
+      check(`an answer that takes 1.5 s, longer than the deadline, comes whole (${label})`, answer.status === 200
+        && answer.body === '[1' + ',1'.repeat(14) + ']' && answer.ms >= 1400,
+      { status: answer.status, ms: answer.ms })
+    }))
 }
 
 // A request pipelined behind another's answer, its body never sent: at its deadline the server hangs up (the
 // answer before it is cut short), and its 408 isn't written into that answer, whose socket it doesn't own yet.
-{
+async function pipelined() {
+  const lateBefore = late
   const piped = await new Promise<{ text: string; ms: number }>(resolve => {
     const sock = net.connect(port, '127.0.0.1')
     let text = ''
@@ -223,7 +233,19 @@ const uploadMs = uploadDeadlineMs(file.length)
   })
   check('pipelined behind a slow answer, its body never sent: hung up at its deadline, no 408 inside the answer',
     piped.text.startsWith('HTTP/1.1 200') && !piped.text.includes('HTTP/1.1 408') && piped.ms >= 900
-    && piped.ms < 1400, { ms: piped.ms, text: piped.text.slice(-60) })
+    && piped.ms < 1400 + late - lateBefore, { ms: piped.ms, text: piped.text.slice(-60) })
+}
+
+// The 5 s a client that never stops gets cover the rest. The answers come after the imports, which hold the event
+// loop a little: a pipelined request's hang-up has 0.4 s to show before the answer it is behind would end.
+await Promise.all([slowBodies(), uploads().then(() => Promise.all([slowAnswers(), pipelined()]))])
+
+// The server is fine after the cut-offs.
+{
+  const after = await fetch(`http://127.0.0.1:${port}/api/auth/login`, { method: 'POST', headers: json,
+    body: JSON.stringify({ password: 'p' }) })
+  check('the server still answers at once after the cut-offs', after.status > 0 && after.status !== 408,
+    after.status)
 }
 
 // Node's own deadline, from a request's first byte, is past the longest one here.

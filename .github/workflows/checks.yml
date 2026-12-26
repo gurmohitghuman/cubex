@@ -1,8 +1,8 @@
 name: Checks
 
 # One platform's checks, called by ci.yml (Linux and Windows) and windows-passes.yml: the typecheck and build in one
-# job, and the unit tests split over 3 runners (scripts/unit-shards.mjs), so the run takes about as long as its
-# slowest third. Each runner runs up to 4 files at once, then the files that time something one by one
+# job, and the unit tests split over 3 runners, evenly by time (scripts/unit-shards.mjs), as the run takes about as
+# long as its slowest third. Each runner runs up to 4 files at once, then the files that time something one by one
 # (scripts/unit-lanes.mjs), so a test that times itself never shares a machine with another test.
 
 on:
