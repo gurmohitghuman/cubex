@@ -97,6 +97,15 @@ jobs:
           $raw = "https://raw.githubusercontent.com/$env:CUBEX_REPO/$env:CUBEX_REF"
           $lock = Invoke-WebRequest -UseBasicParsing "$raw/package-lock.json"
           $refused = $env:ARCH -eq 'arm64' -and $lock.Content.Contains('"node_modules/argon2"')
+          # The default folder is %LOCALAPPDATA%\cubex. On the runners' drive C: a build takes over 5 times as long as
+          # on D: (actions/runner-images#8755), so where someone waits for it (a pull request, a release) %LOCALAPPDATA%
+          # moves there: the installer goes by it. A push to main keeps the folder people have, on C:, so this commit's
+          # own first install there is tested too; the update job below always does, after the latest release's.
+          if ($env:GITHUB_EVENT_NAME -ne 'push' -and (Test-Path 'D:\')) {
+            $env:LOCALAPPDATA = 'D:\LocalAppData'
+            New-Item -ItemType Directory -Path $env:LOCALAPPDATA | Out-Null
+            [IO.File]::AppendAllText($env:GITHUB_ENV, "LOCALAPPDATA=$env:LOCALAPPDATA`n")
+          } else { "The default folder stays in $env:LOCALAPPDATA." }
           # The odd folder already exists (empty), so the installer must adopt it and make it private. Its accented
           # letters are in the runner's ANSI code page (Windows' tar.exe reads its arguments in that code page).
           $home_ = "$env:LOCALAPPDATA\cubex"
