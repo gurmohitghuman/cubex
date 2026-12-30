@@ -5,11 +5,11 @@
 <h1 align="center">Cubex</h1>
 
 <p align="center">
-  <strong>A self-hosted alternative to <a href="https://www.clay.com">Clay</a> that your AI agent can run for you.</strong>
+  <strong>A self-hosted spreadsheet that your AI agent can run for you.</strong>
 </p>
 
 <p align="center">
-  A spreadsheet where a column can be an AI prompt, an API call or an enrichment, run with your own keys instead of credits.<br>
+  A column can be an AI prompt, an API call or an enrichment, run with your own keys instead of credits.<br>
   Connect Claude Code, Cursor, Codex or Claude Desktop over MCP and ask for the work in plain words.
 </p>
 
