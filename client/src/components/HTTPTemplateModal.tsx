@@ -72,15 +72,16 @@ export default function HTTPTemplateModal({
   }
 
   const handleSaveTemplate = async (name: string, description?: string, tags?: string, isDraft?: boolean) => {
-    if (!currentConfig) { toast.error('No request to save'); return }
+    if (!currentConfig) return 'No request to save'
     try {
       await httpAPI.createTemplate({ name, description, config: currentConfig, tags, is_draft: isDraft })
       toast.success('Request saved')
       setActiveTab('browse')
       setVersion(v => v + 1)
-    } catch (error) {
+      return null
+    } catch (error: any) {
       console.error('Error saving template:', error)
-      toast.error('Failed to save the request')
+      return error?.response?.data?.error || 'Failed to save the request'
     }
   }
 

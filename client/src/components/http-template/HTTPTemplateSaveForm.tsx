@@ -2,17 +2,22 @@ import React, { useState } from 'react'
 import { ModalStickyFooter, STICKY_FORM } from '@/components/Modal'
 
 interface SaveFormProps {
-  onSave: (name: string, description?: string, tags?: string, isDraft?: boolean) => Promise<void>
+  // What went wrong, shown by the buttons with everything typed still there; null once saved.
+  onSave: (name: string, description?: string, tags?: string, isDraft?: boolean) => Promise<string | null>
   onCancel: () => void
 }
 
 export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel }) => {
   const [form, setForm] = useState({ name: '', description: '', tags: '', isDraft: false })
+  const [error, setError] = useState<string | null>(null)
 
   const handleSave = async () => {
     if (!form.name.trim()) return
-    await onSave(form.name.trim(), form.description.trim() || undefined, form.tags.trim() || undefined, form.isDraft)
-    setForm({ name: '', description: '', tags: '', isDraft: false })
+    setError(null)
+    const problem = await onSave(form.name.trim(), form.description.trim() || undefined,
+      form.tags.trim() || undefined, form.isDraft)
+    if (problem) setError(problem)
+    else setForm({ name: '', description: '', tags: '', isDraft: false })
   }
 
   return (
@@ -23,7 +28,7 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
           <input
             type="text"
             value={form.name}
-            onChange={(e) => setForm(prev => ({ ...prev, name: e.target.value }))}
+            onChange={(e) => { setError(null); setForm(prev => ({ ...prev, name: e.target.value })) }}
             placeholder="e.g., Debounce API, Company Enrichment…"
             className="input w-full"
           />
@@ -62,7 +67,7 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
           </label>
         </div>
       </div>
-      <ModalStickyFooter>
+      <ModalStickyFooter error={error}>
         <button onClick={onCancel} className="btn-secondary">Cancel</button>
         <button onClick={handleSave} className="btn-primary">Save request</button>
       </ModalStickyFooter>

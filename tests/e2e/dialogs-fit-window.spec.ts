@@ -253,6 +253,34 @@ test('Saved requests: each button in the HTTP API drawer opens its own tab', asy
   await expect(save).toBeHidden()
 })
 
+test('Saved requests: a name already taken says so, and what was typed stays', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const api = await authedApi()
+  const taken = `Taken ${Date.now()}`, other = `${taken} too`
+  const config = { method: 'GET', url: 'https://example.com/{{val}}' }
+  // A draft takes its name as well, though the list doesn't show it.
+  const draft = await api.post('/api/http/templates', { data: { name: taken, config, is_draft: true } })
+  expect(draft.ok()).toBeTruthy()
+  await openTemplates(page, api, context)
+  await page.getByRole('button', { name: 'Save this request' }).last().click()
+  const name = page.getByPlaceholder(/Debounce API/), about = page.getByPlaceholder(/What this request does/)
+  const save = page.getByRole('button', { name: 'Save request' })
+  const error = page.getByText(`The name "${taken}" is already taken by another saved request or draft.`)
+  await name.fill(taken)
+  await about.fill('Checks one address')
+  await save.click()
+  await expect(error).toBeVisible()
+  await expect(name).toHaveValue(taken)
+  await expect(about).toHaveValue('Checks one address')
+  await name.fill(other)
+  await expect(error).toBeHidden()
+  await save.click()
+  await expect(page.getByText(other, { exact: true })).toBeVisible()
+  await expect(page.getByText('Checks one address')).toBeVisible()
+  const saved = (await (await api.get('/api/http/templates')).json()).find((t: { name: string }) => t.name === other)
+  for (const id of [saved.id, (await draft.json()).id]) await api.delete(`/api/http/templates/${id}`)
+})
+
 test('Webhook payload', async ({ page, context }) => {
   test.setTimeout(90_000)
   const api = await authedApi()

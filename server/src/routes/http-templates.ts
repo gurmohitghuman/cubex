@@ -7,14 +7,18 @@ import { MAX_TEMPLATE_NAME_LENGTH } from '../lib/constants';
 const router = express.Router();
 
 const validateTemplateName = (raw: unknown): string | { name: string } => {
-  if (typeof raw !== 'string') return 'Template name cannot be empty';
+  if (typeof raw !== 'string') return 'Give the request a name.';
   const trimmed = raw.trim();
-  if (!trimmed) return 'Template name cannot be empty';
+  if (!trimmed) return 'Give the request a name.';
   if (trimmed.length > MAX_TEMPLATE_NAME_LENGTH) {
-    return `Template name must be ${MAX_TEMPLATE_NAME_LENGTH} characters or less`;
+    return `The name can be ${MAX_TEMPLATE_NAME_LENGTH} characters at most.`;
   }
   return { name: trimmed };
 };
+
+// Drafts count too: the list doesn't show them, but names are unique across both.
+const nameTaken = (name: string) =>
+  `The name "${name}" is already taken by another saved request or draft. Pick another name.`;
 
 router.get('/templates', authenticateToken, (req: AuthRequest, res) => {
   try {
@@ -52,7 +56,7 @@ router.post('/templates', authenticateToken, (req: AuthRequest, res) => {
 
     const dup = db.prepare('SELECT 1 FROM http_api_templates WHERE user_id = ? AND name = ? LIMIT 1')
       .get(req.userId!, v.name);
-    if (dup) return res.status(400).json({ error: `A template named "${v.name}" already exists` });
+    if (dup) return res.status(400).json({ error: nameTaken(v.name) });
 
     const templateId = uuidv4();
     const configStr = typeof config === 'string' ? config : JSON.stringify(config);
@@ -66,7 +70,7 @@ router.post('/templates', authenticateToken, (req: AuthRequest, res) => {
     res.json(db.prepare('SELECT * FROM http_api_templates WHERE id = ?').get(templateId));
   } catch (error: any) {
     console.error('Create template error:', error);
-    res.status(500).json({ error: 'Failed to create template' });
+    res.status(500).json({ error: 'Failed to save the request' });
   }
 });
 
@@ -87,7 +91,7 @@ router.put('/templates/:id', authenticateToken, (req: AuthRequest, res) => {
       const dup = db.prepare(
         'SELECT 1 FROM http_api_templates WHERE user_id = ? AND name = ? AND id != ? LIMIT 1',
       ).get(req.userId!, v.name, id);
-      if (dup) return res.status(400).json({ error: `A template named "${v.name}" already exists` });
+      if (dup) return res.status(400).json({ error: nameTaken(v.name) });
       sets.push('name = ?'); vals.push(v.name);
     }
 
