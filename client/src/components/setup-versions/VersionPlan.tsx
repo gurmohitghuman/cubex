@@ -10,7 +10,7 @@ const KIND: Record<ColumnKind, string> = {
   waterfall: 'Waterfall', clean: 'Clean data', formula: 'Formula', lookup: 'Lookup',
 }
 // Settings that are code or a request: monospace. Prose (prompts, descriptions) reads better in the app's font.
-const CODE = new Set(['Formula', 'URL', 'Body', 'Fields', 'Options', 'Only run if', 'Inputs'])
+const CODE = new Set(['Formula', 'URL', 'Body', 'Fields', 'Options', 'Row rule', 'Inputs'])
 const LONG = 280
 const CONTEXT = 80
 

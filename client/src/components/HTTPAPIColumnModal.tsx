@@ -45,7 +45,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   const [step, setStep] = useState<Step>('configure')
   const [config, setConfig] = useState<HTTPAPIConfig>(blankHTTPConfig)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [showTemplateModal, setShowTemplateModal] = useState(false)
+  const [savedRequests, setSavedRequests] = useState<'browse' | 'save' | null>(null) // the tab it opens on
   const [masterColumnName, setMasterColumnName] = useState('')
 
   const h = useHTTPRunHandlers({
@@ -100,7 +100,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
   } = arrOps
 
   const handleSelectTemplate = (template: any) => {
-    setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setShowTemplateModal(false)
+    setConfig(prev => withTemplate(prev, templateToConfig(template))); setErrors({}); setSavedRequests(null)
     autoFill.forgetKeys(); earlier.hold(templateToConfig(template))
   }
   const handleSaveAsTemplate = (name: string, description?: string, tags?: string, isDraft?: boolean) =>
@@ -124,7 +124,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
         description={subtitleFor(step)}
         headerRight={
           <HTTPHeaderControls step={step} currentRun={h.currentRun}
-            onShowTemplateModal={() => setShowTemplateModal(true)}
+            onShowTemplateModal={() => setSavedRequests('browse')}
             onPause={h.handlePauseRun} onResume={h.handleResumeRun} onCancel={h.handleCancelRun} />
         }
         onClose={handleClose}
@@ -151,7 +151,7 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
               previewError={h.previewError}
               onPreview={h.handleGeneratePreview}
               onCancel={handleClose}
-              onShowTemplateModal={() => setShowTemplateModal(true)}
+              onShowTemplateModal={() => setSavedRequests('save')}
               edit={edit.prop()}
             />
           </div>
@@ -189,8 +189,8 @@ export const HTTPAPIColumnModal: React.FC<HTTPAPIColumnModalProps> = ({
         onSelect={sugg.select} onDismiss={sugg.dismiss} />
 
       <HTTPTemplateModal
-        isOpen={showTemplateModal}
-        onClose={() => setShowTemplateModal(false)}
+        openOn={savedRequests}
+        onClose={() => setSavedRequests(null)}
         onSelectTemplate={handleSelectTemplate}
         currentConfig={config}
         onSaveAsTemplate={handleSaveAsTemplate}

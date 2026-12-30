@@ -1,4 +1,4 @@
-// Why a "⏭️ Condition not met" cell didn't run ("Why didn't this row run?"): the column's "Only run if" rules (its
+// Why a "⏭️ Condition not met" cell didn't run ("Why didn't this row run?"): the column's row rules (its
 // newest run's, and its auto-run's own when it has one) checked against the row as it is now, each part that fails
 // named in plain words (lib/run-condition-explain.ts). Free: no AI, a rule check on one row. A row that passes now
 // (its cells changed since) says so: running it again would fill it.
@@ -72,6 +72,6 @@ export function skipExplainer(sheetId: string, userId: string) {
     let rules = byColumn.get(column);
     if (!rules) { rules = columnSkipRules(sheetId, userId, column); byColumn.set(column, rules); }
     const w = skipWhy(rules, data);
-    return w.passes_now ? ['It passes "Only run if" now: run it again to fill it.'] : w.rules.flatMap(r => r.why);
+    return w.passes_now ? ['It passes the row rule now: run it again to fill it.'] : w.rules.flatMap(r => r.why);
   };
 }

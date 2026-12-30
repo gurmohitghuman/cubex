@@ -5,7 +5,7 @@ import { Receiver } from './helpers-receiver'
 import { freshTreg } from './helpers-enrich'
 import { twoColumns } from './helpers-column-runs'
 
-// Data → Run columns prices a column whose "Only run if" reads what an earlier chosen column changes at most
+// Data → Run columns prices a column whose row rule reads what an earlier chosen column changes at most
 // (services/column-run-estimate.ts). The enrichment "Page" (at most $0.00014 a row), saved without running, runs
 // only if Label contains "2", which no row holds until Lookup runs again (Label follows Lookup's Short). On all
 // rows it shows "up to $0.0005" (3 rows at $0.00014, rounded up) with a note saying why: never "Nothing to run",
@@ -38,7 +38,7 @@ test('Run columns: a column whose rule reads what the run changes is priced at m
   const pageRow = page.getByTestId('column-run-estimate-row').filter({ hasText: 'Page' })
   await expect(pageRow).toContainText('up to $0.0005')
   await expect(pageRow).toContainText('3 rows')
-  await expect(pageRow).toContainText('At most: its "Only run if" reads columns this run changes, so it may take '
+  await expect(pageRow).toContainText('At most: its row rule reads columns this run changes, so it may take '
     + 'up to 3 rows.')
   await expect(page.getByTestId('column-run-estimate-total')).toContainText('$0.0005')
   await expect(page.getByTestId('column-run-estimate')).not.toContainText('<$0.01')

@@ -19,7 +19,7 @@ export function registerSetupTools(server: McpServer, ctx: McpAuthCtx): void {
   registerTool(server, 'list_setups', {
     description:
       'List the saved setups. A setup is a named copy of a chain of filled columns (AI, HTTP API, enrichment, '
-      + 'clean data and formula columns, with their "Only run if" rules and auto-run), saved from one sheet to '
+      + 'clean data and formula columns, with their row rules and auto-run), saved from one sheet to '
       + 'build the same columns on another. Each lists its steps, its inputs (the columns it reads that no step '
       + 'makes: the sheet it is used on needs columns for them) and the saved keys its requests name. Pass '
       + 'setup_id for one setup in full: every step\'s prompt, request, formula and settings. Read-only. Next: '

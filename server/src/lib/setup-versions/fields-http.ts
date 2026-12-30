@@ -108,7 +108,7 @@ export function httpRows(f: HttpFill, ctx: HttpContext): Row[] {
   const gone = list(c.requestConfig?.goneColumns);
   const fields = Array.isArray(c.responseMapping)
     ? c.responseMapping.map((m: any) => `${m?.jsonPath} → ${m?.columnName}`).join(', ') || null : null;
-  const shared: Row[] = [['Fields', fields], ['Only run if', text(c.runIf)],
+  const shared: Row[] = [['Fields', fields], ['Row rule', text(c.runIf)],
     // Columns its request read that were deleted since (lib/column-ref-rename.ts markTemplateColumnGone).
     ['Reads columns that were deleted', gone.join(', ') || null]];
   if (f.mode === 'enrichment') return [...shared, ...enrichmentRows(f, ctx)];

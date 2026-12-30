@@ -48,7 +48,7 @@ export const READ_GUIDES: Record<string, ToolGuide> = {
     text: [
       'column_details says for each column its kind (plain, ai, http, enrichment, waterfall, webhook, clean, '
         + 'formula, lookup), what fills it (fill: its newest run or its setup; filled_by names the column whose run '
-        + 'fills it), the columns it reads, auto_run, run_if (the "Only run if" rule) and description. Prompts, '
+        + 'fills it), the columns it reads, auto_run, run_if (the row rule) and description. Prompts, '
         + 'formulas and URLs are cut short unless the column is named in columns; credentials in a URL read "…".',
       'include_counts adds filled, errors (a failed run or ❌) and empty (the rest: not run, skipped, running) per '
         + `column, reading every row (up to ${COLUMN_COUNTS_MAX_COLUMNS} columns: those in columns, else the first).`,
@@ -57,7 +57,7 @@ export const READ_GUIDES: Record<string, ToolGuide> = {
         + 'older values), active_runs and active_setup_runs (control_run cancel_all stops them all), views (pass '
         + 'view to read_rows) and auto_dedupe (remove_duplicates\' keep_doing setting, or null).',
       `history: A sheet's change log, newest first, kept ${CHANGE_LOG_DAYS} days: columns added, renamed and `
-        + 'deleted, runs started and stopped, auto-run and "Only run if" changes, default model, clean, formula and '
+        + 'deleted, runs started and stopped, auto-run and row rule changes, default model, clean, formula and '
         + 'lookup columns, views, its webhook, and rows deleted, restored, imported, sorted, moved and deduplicated. '
         + 'Each line has when (at, UTC), by (the app, an access token by name over the API or MCP, or Cubex itself), '
         + 'action, column, summary and detail; a line about rows or a column deleted to the trash has its trash_id '

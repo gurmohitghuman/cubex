@@ -185,13 +185,13 @@ async function openTemplates(page: Page, api: APIRequestContext, context: { addC
   await page.goto(`${BASE}/table/${tableId}`)
   await loaded(page)
   await openColumnType(page, 'HTTP API')
-  await page.getByRole('button', { name: 'Templates' }).click()
-  const title = page.getByRole('heading', { name: 'HTTP API Templates' })
+  await page.getByRole('button', { name: 'Saved requests' }).click()
+  const title = page.getByRole('heading', { name: 'Saved requests' })
   await expect(title).toBeVisible()
   return title
 }
 
-test('HTTP templates: Browse tab, a long list under its search', async ({ page, context }) => {
+test('Saved requests: Browse tab, a long list under its search', async ({ page, context }) => {
   test.setTimeout(90_000)
   const api = await authedApi()
   // One name prefix per try: a retry adds its own 12, and the last one's name still matches only one row.
@@ -206,7 +206,7 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   const title = await openTemplates(page, api, context)
   const last = page.getByText(`${prefix} 11`, { exact: true })
   await expect(last).toBeVisible()
-  const search = page.getByPlaceholder(/Search templates/)
+  const search = page.getByPlaceholder(/Search by name/)
   await expectFits(page, 'http-templates-browse', title, search)
   // Scrolled down to the last template, the search hasn't moved: only the list scrolled.
   const before = (await search.boundingBox())!
@@ -216,11 +216,11 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   for (const id of made) await api.delete(`/api/http/templates/${id}`)
 })
 
-test('HTTP templates: Save tab', async ({ page, context }) => {
+test('Saved requests: Save tab', async ({ page, context }) => {
   test.setTimeout(90_000)
   const title = await openTemplates(page, await authedApi(), context)
-  await page.getByRole('button', { name: 'Save Current Config' }).click()
-  const save = page.getByRole('button', { name: 'Save Template' })
+  await page.getByRole('button', { name: 'Save this request' }).last().click()
+  const save = page.getByRole('button', { name: 'Save request' })
   await expect(save).toBeVisible()
   await expectFits(page, 'http-templates-save', title, save)
   // A field reached with Tab scrolls clear of the sticky buttons, not under them (the short window, where the form
@@ -232,6 +232,53 @@ test('HTTP templates: Save tab', async ({ page, context }) => {
   await expect(draft).toBeFocused()
   const [field, footer] = [(await draft.boundingBox())!, (await save.locator('xpath=../..').boundingBox())!]
   expect(field.y + field.height, 'the focused field ends above the buttons').toBeLessThanOrEqual(footer.y + 0.5)
+})
+
+test('Saved requests: each button in the HTTP API drawer opens its own tab', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const title = await openTemplates(page, await authedApi(), context)
+  const search = page.getByPlaceholder(/Search by name/), save = page.getByRole('button', { name: 'Save request' })
+  const close = page.getByRole('dialog').filter({ has: title }).getByRole('button', { name: 'Close' }).last()
+  await expect(search).toBeVisible()
+  await close.click()
+  await expect(title).toBeHidden()
+  // "Save this request" goes straight to the form; "Saved requests" still opens the list after that.
+  await page.getByRole('button', { name: 'Save this request' }).click()
+  await expect(save).toBeVisible()
+  await expect(search).toBeHidden()
+  await close.click()
+  await expect(title).toBeHidden()
+  await page.getByRole('button', { name: 'Saved requests' }).click()
+  await expect(search).toBeVisible()
+  await expect(save).toBeHidden()
+})
+
+test('Saved requests: a name already taken says so, and what was typed stays', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const api = await authedApi()
+  const taken = `Taken ${Date.now()}`, other = `${taken} too`
+  const config = { method: 'GET', url: 'https://example.com/{{val}}' }
+  // A draft takes its name as well, though the list doesn't show it.
+  const draft = await api.post('/api/http/templates', { data: { name: taken, config, is_draft: true } })
+  expect(draft.ok()).toBeTruthy()
+  await openTemplates(page, api, context)
+  await page.getByRole('button', { name: 'Save this request' }).last().click()
+  const name = page.getByPlaceholder(/Debounce API/), about = page.getByPlaceholder(/What this request does/)
+  const save = page.getByRole('button', { name: 'Save request' })
+  const error = page.getByText(`The name "${taken}" is already taken by another saved request or draft.`)
+  await name.fill(taken)
+  await about.fill('Checks one address')
+  await save.click()
+  await expect(error).toBeVisible()
+  await expect(name).toHaveValue(taken)
+  await expect(about).toHaveValue('Checks one address')
+  await name.fill(other)
+  await expect(error).toBeHidden()
+  await save.click()
+  await expect(page.getByText(other, { exact: true })).toBeVisible()
+  await expect(page.getByText('Checks one address')).toBeVisible()
+  const saved = (await (await api.get('/api/http/templates')).json()).find((t: { name: string }) => t.name === other)
+  for (const id of [saved.id, (await draft.json()).id]) await api.delete(`/api/http/templates/${id}`)
 })
 
 test('Webhook payload', async ({ page, context }) => {

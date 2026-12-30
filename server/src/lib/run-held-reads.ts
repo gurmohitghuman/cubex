@@ -28,7 +28,7 @@ export function firstHeldRead(
 export const heldRefusal = (reader: string, read: HeldRead | null): HeldRefusal | null =>
   (read ? { ...read, message: heldReadWords(reader, read.column, read.hold) } : null);
 
-// An "Only run if" rule (and an enrichment's older list of conditions) is judged on each row as its start
+// A row rule (and an enrichment's older list of conditions) is judged on each row as its start
 // seeds it: a held column's ⏳ would read as empty. rule: as checked (columns named exactly).
 export function heldRuleRefusal(
   sheetId: string, userId: string, rule: string | null | undefined, conditionColumns: readonly string[] = [],
@@ -36,5 +36,5 @@ export function heldRuleRefusal(
 ): HeldRefusal | null {
   const reads = [...(rule ? ruleColumns(rule) : []), ...conditionColumns];
   if (reads.length === 0) return null;
-  return heldRefusal('"Only run if"', firstHeldRead(sheetId, userId, () => reads, own));
+  return heldRefusal('The row rule', firstHeldRead(sheetId, userId, () => reads, own));
 }

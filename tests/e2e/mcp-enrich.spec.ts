@@ -67,7 +67,7 @@ test('search, estimate_only creates nothing, run, status cost (V11, V14)', async
     name: 'run_enrichment', arguments: { sheet_id: sheetId, ...EMAIL_RUN, estimateOnly: true },
   })
   expect(typo.isError).toBeTruthy()
-  // "Only run if" narrows the rows an estimate counts.
+  // The row rule narrows the rows an estimate counts.
   const narrowed = await call(client, 'run_enrichment', {
     sheet_id: sheetId, ...EMAIL_RUN, estimate_only: true,
     where: [{ column: 'Name', operator: 'contains', value: 'Maya' }],
@@ -75,7 +75,7 @@ test('search, estimate_only creates nothing, run, status cost (V11, V14)', async
   expect(narrowed.rows_to_process).toBe(1)
   expect(await callError(client, 'run_enrichment', {
     sheet_id: sheetId, ...EMAIL_RUN, where: [{ column: 'Name', operator: 'eq', value: 'Nobody' }],
-  })).toContain('No rows here pass "Only run if"')
+  })).toContain('No rows here pass the row rule')
   expect(runsOn(sheetId)).toBe(0)
   expect(await tregCalls()).toBe(0)
 

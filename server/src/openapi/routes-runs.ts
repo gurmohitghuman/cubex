@@ -1,5 +1,5 @@
 // /api/v1 routes: starting AI and HTTP API runs, reading runs and their
-// results, models, and "Only run if" rules (api-v1-runs.ts, api-v1-run-reads.ts,
+// results, models, and row rules (api-v1-runs.ts, api-v1-run-reads.ts,
 // api-v1-run-conditions.ts).
 import { z } from 'zod';
 import { API_V1_DEFAULT_ROWS_PAGE, API_V1_MAX_ROWS_PAGE, SAVED_KEYS_LISTED } from '../lib/api-v1-constants';
@@ -126,12 +126,12 @@ export const runRoutes = (): RouteDoc[] => [
   }),
   op({
     method: 'post', path: '/sheets/{id}/run-conditions/check', operationId: 'checkRunCondition', tag: 'runs',
-    scope: 'read', summary: 'Check an "Only run if" rule: how many rows pass, and the first rows with their verdict.',
+    scope: 'read', summary: 'Check a row rule: how many rows pass, and the first rows with their verdict.',
     body: toolBody('check_run_condition', { omit: ['sheet_id'] }),
   }),
   op({
     method: 'post', path: '/sheets/{id}/run-conditions/generate', operationId: 'writeRunCondition', tag: 'runs',
-    scope: 'run', summary: 'Have the AI model write an "Only run if" rule from plain words, with one small call.',
+    scope: 'run', summary: 'Have the AI model write a row rule from plain words, with one small call.',
     body: toolBody('write_run_condition', {
       omit: ['sheet_id', 'model'],
       extend: { model: z.string().max(200).optional().describe("OpenRouter model id. Default: the sheet's.") },

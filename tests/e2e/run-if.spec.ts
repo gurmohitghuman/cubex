@@ -4,7 +4,7 @@ import { freshTreg, rowsOf, seedCsv } from './helpers-enrich'
 import { call, callError, mcpClient } from './helpers-mcp'
 import { JSON_URL } from './api-v1-run-helpers'
 
-// "Only run if" rules (server lib/run-condition.ts) through MCP, the way an
+// Row rules (server lib/run-condition.ts) through MCP, the way an
 // agent chains columns: check a rule (free), estimate counts only passing rows,
 // AI / HTTP / enrichment runs mark the rows a rule keeps out "⏭️ Condition not
 // met" (no call, no cost), reruns repeat the rule, a column rename rewrites it,
@@ -57,7 +57,7 @@ test('MCP: check, estimate, and AI / HTTP / enrichment runs that skip rows by ru
   expect(est.rows_skipped_by_rule).toBe(2)
   expect(await callError(client, 'run_ai_column', {
     sheet_id: sheetId, column_name: 'Fit', prompt: 'x /name', run_if: '{{Tier}} is A', model: 'openai/gpt-4o-mini',
-  })).toMatch(/Only run if.*quotes/)
+  })).toMatch(/Row rule.*quotes/)
 
   // AI: the two B / empty rows never reach the model.
   const ai = await call(client, 'run_ai_column', {
@@ -125,7 +125,7 @@ test('the AI drawer\'s rule box counts the rows that will run', async ({ page, c
   await page.goto(`${BASE}/table/${tableId}`)
   await expect(page.locator('.ag-row[row-index="0"]').first()).toBeVisible({ timeout: 15_000 })
   await page.getByRole('button', { name: 'AI Column', exact: true }).click()
-  await page.getByRole('button', { name: /Only run if/ }).click()
+  await page.getByRole('button', { name: /Row rule/ }).click()
   await page.getByRole('button', { name: 'Add a rule' }).click()
   const rule = page.getByLabel('Rule', { exact: true })
   await rule.fill('{{Tier}} is "A" OR {{Name}} contains "sam"')

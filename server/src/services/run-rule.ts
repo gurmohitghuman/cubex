@@ -1,4 +1,4 @@
-// The "Only run if" rule a run start was given (lib/run-condition.ts), checked
+// The row rule a run start was given (lib/run-condition.ts), checked
 // against the sheet's columns: null when there is none, else the rule in
 // Cubex's own spelling plus what seeding needs. One check for every run kind
 // and surface (drawer, /api/v1, MCP), so they refuse the same rules alike.
@@ -20,7 +20,7 @@ export function checkRuleOn(columns: () => string[], text: string | null | undef
   try {
     return { ok: checkRule(text, columns()) };
   } catch (e) {
-    if (e instanceof RuleError) return { error: `"Only run if": ${e.message}` };
+    if (e instanceof RuleError) return { error: `Row rule: ${e.message}` };
     throw e;
   }
 }

@@ -1,7 +1,7 @@
 // The checks and the config of a waterfall run start, before anything is
 // written (services/waterfall-run-start.ts writes them in one transaction):
 // the column names (the result column, "answered by", one per step), the
-// column a run adds to, the rows in scope, the "Only run if" rule and the
+// column a run adds to, the rows in scope, the row rule and the
 // config built against the catalog and the AI defaults. A pure read, so an
 // estimate checks exactly what a start would.
 import { db } from '../lib/db';
@@ -138,7 +138,7 @@ export async function prepareWaterfallStart(
   const inScope = input.dry || save ? span.count
     : await rowsInScope(sheetId, userId, input, span.count, rule.ok, stale);
   if (inScope === 0 && !input.dry && !save) {
-    const why = rule.ok ? 'No rows here pass "Only run if". Pick other rows to run.'
+    const why = rule.ok ? 'No rows here pass the row rule. Pick other rows to run.'
       : NOTHING_TO_RUN[input.rows.status] ?? 'There are no rows to run on.';
     return { ...bad(why), nothingToRun: true };
   }

@@ -5,7 +5,7 @@
 //   - in a ring (a paused run fills a column it reads and reads its status column), an enrichment fails its rows
 //     with the ring's words and calls nothing; a waterfall does too, and leaves the run's tallies, its journal
 //     and the answers the row kept for a retry as they were;
-//   - a start whose "Only run if" (or an enrichment's older conditions) reads a held column is refused.
+//   - a start whose row rule (or an enrichment's older conditions) reads a held column is refused.
 // treg is the repo's mock (tests/mock-treg), started here and stopped by its PID.
 import assert from 'node:assert/strict'
 import net from 'node:net'
@@ -198,11 +198,11 @@ await ok('a waterfall in a ring fails its rows, leaving the run\'s tallies, its 
   assert.ok(keptForRetry(uid, rowId, stepId, 'k2'), 'the kept outcome kept')
 })
 
-const RULE = '"Only run if" reads "Answer", which a run that hasn\'t finished is still filling. '
+const RULE = 'The row rule reads "Answer", which a run that hasn\'t finished is still filling. '
   + 'Wait for that run to finish (or stop it), then try again.'
-const RULE_BACK = '"Only run if" reads "Answer", which is getting back what it held before a stopped run. '
+const RULE_BACK = 'The row rule reads "Answer", which is getting back what it held before a stopped run. '
   + 'Try again in a moment.'
-await ok('an enrichment start whose "Only run if", or older conditions, read a held column is refused; a waterfall '
+await ok('an enrichment start whose row rule, or older conditions, read a held column is refused; a waterfall '
   + 'start\'s rule too; after the clear they start', async () => {
   const sid = fresh()
   const h = await hold(sid, 'Answer')

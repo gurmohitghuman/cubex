@@ -7,7 +7,7 @@ import type { ToolGuide } from './guide';
 export const SETUP_ITEMS_TEXT = [
   'With items: an input an item leaves out reads as empty, and a name the setup doesn\'t read is refused '
     + '(list_setups with setup_id lists its inputs). inputs, names and first_rows go with sheet_id only.',
-  'With items, the estimate only reads: it prices each step on the items (an AI step\'s "Only run if" rule is '
+  'With items, the estimate only reads: it prices each step on the items (an AI step\'s row rule is '
     + 'checked on each one) and makes nothing. A start counts against the access token\'s run starts per minute, as '
     + 'a column run\'s does.',
   'With items, Cubex runs the setup on a working table of its own that you never see: not in the app, get_workspace '
@@ -26,7 +26,7 @@ export const GET_SETUP_RUN_GUIDE: ToolGuide = {
     'A call on items (apply_setup with items) answers running, paused, done, failed or cancelled, each step\'s state '
       + 'and run_id, and once it has finished, results: each item, in the order sent, with its status, error and '
       + 'outputs by column (null when it has no value).',
-    'A cell where a step failed, found nothing or was kept out by its "Only run if" rule is never given as an '
+    'A cell where a step failed, found nothing or was kept out by its row rule is never given as an '
       + 'output: it reads null, and the item\'s status says so (error, running, condition_not_met, no_result, '
       + 'done, or not_run when nothing was made), with error naming the column that failed and why.',
     `Results come ${SETUP_CALL_MAX_ITEMS} items at a time (limit, up to ${SETUP_CALL_MAX_ITEMS}): next_from is `

@@ -40,7 +40,7 @@ export const RUN_STATE_FILTERS: ReadonlyArray<{ op: RunStateOp; label: string }>
   { op: 'has_error', label: 'Rows with errors' },
   { op: 'has_result', label: 'Rows with a result' },
   { op: 'not_run', label: 'Rows not run yet' },
-  { op: 'condition_not_met', label: 'Rows kept out by "Only run if"' },
+  { op: 'condition_not_met', label: 'Rows kept out by the row rule' },
   { op: 'running', label: 'Rows still running' },
   { op: 'out_of_date', label: 'Rows out of date (inputs changed)' },
 ]

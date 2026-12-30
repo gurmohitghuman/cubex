@@ -17,7 +17,7 @@ export interface AutorunColumnView {
   pausedReason: string | null;
   pausedMessage: string | null;
   where: EnrichCondition[];
-  runIf: string | null;           // its "Only run if" rule (lib/run-condition.ts)
+  runIf: string | null;           // its row rule (lib/run-condition.ts)
   dailyCapUsd: number | null;     // enrichment columns
   dailyRowCap: number | null;     // HTTP API columns
   startDelayS: number;            // seconds a row waits after its last change (0: at once)
@@ -51,9 +51,9 @@ export function sheetAutorunView(sheetId: string, userId: string): SheetAutorunV
 }
 
 // What the column dialog needs about its column: the columns its runs fill
-// ("Only run if" can't read them), whether the team's own provider key bills
+// ("Row rule" can't read them), whether the team's own provider key bills
 // its tool (from the newest run, as auto-run repeats it: no dollar cap), and
-// the newest run's "Only run if" (a first turn-on starts from it).
+// the newest run's row rule (a first turn-on starts from it).
 export function autorunTargetView(
   sheetId: string, userId: string, column: string,
 ): { outputs: string[]; ownKey: boolean; runIf: string | null; rowCap: boolean } {

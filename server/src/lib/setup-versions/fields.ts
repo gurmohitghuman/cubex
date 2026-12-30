@@ -31,7 +31,7 @@ function aiRows(f: AiFill): Row[] {
     ['Pages per row', f.webFetch ? text(f.fetchLimits?.maxPagesPerRow) : null],
     ['Output columns', f.outputColumns?.length
       ? f.outputColumns.map(o => `${o.columnName} (${o.type})`).join(', ') : null],
-    ['Only run if', f.runIf],
+    ['Row rule', f.runIf],
   ];
 }
 

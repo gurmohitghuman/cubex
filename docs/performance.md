@@ -27,7 +27,7 @@ Measured on one sheet with 1,000,000 rows and 10 columns (a 160 MB CSV), on an A
 | Receive a webhook (adds row 1,000,001) | 0.08 s | 0.04 s | 850 MB |
 | Start an HTTP run on every row | answers in 0.1 s; the run starts 2.8 s later (about 1 s more since a run keeps what it overwrites, so it can be undone) | 0.08 s | 890 MB |
 | Stop that run | answers in 0.03 s; leftover cells get back what they held before the run, in the background (measured again below) | 0.04 s | 620 MB |
-| Start an enrichment with "Only run if" (158,000 rows match) | answers in about 1 s; the rows are ready 2.8 s later | 0.04 s | 440 MB |
+| Start an enrichment with a row rule (158,000 rows match) | answers in about 1 s; the rows are ready 2.8 s later | 0.04 s | 440 MB |
 | Add a column from stored answers (900,000 answers over 20,000 auto-run runs) | 13 s | 0.17 s | 450 MB |
 | Rename an enrichment column with 20,000 runs | 6.9 s | 0.18 s | 495 MB |
 | Clean a column into a new one (emails 6 s, domains 6.5 s, company names 7 s, names 10 s, phone numbers 11 s) | 6 to 11 s | 0.15 s | 750 MB |
@@ -74,7 +74,7 @@ Measured with a script on the same laptop while other work ran, on a sheet of 1,
 | Groups three deep: (a date and a plan) or (a country and (an industry or a number)) | 0.87 s | 0.01 to 0.03 s |
 | Ten date conditions | 1.8 s | 0.01 s |
 | One date condition with 20 more turned off | 0.57 s | 0.02 s |
-| "Only run if" checking a date rule on every row (`is on or after`) | 0.72 s | 0.02 s |
+| A row rule checking a date on every row (`is on or after`) | 0.72 s | 0.02 s |
 
 A date condition costs about what a text one does: reading the cell is most of the work. Each more condition adds about 0.13 s at a million rows, and conditions turned off add nothing.
 

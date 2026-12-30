@@ -14,7 +14,7 @@ interface Props {
   active: boolean
   // What a row that fails the rule does here ("is skipped" for a run, "waits" for auto-run).
   skippedNote?: string
-  // Inside a section already titled "Only run if" (the AI and HTTP drawers).
+  // Inside a section already titled "Row rule" (the AI and HTTP drawers).
   untitled?: boolean
 }
 
@@ -22,12 +22,12 @@ const SOURCE: Record<string, string> = {
   picked: 'the model you picked', sheet: "this sheet's default model", account: 'your default model',
 }
 
-// "Only run if" for AI, HTTP API and enrichment columns and auto-run: say in
+// "Row rule" for AI, HTTP API and enrichment columns and auto-run: say in
 // plain words which rows should run and "Write the rule" turns it into a rule
 // with one small call to the default model, or write the rule yourself. Cubex
 // then checks every row against the rule without AI.
 export const RunIfField: React.FC<Props> = ({ sheetId, value, onChange, active, skippedNote, untitled }) => {
-  const title = untitled ? null : <p className="text-sm font-medium text-gray-700">Only run if</p>
+  const title = untitled ? null : <p className="text-sm font-medium text-gray-700">Row rule</p>
   const [open, setOpen] = useState(value.trim() !== '')
   const [words, setWords] = useState('')
   const [model, setModel] = useState<RuleModel | null>(null)

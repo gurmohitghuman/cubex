@@ -38,8 +38,8 @@ import { actorTokenId } from '../lib/actor';
 export interface AutorunSettingsInput {
   column: string;
   enabled: boolean;
-  where: EnrichCondition[] | null;      // null: keep (or the run's own "Only run if" on a first turn-on)
-  // The "Only run if" rule (lib/run-condition.ts): undefined keeps it (or, on
+  where: EnrichCondition[] | null;      // null: keep (or the run's own row rule on a first turn-on)
+  // The row rule (lib/run-condition.ts): undefined keeps it (or, on
   // a first turn-on, takes the column's newest run's); '' or null clears it.
   runIf?: string | null;
   dailyCapUsd: number | null;           // enrichment columns
@@ -132,7 +132,7 @@ async function applyAutorunSettings(
   const where = input.where ?? (prior ? whereOf(prior) : kind === 'enrichment' && isEnrichmentConfig(config)
     ? config.enrichment.rows.where : []);
   const missing = where.find(c => !columns.includes(c.column));
-  if (missing) return bad(`"Only run if" reads ${missing.column}, which isn't in this sheet.`);
+  if (missing) return bad(`The row rule reads ${missing.column}, which isn't in this sheet.`);
   const ruleText = input.runIf !== undefined ? input.runIf : prior ? prior.run_if : config.runIf ?? null;
   const rule = checkRunRule(sheetId, userId, ruleText);
   if ('error' in rule) return bad(rule.error);

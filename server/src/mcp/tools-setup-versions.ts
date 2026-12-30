@@ -32,7 +32,7 @@ const WHAT =
   'A setup version is a named copy of how a sheet\'s columns are set up, never their values: every column in '
   + 'order with its description, what fills it (an AI column\'s prompt, model and settings; an HTTP API, '
   + 'enrichment or waterfall column\'s request or choices; a clean, formula or lookup column\'s settings), its '
-  + '"Only run if" rule and auto-run. ';
+  + 'row rule and auto-run. ';
 
 export function registerSetupVersionTools(server: McpServer, ctx: McpAuthCtx): void {
   registerTool(server, 'list_setup_versions', {
