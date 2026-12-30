@@ -226,4 +226,4 @@ Cubex is open source under the [GNU Affero General Public License v3.0](LICENSE)
 - You can change it. If you let other people use a changed version, including over the web, you have to give them the source code of your version under the same license.
 - The license covers the code, not the Cubex name or logo. If you share a changed version, give it its own name so people don't mistake it for Cubex.
 
-Other names and logos in this README belong to their owners: Clay to Clay Labs, Inc., Claude and Claude Code to Anthropic, Cursor to Anysphere, Codex and the OpenAI logo to OpenAI, and OpenRouter to OpenRouter, Inc. The same goes for the Model Context Protocol and treg.to logos. The logos are shown only to say which tools Cubex works with. Cubex isn't affiliated with or endorsed by any of them.
+Other names and logos in this README belong to their owners: Claude and Claude Code to Anthropic, Cursor to Anysphere, Codex and the OpenAI logo to OpenAI, and OpenRouter to OpenRouter, Inc. The same goes for the Model Context Protocol and treg.to logos. They're shown only to say which tools Cubex works with. Cubex isn't affiliated with or endorsed by any of them.
