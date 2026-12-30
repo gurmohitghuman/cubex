@@ -22,7 +22,7 @@ export const WHERE_LANGUAGE = 'Rows must pass every item. An item is a condition
   + 'ignored; other cells never pass, date_neq included. '
   + 'Run-state operators read the words AI, HTTP API and enrichment runs write into cells, so you never parse them: '
   + 'has_error (the run failed, ❌), has_result (a real value), not_run (never run), condition_not_met (kept out by '
-  + 'its "Only run if" rule), running (⏳ waiting or running, ➕ adding rows), out_of_date (a result made from '
+  + 'its row rule), running (⏳ waiting or running, ➕ adding rows), out_of_date (a result made from '
   + 'input cells that changed since; control_run mode out_of_date reruns them). They take no value, and column is '
   + 'optional: left out, a row passes when ANY run column matches ([{"operator":"has_error"}] = rows where any '
   + 'run failed). An output column of a run reads the run\'s state from its status column, so has_error on '

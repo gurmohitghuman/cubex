@@ -36,7 +36,7 @@ export interface PreparedStart {
   span: { count: number; lastRow: number };
   // The most rows the run can take (the test rows, else the rows in scope).
   upperBound: number;
-  // The "Only run if" rule, checked against the sheet (null: none).
+  // The row rule, checked against the sheet (null: none).
   rule: CheckedRule | null;
   // An out_of_date status's check, read before the run starts (lib/enrich-seed.ts SeedPlan.stale).
   stale: CompiledFilter | null;
@@ -110,7 +110,7 @@ const NOTHING_TO_RUN: Record<string, string> = {
 };
 
 // How many rows the run can take at most (it sizes the default run limit):
-// the rows in scope passing its "Only run if" conditions, counted by status on
+// the rows in scope passing its row rule conditions, counted by status on
 // a column a run already made. Rows
 // missing an input still count; seeding skips them.
 async function rowsInScope(
@@ -167,7 +167,7 @@ export async function prepareEnrichmentStart(
     : await rowsInScope(sheetId, userId, input, statusColumn, span.count, rule.ok?.tree ?? null, stale);
   // Nothing left to run here (a setup carrying the column on counts it as done).
   if (inScope === 0 && !save && (input.conditions.length || rule.ok)) {
-    return { ...bad('No rows here pass "Only run if". Pick other rows to run.'), nothingToRun: true };
+    return { ...bad('No rows here pass the row rule. Pick other rows to run.'), nothingToRun: true };
   }
   if (inScope === 0 && !save) {
     return { ...bad(NOTHING_TO_RUN[input.rows.status] ?? 'There are no rows to run on.'), nothingToRun: true };

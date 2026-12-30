@@ -75,7 +75,7 @@ function highFor(wide: RunControlEstimate, rows: number): number | null {
 
 function atMostNote(stale: boolean, rule: boolean, earlier: number, rows: number): string {
   const reads = `the columns before it may change what it reads on up to ${count(earlier)} rows`;
-  const gate = `its "Only run if" reads columns this run changes, so it may take up to ${count(rows)} rows`;
+  const gate = `its row rule reads columns this run changes, so it may take up to ${count(rows)} rows`;
   return `At most: ${stale && rule ? `${reads}, and ${gate}` : stale ? reads : gate}.`;
 }
 
@@ -87,7 +87,7 @@ export async function estimateColumnRun(
     ?? db.prepare('SELECT COUNT(*) FROM rows WHERE sheet_id = ? AND user_id = ?').pluck()
       .get(sheetId, userId) as number;
   const out: ColumnEstimate[] = [];
-  // ignoreRule: as if its "Only run if" passed on every row (an estimate's option only).
+  // ignoreRule: as if its row rule passed on every row (an estimate's option only).
   const price = async (i: number, rows: typeof ROWS[ColumnRunMode], ignoreRule = false) => {
     const c = plan.columns[i];
     return estimateRunControl(userId, sheetId, { kind: c.kind, main: c.column }, { rows, within }, null,

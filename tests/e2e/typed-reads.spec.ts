@@ -76,7 +76,7 @@ test('the rule check: checking at once; newer text aborts the check on its way, 
     const reads = await watchReads(page, /\/run-conditions\/sheets\/[^/]+\/check/, 1_000)
     const input = await watchInput(page)
     await page.getByRole('button', { name: 'AI Column', exact: true }).click()
-    await page.getByRole('button', { name: /Only run if/ }).click()
+    await page.getByRole('button', { name: /Row rule/ }).click()
     await page.getByRole('button', { name: 'Add a rule' }).click()
     const rule = page.getByLabel('Rule', { exact: true })
     await rule.pressSequentially('{{Tier}} is "A"', { delay: 20 })

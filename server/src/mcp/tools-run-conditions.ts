@@ -1,4 +1,4 @@
-// "Only run if" tools: check a rule on a sheet (free) and write one from plain
+// "Row rule" tools: check a rule on a sheet (free) and write one from plain
 // words (one small AI call on the default model). Thin wrappers over
 // services/run-condition-ai.ts, as the drawers and /api/v1 use. The scope
 // check stays the first statement.
@@ -16,7 +16,7 @@ export function registerRunConditionTools(server: McpServer, ctx: McpAuthCtx) {
   registerTool(server,
     'check_run_condition',
     {
-      description: 'Check an "Only run if" rule (the run_if of run_ai_column, run_http_enrichment, run_enrichment '
+      description: 'Check a row rule (the run_if of run_ai_column, run_http_enrichment, run_enrichment '
         + 'and set_auto_run) on a sheet without running anything: returns the rule as Cubex stores it, '
         + 'rows_passing / rows_skipped over the whole sheet, and the first rows with the values the rule read and '
         + 'whether each passes. A misspelled column or a bad rule is refused with the reason. Free: no AI. '
@@ -38,7 +38,7 @@ export function registerRunConditionTools(server: McpServer, ctx: McpAuthCtx) {
   registerTool(server,
     'write_run_condition',
     {
-      description: 'Write an "Only run if" rule from plain words ("SaaS or fintech companies with more than 50 '
+      description: 'Write a row rule from plain words ("SaaS or fintech companies with more than 50 '
         + 'people"), using one small call (two if the first does not work) to the sheet\'s default AI model (or '
         + 'model). Nothing runs: '
         + 'pass check.rule as run_if to a run. You can also write a rule yourself (see check_run_condition). '

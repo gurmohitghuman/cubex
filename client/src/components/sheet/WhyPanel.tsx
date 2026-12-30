@@ -17,7 +17,7 @@ interface Props {
   slideIn?: boolean
 }
 
-const BY: Record<SkipWhy['rules'][number]['by'], string> = { run: 'Only run if', auto_run: 'Auto-run\'s Only run if' }
+const BY: Record<SkipWhy['rules'][number]['by'], string> = { run: 'Row rule', auto_run: 'Auto-run\'s row rule' }
 
 // Why a row didn't run: the rule, and each part of it the row fails, with what the cell holds. A side panel: the
 // grid stays usable beside it.
@@ -36,11 +36,11 @@ export const WhyPanel: React.FC<Props> = ({
         {error && <p className="text-red-600">{error}</p>}
         {!why && !error && <p className="text-gray-500">Checking this row…</p>}
         {why && !why.has_rule && (
-          <p className="text-gray-700">This column has no "Only run if" rule now, so this row would run next time.</p>
+          <p className="text-gray-700">This column has no row rule now, so this row would run next time.</p>
         )}
         {why && why.has_rule && why.passes_now && (
           <p className="text-gray-700" data-testid="skip-why-passes">
-            This row passes "Only run if" now: its cells changed since. Run it again (▶ on the cell) to fill it.
+            This row passes the row rule now: its cells changed since. Run it again (▶ on the cell) to fill it.
           </p>
         )}
         {why?.rules.map(r => (

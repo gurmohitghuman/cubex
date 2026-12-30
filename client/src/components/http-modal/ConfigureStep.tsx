@@ -84,7 +84,7 @@ export const ConfigureStep: React.FC<Props> = (p) => {
           updateResponseMapping={p.updateResponseMapping} />
       </AccordionSection>
 
-      <AccordionSection title="Only run if" summary={p.config.runIf?.trim() ? p.config.runIf : 'Every row'}
+      <AccordionSection title="Row rule" summary={p.config.runIf?.trim() ? p.config.runIf : 'Every row'}
         defaultOpen={!!p.config.runIf?.trim()}>
         <RunIfField sheetId={p.sheetId} value={p.config.runIf ?? ''} active={p.active} untitled
           onChange={runIf => p.updateConfig({ runIf })}
@@ -98,7 +98,7 @@ export const ConfigureStep: React.FC<Props> = (p) => {
       <div className="flex justify-between pt-4 border-t border-gray-200">
         <button onClick={p.onShowTemplateModal}
           className="flex items-center gap-2 px-3 py-2 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors">
-          <Bookmark className="h-4 w-4" />Save as Template
+          <Bookmark className="h-4 w-4" />Save this request
         </button>
         <div className="flex space-x-3">
           <button onClick={p.onCancel} className="btn-secondary">Cancel</button>

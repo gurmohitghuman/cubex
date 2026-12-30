@@ -43,7 +43,7 @@ export function requestTexts(r: { url: string; headers: Record<string, string>; 
 export function stepReads(s: SetupStep, known: string[], keys: ReadonlySet<string>): StepReads {
   const columns = new Set<string>(), keyNames = new Set<string>(), problems: string[] = [];
   const find = columnLookup(known);
-  const rule = (text: string | null | undefined, what = '"Only run if"') => {
+  const rule = (text: string | null | undefined, what = 'Row rule') => {
     if (!text) return;
     try {
       for (const c of checkRule(text, known).columns) columns.add(c);
@@ -84,7 +84,7 @@ export function stepReads(s: SetupStep, known: string[], keys: ReadonlySet<strin
     case 'http':
       requestTexts(s.request).forEach(template);
       rule(s.runIf);
-      rule(s.autoRun?.runIf, 'Auto-run\'s "Only run if"');
+      rule(s.autoRun?.runIf, 'Auto-run\'s row rule');
       break;
     case 'enrichment':
       for (const b of Object.values(s.inputs)) {
@@ -95,7 +95,7 @@ export function stepReads(s: SetupStep, known: string[], keys: ReadonlySet<strin
       }
       for (const c of s.conditions) column(c.column, 'A condition');
       rule(s.runIf);
-      rule(s.autoRun?.runIf, 'Auto-run\'s "Only run if"');
+      rule(s.autoRun?.runIf, 'Auto-run\'s row rule');
       break;
     case 'clean':
       column(s.source, 'The cleaner');

@@ -53,7 +53,7 @@ Say you have a sheet of leads with **Name** and **Website** columns and you want
 4. **Providers.** The waterfall's providers, in the order they're asked. Drag them (or use the arrows) to change the order, and switch off any you don't want; a provider you switch off is kept out of the email checks too. Only the providers switched on are asked. The column keeps that list, so reruns and auto-run ask the same ones, and a provider treg adds later shows switched off here until you switch it on. Providers on your own keys and free sources always go first. **Only the first provider that can answer runs** is cheaper but finds less.
 5. **Email checks.** Choose which addresses count: **Valid only (safest)**, **Valid or catch-all**, or **Valid, catch-all or risky**. **Try a guess first** checks a common pattern (such as `first.last@domain`) before paying for a find; the guess costs only the check, which is free with some checkers. If a found address doesn't pass, it tries up to 3 finds per row, skipping providers already tried.
 6. **Outputs.** The new columns: **Work email**, **Email status** and **Found by** (and **Checked by**, off by default). Rename them if you like.
-7. **Rows and limits.** Which rows to run on (all rows, the rows in the current filter, or the rows you selected), **Only run if** (see [Only run if](#only-run-if)), **Max per row**, **Stop the run at**, **Always call again** and **Auto-run**. See [Costs and limits](#costs-and-limits) and [Auto-run](#auto-run).
+7. **Rows and limits.** Which rows to run on (all rows, the rows in the current filter, or the rows you selected), **Row rule** (see [Row rule](#row-rule)), **Max per row**, **Stop the run at**, **Always call again** and **Auto-run**. See [Costs and limits](#costs-and-limits) and [Auto-run](#auto-run).
 8. Read the gray box: the estimated cost for the rows, your treg balance, and what's left of today's limit. Rows missing an input are skipped and cost nothing.
 9. Click **Run on 5 rows**. It runs the first 5 rows that match, and the drawer shows each row's result and what it cost.
 10. If the results look right, click **Run on N more rows** and confirm. The confirm repeats the estimate and the limit the run stops at.
@@ -71,7 +71,7 @@ What the status column says:
 | `⏭️ No valid email found`, `⏭️ Only a catch-all address (not accepted)` | Verified work email found nothing your email checks accept. Email status (and Checked by, if you added it) is still filled; Work email isn't. |
 | `❌ …` | The row failed, with the reason. |
 | `⏳ Processing...` | The row is running. |
-| `⏭️ Condition not met` | **Only run if** kept the row out. It wasn't enriched and cost nothing. |
+| `⏭️ Condition not met` | The column's **Row rule** kept the row out. It wasn't enriched and cost nothing. |
 
 An empty status cell means the row hasn't run. To see only the rows that failed, pick **Rows with errors** in the column's menu (its **Run state** item has rows not run yet, still running and the rest). Click the status column's header for its menu: **Run N empty or out-of-date rows**, **Retry N failed rows**, **Run Selected Rows** (when you've selected rows), **Force run all N rows**, **Edit Enrichment** and the auto-run settings. **Edit Enrichment** opens the column's setup: **Save** keeps your changes without running anything (the next run uses them), and **Save and run** runs it on the rows you pick. A row is out of date when one of its input cells changed since the row was enriched; empty rows include those that show `⏭️ Condition not met`, and the rule is checked on them again. Each run shows its estimate in a confirm first. Running rows again replaces their results, and they cost again. A status column with failed rows says **N failed, retry** in its header: one click runs them again, with a run limit sized to them. To run one row, hover its cell and click ▶.
 
@@ -81,7 +81,7 @@ An empty status cell means the row hasn't run. To see only the rows that failed,
 
 Follow [Your first enrichment](#your-first-enrichment). Two useful changes:
 
-- If some rows already have an email, add **Only run if**: `{{Email}} is empty`, so you only pay for the rows that need one.
+- If some rows already have an email, add a **Row rule**: `{{Email}} is empty`, so you only pay for the rows that need one.
 - If you need more addresses and can live with some bounce risk, set **Email checks** to **Valid or catch-all**. Catch-all domains accept every address, so the checker can't confirm the mailbox.
 
 ### Company data from domains
@@ -130,7 +130,7 @@ New sign-ups arrive by webhook. You want each one to get a verified work email a
      ```
 
    Add other fields (first name, custom fields) the same way; Smartlead's API documentation lists them. Name the column `Add to Smartlead`, try it, and run it while the test row is the only row with an email. Both send a real request, so use a test campaign.
-5. **Turn on its auto-run.** Open the **Add to Smartlead** column's menu and click **Turn On Auto-run**. Add **Only run if**: `{{Email status}} is "valid"`, and set **At most** to the leads you want a day (500 by default). Click **Turn on**.
+5. **Turn on its auto-run.** Open the **Add to Smartlead** column's menu and click **Turn On Auto-run**. Add a **Row rule**: `{{Email status}} is "valid"`, and set **At most** to the leads you want a day (500 by default). Click **Turn on**.
 
 From now on, each event adds a row, Verified work email fills it within its daily cap, and Add to Smartlead sends the lead. An HTTP API auto-run waits until every column its request uses is filled, and with **Valid only** the Work email column is only filled for addresses that passed, so rows without a valid email never go out.
 
@@ -162,9 +162,9 @@ Good to know:
 - **Only results Cubex can read are offered.** A tool that answers later is listed when its results come in its answer or as a CSV file. One whose results come as a zip, a spreadsheet file or a page link isn't offered.
 - Tools that answer later can't be a step of a waterfall column.
 
-## Only run if
+## Row rule
 
-**Only run if** runs the enrichment only on rows that pass a rule. You'll find it under **Rows and limits**, in the **AI Column** and **HTTP API** drawers, and in the auto-run settings.
+**Row rule** runs the enrichment only on rows that pass a rule. You'll find it under **Rows and limits**, in the **AI Column** and **HTTP API** drawers, and in the auto-run settings.
 
 1. Click **Add a rule**.
 2. Say which rows should run, for example "SaaS or fintech companies with more than 50 people", and click **Write the rule**. Your default AI model writes it with one small call; the box says which model it uses. The model sees your column names and a few values from the first rows, so the rule uses the words your sheet really holds.
@@ -215,7 +215,7 @@ Auto-run keeps an enrichment (or an HTTP API column) filling rows by itself. It 
 
 - Rows already in the sheet when you turn it on are left alone. Use the column menu's run actions for those.
 - A row it already ran isn't run again when you edit it. A row that failed gets another try when one of its inputs is written.
-- **Only run if** applies to auto-run too: a row that doesn't pass waits until a column the rule reads changes.
+- The **Row rule** applies to auto-run too: a row that doesn't pass waits until a column the rule reads changes.
 
 Turn it on with the **Auto-run** checkbox in the drawer (it turns on with the full run, not the 5-row test), or from the column menu with **Turn On Auto-run**. The column has to have run once first.
 

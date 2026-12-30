@@ -20,7 +20,7 @@ interface Props {
   onCancel: () => void | Promise<void>
 }
 
-// The right-hand controls for the HTTP API drawer header (Templates button +
+// The right-hand controls for the HTTP API drawer header (Saved requests button +
 // run pause/resume/cancel). Rendered into DrawerHeader's `headerRight` slot; the
 // title/icon/subtitle and close button are owned by DrawerHeader itself now.
 export const HTTPHeaderControls: React.FC<Props> = ({
@@ -30,8 +30,8 @@ export const HTTPHeaderControls: React.FC<Props> = ({
     {step === 'configure' && (
       <button onClick={onShowTemplateModal}
         className="flex items-center gap-1 px-3 py-1.5 text-sm bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors"
-        title="Load from template">
-        <BookOpen className="h-4 w-4" />Templates
+        title="Use a request you saved">
+        <BookOpen className="h-4 w-4" />Saved requests
       </button>
     )}
     {step === 'run' && currentRun && (

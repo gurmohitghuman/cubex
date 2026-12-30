@@ -128,7 +128,7 @@ test('every request the form held is sent along to AI fix this, until it is clos
   const release = await autoFill(page, 'https://api.example.test/filled')
   release()
   await expect(address(page)).toHaveValue('https://api.example.test/filled')
-  await page.getByRole('button', { name: /Templates/ }).first().click()
+  await page.getByRole('button', { name: /Saved requests/ }).first().click()
   await page.getByText('Held', { exact: true }).click()
   await expect(address(page)).toHaveValue('https://api.example.test/from-template')
   await page.getByTestId('curl-paste-open').click()
@@ -235,7 +235,7 @@ test('a template keeps the rule and the timeout, unless it has its own', async (
   const sheetId = await openEdit(api, page, context)
   const rule = page.getByTestId('run-if').locator('textarea.font-mono')
   const pick = async (name: string) => {
-    await page.getByRole('button', { name: /Templates/ }).first().click()
+    await page.getByRole('button', { name: /Saved requests/ }).first().click()
     await page.getByText(name, { exact: true }).click()
     await expect(address(page)).toHaveValue('https://api.example.test/from-template')
   }
@@ -282,7 +282,7 @@ test('a saved key the AI added is named with its website, until it is taken out'
   // A template with the same key isn't the AI's, and another opening of the form starts without the note.
   await fill()
   await expect(note).toHaveCount(1)
-  await page.getByRole('button', { name: /Templates/ }).first().click()
+  await page.getByRole('button', { name: /Saved requests/ }).first().click()
   await page.getByText('With that key', { exact: true }).click()
   await expect(address(page)).toHaveValue('https://api.example.test/template')
   await expect(note).toHaveCount(0)

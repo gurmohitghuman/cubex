@@ -18,7 +18,7 @@ export interface RuleContext {
 
 const RUN_LABELS: Array<[FilterOp, string]> = [
   ['has_error', 'Has an error'], ['has_result', 'Has a result'], ['not_run', 'Is not run yet'],
-  ['condition_not_met', 'Kept out by "Only run if"'], ['running', 'Is still running'],
+  ['condition_not_met', 'Kept out by the row rule'], ['running', 'Is still running'],
   ['out_of_date', 'Is out of date'],
 ]
 const TEXT = VALUE_FILTERS.filter(f => !isNumberFilter(f.op) && !isDateFilter(f.op))

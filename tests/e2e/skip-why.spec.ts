@@ -5,7 +5,7 @@ import { call, mcpClient } from './helpers-mcp'
 import { cellOf, colId } from './helpers-cell-panels'
 import { clickToVisible, median } from './helpers-speed'
 
-// "Why didn't this row run?" (services/skip-why.ts): a row an "Only run if" rule kept out ("⏭️ Condition not met")
+// "Why didn't this row run?" (services/skip-why.ts): a row a row rule kept out ("⏭️ Condition not met")
 // says why, free: read_rows include_status gives the cell a why, check_run_condition's failing sample rows too, and
 // a click on the cell in the app opens a panel with the rule and each part the row fails. A row that passes now
 // (its cells changed since) says so.
@@ -58,7 +58,7 @@ test('a kept-out row says why: read_rows, check_run_condition and the grid\'s pa
   await cellOf(page, await colId(page, 'Fit (Output)'), 1).click()
   await expect(page.getByTestId('skip-why-passes')).toBeVisible()
   const again = await call(client, 'read_rows', { sheet_id: sheetId, include_status: true, columns: ['Fit (Output)'] })
-  expect(again.rows[1].data['Fit (Output)'].why).toEqual(['It passes "Only run if" now: run it again to fill it.'])
+  expect(again.rows[1].data['Fit (Output)'].why).toEqual(['It passes the row rule now: run it again to fill it.'])
 
   // The column the rule reads, deleted: the rule can't be checked (a rerun would refuse to start), never "passes".
   expect((await api.delete(`/api/sheets/${sheetId}/columns/Tier`)).status()).toBe(200)

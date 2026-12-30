@@ -1,4 +1,4 @@
-// "Only run if" rules read on a held column (services/run-rule.ts startRunRule, services/autorun-loop.ts): seeding
+// Row rules read on a held column (services/run-rule.ts startRunRule, services/autorun-loop.ts): seeding
 // judges each row on the rule as a run starts, and a column another run is filling (or a stopped one is putting
 // back) holds ⏳ there, which reads as empty. So an AI column's rerun whose stored rule reads such a column is
 // refused with the shared words, nothing made, and auto-run starts no batch while its own rule reads one, its rows
@@ -53,12 +53,12 @@ async function hold(sid: string, targets: number[] | null = null) {
 const RULE = '{{Answer}} is not empty'
 const refusal = (hold: 'going' | 'clearing') => ({ fail: 'conflict', held: { column: 'Answer', hold },
   message: hold === 'going'
-    ? '"Only run if" reads "Answer", which a run that hasn\'t finished is still filling. Wait for that run to '
+    ? 'The row rule reads "Answer", which a run that hasn\'t finished is still filling. Wait for that run to '
       + 'finish (or stop it), then try again.'
-    : '"Only run if" reads "Answer", which is getting back what it held before a stopped run. Try again in a moment.',
+    : 'The row rule reads "Answer", which is getting back what it held before a stopped run. Try again in a moment.',
 })
 
-await ok('an AI column\'s rerun whose stored "Only run if" reads a held column is refused, going and clearing, '
+await ok('an AI column\'s rerun whose stored row rule reads a held column is refused, going and clearing, '
   + 'nothing made; after the clear it starts', async () => {
   const sid = sheet([{ Name: 'ada', Answer: 'a' }, { Name: 'bob', Answer: 'b' }], ['Name', 'Answer'])
   const first = await startAiRun(uid, parseRunRequest({ sheetId: sid, columnName: 'Hi', prompt: 'Greet /Name',
@@ -79,7 +79,7 @@ await ok('an AI column\'s rerun whose stored "Only run if" reads a held column i
   await idle(sid)
 })
 
-await ok('auto-run starts no batch while its own "Only run if" reads a held column, its row staying queued; once '
+await ok('auto-run starts no batch while its own row rule reads a held column, its row staying queued; once '
   + 'it\'s free the next tick starts one', async () => {
   const sid = sheet([{ Name: 'ada', Answer: 'a' }, { Name: 'bob', Answer: 'b' }], ['Name', 'Answer', 'Push'])
   db.prepare(`INSERT INTO http_runs (id,sheet_id,user_id,config,status,master_column_name,allow_secrets)

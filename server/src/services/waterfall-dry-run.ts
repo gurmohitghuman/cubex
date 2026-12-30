@@ -35,7 +35,7 @@ const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 const bad = (message: string): RunFail => ({ fail: 'bad_request', message });
 
 // The first WATERFALL_DRY_ROWS rows the real run would take (its rows choice,
-// a continued column's status, Only run if) on which a step it walks can run.
+// a continued column's status, the row rule) on which a step it walks can run.
 function firstRows(
   sheetId: string, userId: string, input: WaterfallRunInput, p: PreparedWaterfall, walk: WaterfallRunConfig,
 ): number[] {
@@ -72,7 +72,7 @@ function rowsFor(
   const rows = [...new Set(picked.indexes)].sort((a, b) => a - b);
   if (rows.length > WATERFALL_DRY_MAX_ROWS) return bad(`A dry run takes at most ${WATERFALL_DRY_MAX_ROWS} rows.`);
   if (rows.length === 0) {
-    return { ...bad('No row here has the inputs any step needs (or passes "Only run if").'), nothingToRun: true };
+    return { ...bad('No row here has the inputs any step needs (or passes the row rule).'), nothingToRun: true };
   }
   return { rows };
 }

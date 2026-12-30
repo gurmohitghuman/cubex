@@ -54,9 +54,9 @@ export async function saveAsTemplate(
 ): Promise<void> {
   try {
     await httpAPI.createTemplate({ name, description, config, tags, is_draft: isDraft || false })
-    toast.success('Template saved successfully')
+    toast.success('Request saved')
   } catch (error) {
     console.error('Error saving template:', error)
-    toast.error('Failed to save template')
+    toast.error('Failed to save the request')
   }
 }

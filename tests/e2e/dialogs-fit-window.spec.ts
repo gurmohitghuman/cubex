@@ -185,13 +185,13 @@ async function openTemplates(page: Page, api: APIRequestContext, context: { addC
   await page.goto(`${BASE}/table/${tableId}`)
   await loaded(page)
   await openColumnType(page, 'HTTP API')
-  await page.getByRole('button', { name: 'Templates' }).click()
-  const title = page.getByRole('heading', { name: 'HTTP API Templates' })
+  await page.getByRole('button', { name: 'Saved requests' }).click()
+  const title = page.getByRole('heading', { name: 'Saved requests' })
   await expect(title).toBeVisible()
   return title
 }
 
-test('HTTP templates: Browse tab, a long list under its search', async ({ page, context }) => {
+test('Saved requests: Browse tab, a long list under its search', async ({ page, context }) => {
   test.setTimeout(90_000)
   const api = await authedApi()
   // One name prefix per try: a retry adds its own 12, and the last one's name still matches only one row.
@@ -206,7 +206,7 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   const title = await openTemplates(page, api, context)
   const last = page.getByText(`${prefix} 11`, { exact: true })
   await expect(last).toBeVisible()
-  const search = page.getByPlaceholder(/Search templates/)
+  const search = page.getByPlaceholder(/Search by name/)
   await expectFits(page, 'http-templates-browse', title, search)
   // Scrolled down to the last template, the search hasn't moved: only the list scrolled.
   const before = (await search.boundingBox())!
@@ -216,11 +216,11 @@ test('HTTP templates: Browse tab, a long list under its search', async ({ page, 
   for (const id of made) await api.delete(`/api/http/templates/${id}`)
 })
 
-test('HTTP templates: Save tab', async ({ page, context }) => {
+test('Saved requests: Save tab', async ({ page, context }) => {
   test.setTimeout(90_000)
   const title = await openTemplates(page, await authedApi(), context)
-  await page.getByRole('button', { name: 'Save Current Config' }).click()
-  const save = page.getByRole('button', { name: 'Save Template' })
+  await page.getByRole('button', { name: 'Save this request' }).last().click()
+  const save = page.getByRole('button', { name: 'Save request' })
   await expect(save).toBeVisible()
   await expectFits(page, 'http-templates-save', title, save)
   // A field reached with Tab scrolls clear of the sticky buttons, not under them (the short window, where the form

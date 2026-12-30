@@ -33,7 +33,7 @@ If the variables are fine but the Cubex tools are missing, the plugin or the MCP
 ## 2. Look around
 
 1. `get_workspace` with `all_tables`: every table with its sheets and row counts.
-2. `get_sheet` on the sheet the user cares about. Its `column_details` says, for every column, its `kind` (plain, ai, http, enrichment, waterfall, webhook, clean, formula, lookup), what fills it (`fill`, with the newest `run_id`), the columns it `reads`, whether `auto_run` is on, its "Only run if" rule (`run_if`) and its `description`. `include_counts: true` adds how many rows of each column are filled, empty or errors; it reads every row, so on a big sheet name the columns you want in `columns`.
+2. `get_sheet` on the sheet the user cares about. Its `column_details` says, for every column, its `kind` (plain, ai, http, enrichment, waterfall, webhook, clean, formula, lookup), what fills it (`fill`, with the newest `run_id`), the columns it `reads`, whether `auto_run` is on, its row rule (`run_if`) and its `description`. `include_counts: true` adds how many rows of each column are filled, empty or errors; it reads every row, so on a big sheet name the columns you want in `columns`.
 3. `limits` in the same answer says how many rows and columns are left.
 
 Summarize in a few lines: the tables, the main sheet's columns grouped by kind, and anything that needs attention (columns with errors, a paused auto-run, runs still going in `active_runs`). Then ask what they want to do.

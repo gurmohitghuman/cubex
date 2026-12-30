@@ -15,7 +15,7 @@ interface Props {
 
 // Set up's auto-run choice: once the full run starts (not the test on a few
 // rows), the column fills new rows and rows whose inputs get filled by itself,
-// once per row, under "Only run if" and a daily cap for this column
+// once per row, under the row rule and a daily cap for this column
 // (enrich-modal/autorun-save.ts, server services/autorun-settings.ts).
 export const AutorunField: React.FC<Props> = ({ draft, update, hasWebhook, dailyLimitUsd, billedBy }) => {
   const fallback = Math.min(AUTORUN_DEFAULT_DAILY_CAP_USD, dailyLimitUsd ?? AUTORUN_DEFAULT_DAILY_CAP_USD)
@@ -27,7 +27,7 @@ export const AutorunField: React.FC<Props> = ({ draft, update, hasWebhook, daily
         <span>
           Auto-run: fill new rows and rows whose inputs get filled
           <span className="block text-xs text-gray-500">
-            Once per row, when &quot;Only run if&quot; passes. Rows already enriched aren&apos;t run again when you
+            Once per row, when the row rule passes. Rows already enriched aren&apos;t run again when you
             edit them. It turns on with the full run, not the test.
           </span>
         </span>

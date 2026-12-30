@@ -101,7 +101,7 @@ async function previewRows(userId: string, input: PreviewInput): Promise<Preview
   if ('error' in planned) return { fail: 'bad_request', message: planned.error };
 
   const n = Math.max(1, Math.min(input.previewRows, PREVIEW_MAX_ROWS));
-  // With an "Only run if" rule, the sample is the first rows that pass it.
+  // With a row rule, the sample is the first rows that pass it.
   const rule = checkRunRule(input.sheetId, userId, input.runIf);
   if ('error' in rule) return { fail: 'bad_request', message: rule.error };
   let skipped = 0;
@@ -118,7 +118,7 @@ async function previewRows(userId: string, input: PreviewInput): Promise<Preview
     sample = rowsByIndex(input.sheetId, userId, scan.passingRows);
   }
   if (sample.length === 0) {
-    return { fail: 'no_rows', message: rule.ok ? 'No rows pass the "Only run if" rule.' : 'No rows to preview.' };
+    return { fail: 'no_rows', message: rule.ok ? 'No rows pass the row rule.' : 'No rows to preview.' };
   }
 
   const specs = input.outputColumns;

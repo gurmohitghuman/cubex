@@ -50,7 +50,7 @@ function setupOf(e: AutorunEntry): Setup | { reason: string; message: string } {
     return { reason: 'setup', message: 'This column has no run to repeat. Run it once, then turn auto-run on again.' };
   }
   if (!ruleReads(e)) {
-    return { reason: 'setup', message: 'Its "Only run if" rule no longer reads. Edit the rule in its auto-run settings.' };
+    return { reason: 'setup', message: 'Its row rule no longer reads. Edit the rule in its auto-run settings.' };
   }
   const columns = getSheetColumns(e.sheet_id, e.user_id, false);
   // The columns it watches follow the newest run (a run started elsewhere can read others).

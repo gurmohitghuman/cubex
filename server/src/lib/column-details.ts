@@ -31,7 +31,7 @@ export interface ColumnDetail {
   auto_run?: boolean;
   auto_run_paused?: string;        // why auto-run is paused, while it is
   auto_run_caps?: { usd_per_day?: number; rows_per_day?: number };
-  run_if?: string | null;          // its "Only run if" rule
+  run_if?: string | null;          // its row rule
   description?: string;
   counts?: ColumnCounts | null;    // null: not counted (still filling, or past the cap)
 }

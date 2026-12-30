@@ -53,7 +53,7 @@ router.post('/preview', authenticateToken, async (req: AuthRequest, res) => {
     const previewSize = (typeof config.previewSize === 'number' && Number.isFinite(config.previewSize))
       ? Math.max(1, Math.min(Math.floor(config.previewSize), 20))
       : 5;
-    // With an "Only run if" rule, the first rows that pass it (the rows a run would send).
+    // With a row rule, the first rows that pass it (the rows a run would send).
     const rule = checkRunRule(sheetId, req.userId!, typeof config.runIf === 'string' ? config.runIf : null);
     if ('error' in rule) return res.status(400).json({ error: rule.error });
     const distinctRows = rule.ok
@@ -67,7 +67,7 @@ router.post('/preview', authenticateToken, async (req: AuthRequest, res) => {
     `).all(sheetId, req.userId!, previewSize) as Array<{ row_index: number }>;
 
     if (distinctRows.length === 0) {
-      const error = rule.ok ? 'No rows pass the "Only run if" rule.' : 'No data available for preview';
+      const error = rule.ok ? 'No rows pass the row rule.' : 'No data available for preview';
       return res.status(400).json({ error });
     }
 

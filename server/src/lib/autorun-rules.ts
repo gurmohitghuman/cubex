@@ -93,7 +93,7 @@ export function missingRequestRead(
 }
 
 // Everything a row change can matter through: the request's columns and the
-// "Only run if" columns (the condition list's and the rule's). markAutorunInputs
+// "Row rule" columns (the condition list's and the rule's). markAutorunInputs
 // watches these.
 export function watchedColumns(requestCols: string[], where: EnrichCondition[], rule: string | null = null): string[] {
   return [...new Set([...requestCols, ...where.map(c => c.column), ...(rule ? ruleColumns(rule) : [])])];
@@ -106,11 +106,11 @@ export interface CandidatePlan {
   columns: string[];          // the sheet's column registry
   requestCols: string[];      // HTTP: every one must be filled
   where: EnrichCondition[];
-  rule: RuleNode | null;      // auto-run's "Only run if" rule
+  rule: RuleNode | null;      // auto-run's row rule
 }
 
 // take: run it. done: its status says it ran or is running (forget it).
-// waiting: an input is empty or "Only run if" fails (it comes back when one of
+// waiting: an input is empty or the row rule fails (it comes back when one of
 // them is written).
 export type CandidateVerdict = 'take' | 'done' | 'waiting';
 
@@ -122,7 +122,7 @@ export type CandidateVerdict = 'take' | 'done' | 'waiting';
 const settled = (data: Record<string, string>): Record<string, string> =>
   Object.fromEntries(Object.entries(data).map(([k, v]) => [k, holdsRunMarker(v ?? '') ? '' : v]));
 
-// Whether the row's status cell says it ran or is running (candidateVerdict's 'done'). A row an "Only run if" kept
+// Whether the row's status cell says it ran or is running (candidateVerdict's 'done'). A row a row rule kept
 // out of a run wasn't run: it goes on waiting.
 export function hasRun(data: Record<string, string>, statusColumn: string, failedCounts: boolean): boolean {
   const status = trimBlank(data[statusColumn] ?? '');

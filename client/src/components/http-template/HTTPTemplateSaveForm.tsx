@@ -19,7 +19,7 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
     <div className={STICKY_FORM}>
       <div className="space-y-4">
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-1">Template Name *</label>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Name *</label>
           <input
             type="text"
             value={form.name}
@@ -33,7 +33,7 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
           <textarea
             value={form.description}
             onChange={(e) => setForm(prev => ({ ...prev, description: e.target.value }))}
-            placeholder="Brief description of what this template does…"
+            placeholder="What this request does…"
             rows={3}
             className="input w-full h-28"
           />
@@ -58,13 +58,13 @@ export const HTTPTemplateSaveForm: React.FC<SaveFormProps> = ({ onSave, onCancel
             className="mr-2 border-gray-300 text-cube-black focus:ring-black"
           />
           <label htmlFor="isDraft" className="text-sm text-gray-700">
-            Save as draft (won&apos;t appear in main template list)
+            Save as draft (it won&apos;t appear in the list)
           </label>
         </div>
       </div>
       <ModalStickyFooter>
         <button onClick={onCancel} className="btn-secondary">Cancel</button>
-        <button onClick={handleSave} className="btn-primary">Save Template</button>
+        <button onClick={handleSave} className="btn-primary">Save request</button>
       </ModalStickyFooter>
     </div>
   )

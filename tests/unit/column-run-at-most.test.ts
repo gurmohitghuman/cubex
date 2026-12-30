@@ -1,7 +1,7 @@
 // A column run's columns that can take more rows once an earlier chosen column has run, priced at most
 // (services/column-run-estimate.ts), on a migrated throwaway DB with OpenRouter's model list from a stand-in and treg
 // served by the repo's mock (tests/mock-treg, started here and stopped by its PID). The sheet: 6 places; an AI column
-// "Fit (Output)" filled on the first, a formula "Link" following it, and columns whose "Only run if" reads Link: an
+// "Fit (Output)" filled on the first, a formula "Link" following it, and columns whose row rule reads Link: an
 // enrichment "Page" (at most $0.00014 a row), an AI column "Score (Output)", an HTTP API column "Ping", and an AI
 // column "Zero (Output)" whose rule passes on no row now.
 //   - each is priced at most: as if its rule passed on each empty row, on no more than its rows now plus Fit's 5, at
@@ -116,7 +116,7 @@ await ok('Fit is priced on its 5 empty rows; the columns whose rule reads Link w
   for (const c of CHOSEN.slice(1)) assert.equal(col(c).layer, 2, c)
 })
 
-const GATE = 'At most: its "Only run if" reads columns this run changes, so it may take up to'
+const GATE = 'At most: its row rule reads columns this run changes, so it may take up to'
 await ok('the enrichment whose rule passes on 1 row now: at most 6 rows (1 + Fit\'s 5), $0.00084 rounded up', () => {
   const page = col('Page')
   assert.deepEqual([page.rows, page.at_most, page.high_usd], [6, true, 0.0009], JSON.stringify(page))

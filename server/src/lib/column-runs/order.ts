@@ -12,7 +12,7 @@
 export interface OrderColumn {
   main: string;     // the run's main column
   writes: string[]; // every column its run writes (main first)
-  reads: string[];  // the columns its newest run reads: request or prompt, and its "Only run if" rule
+  reads: string[];  // the columns its newest run reads: request or prompt, and its row rule
 }
 
 export interface ColumnOrder {

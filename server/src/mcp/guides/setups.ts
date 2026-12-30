@@ -31,7 +31,7 @@ export const SETUP_GUIDES: Record<string, ToolGuide> = {
       'A setup version is a named copy of how a sheet\'s columns are set up, never their values: every column in '
         + 'order with its description, what fills it (an AI column\'s prompt, model and settings; an HTTP API, '
         + 'enrichment or waterfall column\'s request or choices; a clean, formula or lookup column\'s settings), its '
-        + '"Only run if" rule and auto-run.',
+        + 'row rule and auto-run.',
       'Without version_id: the sheet\'s versions, newest first (name, when, who saved it, how many columns and '
         + 'filled columns; auto true for a copy a restore kept of the setup it replaced). With version_id: that '
         + 'version against the sheet now, the same answer as manage_setup_version\'s restore with dry_run: each column '
@@ -58,7 +58,7 @@ export const SETUP_GUIDES: Record<string, ToolGuide> = {
   manage_setup: {
     text: [
       'save: Each step is saved as its column is set up now: prompt, model, web search, output columns, request, '
-        + 'JSONPaths, enrichment choices, formula, cleaner, "Only run if" and auto-run. Saved keys are kept by name, '
+        + 'JSONPaths, enrichment choices, formula, cleaner, the row rule and auto-run. Saved keys are kept by name, '
         + 'never their value. A column that adds rows to another sheet can\'t be saved. preview: true returns what '
         + 'the setup would hold (its steps in order, inputs and keys) and saves nothing. Saving needs the write scope '
         + '(a preview, read).',

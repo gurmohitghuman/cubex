@@ -18,14 +18,14 @@ const needsValue = (op: ConditionOp) => CONDITION_OPS.find(o => o.value === op)?
 // The first problem with the conditions, or null.
 export function conditionsProblem(conditions: Condition[], columns: string[]): string | null {
   for (const c of conditions) {
-    if (!columns.includes(c.column)) return `The column "${c.column}" in Only run if isn't in this sheet anymore.`
-    if (needsValue(c.op) && !c.value.trim()) return `Add a value to the Only run if condition on ${c.column}.`
-    if ((c.op === 'gt' || c.op === 'lt') && !Number.isFinite(Number(c.value))) return `"${c.value}" isn't a number (Only run if on ${c.column}).`
+    if (!columns.includes(c.column)) return `The column "${c.column}" in the row rule isn't in this sheet anymore.`
+    if (needsValue(c.op) && !c.value.trim()) return `Add a value to the row rule's condition on ${c.column}.`
+    if ((c.op === 'gt' || c.op === 'lt') && !Number.isFinite(Number(c.value))) return `"${c.value}" isn't a number (Row rule on ${c.column}).`
   }
   return null
 }
 
-// "Only run if": every condition must pass (AND).
+// Row rule: every condition must pass (AND).
 export const ConditionsField: React.FC<{ conditions: Condition[]; columns: string[]; onChange: (c: Condition[]) => void }> = ({
   conditions, columns, onChange,
 }) => {

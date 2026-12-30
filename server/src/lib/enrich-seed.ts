@@ -1,7 +1,7 @@
 // Which rows an enrichment run takes (pure), decided while its ⏳ placeholders
 // are seeded: on a column a run already made, the rows whose status cell fits
 // (not enriched yet, without a result, failed, or any), rows passing every
-// "Only run if" condition, and rows that have the inputs. A row without its
+// "Row rule" condition, and rows that have the inputs. A row without its
 // inputs gets no ⏳ and no status, so it reads as not run yet and a later run
 // (or auto-run) picks it up once filled. services/enrich-row-count.ts counts
 // the same statuses in SQL.
@@ -19,7 +19,7 @@ import { waterfallRowCanRun } from './waterfall/rows';
 import type { CompiledFilter } from './row-filter/sql';
 
 // skip: not one of the rows asked for (another status). condition: asked
-// for, but "Only run if" keeps it out (a full run marks it ⏭️ Condition not met).
+// for, but "Row rule" keeps it out (a full run marks it ⏭️ Condition not met).
 export type SeedVerdict = 'run' | 'skip' | 'condition' | 'missing';
 
 // The operators the drawer offers, read as every row condition reads them
@@ -32,17 +32,17 @@ export function conditionPasses(data: Record<string, string>, c: EnrichCondition
 }
 
 // The status cell markers and blank rules live in lib/run-markers.ts (shared
-// with "Only run if" rules); re-exported for the enrichment code that reads them.
+// with row rules); re-exported for the enrichment code that reads them.
 export { FAILED_MARK, SKIPPED_MARK, LIST_MARK, BLANK_CHARS, trimBlank, holdsRunMarker } from './run-markers';
 
-// Both "Only run if" forms: the older condition list (all must pass) and a rule.
+// Both "Row rule" forms: the older condition list (all must pass) and a rule.
 export function passesRunConditions(
   data: Record<string, string>, where: EnrichCondition[], rule: RuleNode | null,
 ): boolean {
   return where.every(c => conditionPasses(data, c)) && (!rule || rulePasses(rule, data));
 }
 
-// A row "Only run if" kept out ("⏭️ Condition not met") was never enriched.
+// A row the row rule kept out ("⏭️ Condition not met") was never enriched.
 // stale: the row's result in the column is made from inputs that changed since
 // (read in SQL by the caller, lib/run-inputs); it counts only on a result.
 export function statusMatches(cell: string | undefined, status: EnrichRowsStatus, stale = false): boolean {
@@ -61,7 +61,7 @@ export interface SeedPlan<C extends EnrichRunConfig | WaterfallRunConfig = Enric
   statusColumn: string | null;     // the column a run already made (null: a new one)
   status: EnrichRowsStatus;        // which of its rows, by their status cell
   where: EnrichCondition[];
-  rule: RuleNode | null;           // the run's "Only run if" rule
+  rule: RuleNode | null;           // the run's row rule
   config: C;                       // a waterfall takes a row when some step can run
   columns: string[];               // the sheet's column registry
   // The out-of-date check of statusColumn, read once before the run starts (the

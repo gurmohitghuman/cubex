@@ -34,7 +34,7 @@ export const HTTPTemplateBrowser: React.FC<BrowserProps> = ({
         <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
         <input
           type="text"
-          placeholder="Search templates by name, description, or tags…"
+          placeholder="Search by name, description or tags…"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           className="input w-full pl-10 pr-4 py-2"
@@ -44,10 +44,10 @@ export const HTTPTemplateBrowser: React.FC<BrowserProps> = ({
 
     <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
       {loading ? (
-        <div className="text-center py-8 text-gray-500">Loading templates…</div>
+        <div className="text-center py-8 text-gray-500">Loading saved requests…</div>
       ) : templates.length === 0 ? (
         <div className="text-center py-8 text-gray-500">
-          {searchQuery ? 'No templates found matching your search.' : 'No templates available.'}
+          {searchQuery ? 'No saved requests match your search.' : 'No saved requests yet.'}
         </div>
       ) : (
         templates.map((template) => (
@@ -92,7 +92,7 @@ export const HTTPTemplateBrowser: React.FC<BrowserProps> = ({
                 <button
                   onClick={(e) => onDelete(template, e)}
                   className="p-1 text-gray-600 hover:bg-gray-100 rounded-sm transition-colors"
-                  title="Delete template"
+                  title="Delete this saved request"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>

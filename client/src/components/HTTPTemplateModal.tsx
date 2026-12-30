@@ -27,7 +27,7 @@ export default function HTTPTemplateModal({
   const [version, setVersion] = useState(0)
   const ask = useTypedReads<HTTPTemplate[]>(a => {
     if (a.ok) setTemplates(a.value)
-    else { console.error('Error loading templates:', a.error); toast.error('Failed to load templates') }
+    else { console.error('Error loading templates:', a.error); toast.error('Failed to load the saved requests') }
     setLoading(false)
   })
   // While open, the templates for the search as it is typed (no search: at once): one read at a time, an older
@@ -44,10 +44,10 @@ export default function HTTPTemplateModal({
       await httpAPI.useTemplate(template.id)
       onSelectTemplate(template)
       onClose()
-      toast.success(`Applied template: ${template.name}`)
+      toast.success(`Filled in from ${template.name}`)
     } catch (error) {
       console.error('Error using template:', error)
-      toast.error('Failed to apply template')
+      toast.error('Failed to use the saved request')
     }
   }
 
@@ -60,20 +60,20 @@ export default function HTTPTemplateModal({
       // No success toast — the template row disappears from the list immediately.
     } catch (error) {
       console.error('Error deleting template:', error)
-      toast.error('Failed to delete template')
+      toast.error('Failed to delete the saved request')
     }
   }
 
   const handleSaveTemplate = async (name: string, description?: string, tags?: string, isDraft?: boolean) => {
-    if (!currentConfig) { toast.error('No configuration to save'); return }
+    if (!currentConfig) { toast.error('No request to save'); return }
     try {
       await httpAPI.createTemplate({ name, description, config: currentConfig, tags, is_draft: isDraft })
-      toast.success('Template saved successfully')
+      toast.success('Request saved')
       setActiveTab('browse')
       setVersion(v => v + 1)
     } catch (error) {
       console.error('Error saving template:', error)
-      toast.error('Failed to save template')
+      toast.error('Failed to save the request')
     }
   }
 
@@ -82,7 +82,7 @@ export default function HTTPTemplateModal({
   return (
     <Modal isOpen={isOpen} onClose={onClose} panelClassName="max-w-4xl w-full" zClassName="z-[20010]">
       <div className="flex items-center justify-between p-6 border-b">
-        <h2 className="text-title text-gray-900">HTTP API Templates</h2>
+        <h2 className="text-title text-gray-900">Saved requests</h2>
         <button type="button" onClick={onClose} aria-label="Close" title="Close"
           className="p-1 hover:bg-gray-100 rounded-sm">
           <X className="w-5 h-5" />
@@ -97,7 +97,7 @@ export default function HTTPTemplateModal({
               activeTab === 'browse' ? 'border-cube-black text-cube-black'
                 : 'border-transparent text-gray-500 hover:text-cube-black'
             }`}
-          >Browse Templates</button>
+          >Browse</button>
           {onSaveAsTemplate && (
             <button
               onClick={() => setActiveTab('save')}
@@ -105,7 +105,7 @@ export default function HTTPTemplateModal({
                 activeTab === 'save' ? 'border-cube-black text-cube-black'
                   : 'border-transparent text-gray-500 hover:text-cube-black'
               }`}
-            >Save Current Config</button>
+            >Save this request</button>
           )}
         </div>
       </div>

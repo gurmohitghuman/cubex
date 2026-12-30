@@ -11,7 +11,7 @@ interface Props {
   onChange: (hidden: string[]) => void
 }
 
-// "12/15 columns": show or hide any column in the active view. Hiding never
+// "Columns", or "Columns · 3 hidden": show or hide any column in the active view. Hiding never
 // touches rows or the column order, and at least one column stays showing.
 export const ColumnsPicker: React.FC<Props> = ({ columns, hidden, onChange }) => {
   const [search, setSearch] = useState('')
@@ -28,7 +28,7 @@ export const ColumnsPicker: React.FC<Props> = ({ columns, hidden, onChange }) =>
         <button className="btn-secondary !py-1 flex items-center gap-1.5" data-testid="columns-picker"
           title="Show or hide columns in this view">
           {hidden.length > 0 && <EyeOff className="h-3 w-3" />}
-          <span>{shown}/{columns.length} columns</span>
+          <span>Columns{hidden.length > 0 && ` · ${hidden.length} hidden`}</span>
           <ChevronDown className="h-3 w-3 text-gray-500" />
         </button>
       </DropdownMenuTrigger>

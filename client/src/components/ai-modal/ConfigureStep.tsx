@@ -25,7 +25,7 @@ interface Props {
   fetchLimits: FetchLimitSettings; setFetchLimits: (v: FetchLimitSettings) => void
   columnSuggestions: Array<{ name: string; reference: string }>
   sugg: PromptSuggestionsHandle
-  // "Only run if" section ('' = every row); active: the drawer is open.
+  // "Row rule" section ('' = every row); active: the drawer is open.
   runIf: string; setRunIf: (v: string) => void
   active: boolean
   // Output columns ([] = one column) and what's wrong with them ('' = fine).
@@ -109,7 +109,7 @@ export const ConfigureStep: React.FC<Props> = (p) => {
           columnName={p.columnName} error={p.outputsError} />} />
     </AccordionSection>
 
-    <AccordionSection title="Only run if" summary={p.runIf.trim() ? p.runIf : 'Every row'}
+    <AccordionSection title="Row rule" summary={p.runIf.trim() ? p.runIf : 'Every row'}
       defaultOpen={!!p.runIf.trim()}>
       <RunIfField sheetId={p.sheetId} value={p.runIf} onChange={p.setRunIf} active={p.active} untitled />
     </AccordionSection>

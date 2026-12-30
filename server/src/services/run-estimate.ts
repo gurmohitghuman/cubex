@@ -50,7 +50,7 @@ interface AiEstimateSettings {
 
 export interface AiEstimate {
   rows_to_process: number;
-  // With an "Only run if" rule: the rule as stored, and the rows it keeps out
+  // With a row rule: the rule as stored, and the rows it keeps out
   // (they cost nothing and aren't in rows_to_process).
   run_if?: string;
   rows_skipped_by_rule?: number;
@@ -110,7 +110,7 @@ export async function estimateAiRun(userId: string, input: AiEstimateInput): Pro
   if ('fail' in rows) return rows;
   const { columns, rule, count, sample, skipped } = rows;
   if (count === 0) {
-    return { fail: 'no_rows', message: rule ? 'No rows pass the "Only run if" rule.' : 'No rows to process.' };
+    return { fail: 'no_rows', message: rule ? 'No rows pass the row rule.' : 'No rows to process.' };
   }
 
   // Input tokens: render the prompt against sampled rows (+ system prompt, + a

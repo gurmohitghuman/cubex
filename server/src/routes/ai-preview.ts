@@ -76,7 +76,7 @@ router.post('/preview', async (req: AuthRequest, res) => {
     if ('error' in rule) return res.status(400).json({ error: rule.error });
     const { rows, runTargetRows } = await samplePreviewRows(sheetId, req.userId!, safePreviewSize, rule.ok);
     if (rows.length === 0) {
-      const error = rule.ok ? 'No rows pass the "Only run if" rule.' : 'No data available for preview';
+      const error = rule.ok ? 'No rows pass the row rule.' : 'No data available for preview';
       return res.status(400).json({ error });
     }
 

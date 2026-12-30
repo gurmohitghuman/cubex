@@ -7,7 +7,7 @@
 //     not (the rows go to the trash whole), nothing moved; a copy leaving it out goes through;
 //   - a setup's HTTP API and AI steps reading a held column wait, saying so, instead of failing the setup; a pause
 //     and a stop meanwhile still work; once it's free they start (services/setup-runner.ts);
-//   - a start whose "Only run if" rule reads a held column is refused (HTTP API, AI, an HTTP rerun);
+//   - a start whose row rule reads a held column is refused (HTTP API, AI, an HTTP rerun);
 //   - auto-run starts no run while a column its request reads is held; its rows stay queued.
 import assert from 'node:assert/strict'
 import http from 'node:http'
@@ -225,7 +225,7 @@ await ok('a setup stopped while its step waits for a held column: it ends, and n
   assert.equal(runsMade(sid), 0)
 })
 
-await ok('a start whose "Only run if" reads a column a run holds is refused (an HTTP API start, an AI start, an '
+await ok('a start whose row rule reads a column a run holds is refused (an HTTP API start, an AI start, an '
   + 'HTTP API rerun), nothing made; after the clear each goes', async () => {
   const sid = fresh()
   const rule = '{{Answer}} is not empty'
@@ -240,7 +240,7 @@ await ok('a start whose "Only run if" reads a column a run holds is refused (an 
   await idle(sid)
   db.prepare("UPDATE http_runs SET status = 'completed' WHERE id = ?").run(first.ok.runId)
   const h = await hold(sid)
-  const w = words('"Only run if"', 'Answer')
+  const w = words('The row rule', 'Answer')
   const refused = (message: string, hold: string) => ({ fail: 'conflict', message, held: { column: 'Answer', hold } })
   // One at a time: each start holds the sheet while it seeds.
   const all = async () => {

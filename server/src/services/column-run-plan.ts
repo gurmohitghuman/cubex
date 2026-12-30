@@ -29,7 +29,7 @@ export interface PlannedColumn {
   layer: number;
   waitsFor: number[]; // the chosen columns (indexes) it waits for
   between: string[];  // clean, formula and lookup columns it reads its earlier columns through
-  ruleReads: string[]; // the columns its "Only run if" reads
+  ruleReads: string[]; // the columns its row rule reads
 }
 // writes: every column each one's run writes (main first), in the columns' order.
 export interface ColumnRunPlanned { columns: PlannedColumn[]; changes: string[]; writes: string[][] }
@@ -39,7 +39,7 @@ const NOT_RUN: Partial<Record<string, string>> = {
   clean: 'a clean data column', formula: 'a formula column', lookup: 'a lookup column',
 };
 
-// The columns a run column's "Only run if" reads (an enrichment's older list of conditions too).
+// The columns a run column's row rule reads (an enrichment's older list of conditions too).
 function ruleReads(sheetId: string, userId: string, kind: RunKind, main: string): string[] {
   if (kind === 'ai') {
     const rule = db.prepare(`SELECT run_if FROM ai_runs WHERE sheet_id = ? AND user_id = ? AND column_name = ?

@@ -11,7 +11,7 @@ description: "Find the rows where an AI, HTTP API, enrichment or waterfall run f
 - Count: `read_rows` with `where: [{"operator": "has_error"}]` and `return_mode: "count"`. Leave `column` out to match any run column, or name one.
 - Read them with their reasons: the same `where`, `include_status: true`, and `columns` limited to the run columns and their inputs. Each run cell comes back as `{status, value, error}`, so you never parse ❌ yourself.
 - A wrong JSONPath isn't an error: the API answered, the path matched nothing, and that column's cells read "⏭️ No data". Find those rows with `where: [{"column": "<that column>", "operator": "contains", "value": "⏭️ No data"}]` and keep their row ids for step 3.
-- Other run states for `where`: `not_run`, `condition_not_met` (kept out by "Only run if"), `running`, `has_result`.
+- Other run states for `where`: `not_run`, `condition_not_met` (kept out by the row rule), `running`, `has_result`.
 
 ## 2. Find the cause
 

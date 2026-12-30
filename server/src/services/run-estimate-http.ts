@@ -5,7 +5,7 @@ import { checkRunRule } from './run-rule';
 
 export interface HttpEstimate {
   rows_to_process: number;
-  // With an "Only run if" rule: the rule as stored and the rows it keeps out.
+  // With a row rule: the rule as stored and the rows it keeps out.
   run_if?: string;
   rows_skipped_by_rule?: number;
   ai_cost_usd: null;
@@ -26,7 +26,7 @@ export async function estimateHttpRun(
     ? await ruleRowsAndSample(sheetId, userId, rule.ok, targetRowIndexes)
     : { ...targetRowsAndSample(sheetId, userId, targetRowIndexes), skipped: 0 };
   if (count === 0) {
-    return { fail: 'no_rows', message: rule.ok ? 'No rows pass the "Only run if" rule.' : 'No rows to process.' };
+    return { fail: 'no_rows', message: rule.ok ? 'No rows pass the row rule.' : 'No rows to process.' };
   }
   return {
     ok: {
