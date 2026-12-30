@@ -11,7 +11,7 @@
 // stand-ins; a statement fails only if it fails under all of them.
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import ts from 'typescript-5'
 import Database from 'better-sqlite3'
 // server/src is type:commonjs: default-import + destructure under tsx.
 import sqlFnMod from '../../server/src/lib/row-filter/sql-functions'

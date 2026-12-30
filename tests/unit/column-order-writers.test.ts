@@ -29,7 +29,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import ts from 'typescript'
+import ts from 'typescript-5'
 import {
   DYN, FILES, FORGET, ROOT, SCANNED, SQL_FILES, bindsFrom, callsOf, forgetsAfter, nearestFunction, parse,
   parsedCount, reaches, sqlWriters, textOf, tsWriters, type Writer,

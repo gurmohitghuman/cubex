@@ -10,14 +10,14 @@
   "type": "module",
   "scripts": {
     "dev": "npm run build:server && concurrently \"npm run dev:tsc\" \"npm run dev:server\" \"npm run dev:client\"",
-    "dev:tsc": "tsc -p server/tsconfig.json --watch --preserveWatchOutput",
+    "dev:tsc": "node node_modules/typescript/bin/tsc -p server/tsconfig.json --watch --preserveWatchOutput",
     "dev:server": "tsx watch server/src/index.ts",
     "dev:client": "vite --config client/vite.config.ts",
     "build": "npm run build:server && npm run build:client",
-    "build:server": "tsc -p server/tsconfig.json && node scripts/server-dist.mjs",
-    "build:client": "tsc -p client/tsconfig.json && vite build --config client/vite.config.ts",
+    "build:server": "node node_modules/typescript/bin/tsc -p server/tsconfig.json && node scripts/server-dist.mjs",
+    "build:client": "node node_modules/typescript/bin/tsc -p client/tsconfig.json && vite build --config client/vite.config.ts",
     "start": "node server/dist/index.js",
-    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p client/tsconfig.json --noEmit",
+    "typecheck": "node node_modules/typescript/bin/tsc -p server/tsconfig.json --noEmit && node node_modules/typescript/bin/tsc -p client/tsconfig.json --noEmit",
     "test:unit": "node scripts/unit-tests.mjs",
     "e2e": "node scripts/e2e-harness.mjs",
     "e2e:all": "node scripts/e2e-parallel.mjs",
@@ -84,7 +84,8 @@
     "postcss": "^8.4.32",
     "tailwindcss": "^3.3.6",
     "tsx": "^4.6.2",
-    "typescript": "^5.3.3",
+    "typescript": "^7.1.2",
+    "typescript-5": "npm:typescript@^5.9.3",
     "vite": "^5.0.8"
   }
 }

@@ -1,6 +1,6 @@
 // Which half of the build (server, client) must be built again before the end-to-end tests run: one whose sources and
-// built files are byte for byte what they were when the scripts here last built it is kept. A build takes about 15
-// seconds and a gigabyte of memory, and most changes touch one half or only the tests.
+// built files are byte for byte what they were when the scripts here last built it is kept. A build takes several
+// seconds and most of a gigabyte of memory, and most changes touch one half or only the tests.
 //
 // After a build, noteBuilt() keeps two hashes in node_modules/.cache: of what the half is built from, and of what came
 // out. Either one differing means building again, so a half built by hand, by `npm run dev` or from another branch,
