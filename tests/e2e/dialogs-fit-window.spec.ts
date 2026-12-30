@@ -234,6 +234,25 @@ test('Saved requests: Save tab', async ({ page, context }) => {
   expect(field.y + field.height, 'the focused field ends above the buttons').toBeLessThanOrEqual(footer.y + 0.5)
 })
 
+test('Saved requests: each button in the HTTP API drawer opens its own tab', async ({ page, context }) => {
+  test.setTimeout(90_000)
+  const title = await openTemplates(page, await authedApi(), context)
+  const search = page.getByPlaceholder(/Search by name/), save = page.getByRole('button', { name: 'Save request' })
+  const close = page.getByRole('dialog').filter({ has: title }).getByRole('button', { name: 'Close' }).last()
+  await expect(search).toBeVisible()
+  await close.click()
+  await expect(title).toBeHidden()
+  // "Save this request" goes straight to the form; "Saved requests" still opens the list after that.
+  await page.getByRole('button', { name: 'Save this request' }).click()
+  await expect(save).toBeVisible()
+  await expect(search).toBeHidden()
+  await close.click()
+  await expect(title).toBeHidden()
+  await page.getByRole('button', { name: 'Saved requests' }).click()
+  await expect(search).toBeVisible()
+  await expect(save).toBeHidden()
+})
+
 test('Webhook payload', async ({ page, context }) => {
   test.setTimeout(90_000)
   const api = await authedApi()

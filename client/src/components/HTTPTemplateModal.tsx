@@ -8,7 +8,7 @@ import { HTTPTemplateSaveForm } from './http-template/HTTPTemplateSaveForm'
 import { useTypedReads } from '@/hooks/useTypedReads'
 
 interface HTTPTemplateModalProps {
-  isOpen: boolean
+  openOn: 'browse' | 'save' | null  // the tab it opens on; null: closed
   onClose: () => void
   onSelectTemplate: (template: HTTPTemplate) => void
   currentConfig?: any
@@ -16,12 +16,19 @@ interface HTTPTemplateModalProps {
 }
 
 export default function HTTPTemplateModal({
-  isOpen, onClose, onSelectTemplate, currentConfig, onSaveAsTemplate,
+  openOn, onClose, onSelectTemplate, currentConfig, onSaveAsTemplate,
 }: HTTPTemplateModalProps) {
+  const isOpen = openOn !== null
   const [templates, setTemplates] = useState<HTTPTemplate[]>([])
   const [searchQuery, setSearchQuery] = useState('')
   const [loading, setLoading] = useState(false)
   const [activeTab, setActiveTab] = useState<'browse' | 'save'>('browse')
+  // Opened: on the tab asked for, set while rendering so the other one never shows first. Closing leaves it be.
+  const [openedOn, setOpenedOn] = useState(openOn)
+  if (openOn !== openedOn) {
+    setOpenedOn(openOn)
+    if (openOn) setActiveTab(openOn)
+  }
 
   // Bumped after a save or a delete, to read the list again.
   const [version, setVersion] = useState(0)
